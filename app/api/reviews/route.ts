@@ -16,7 +16,7 @@ export async function POST(request: Request) {
     const { data: progress, error: progressError } = await supabase.from("card_progress").select("state,review_box,total_reviews,correct_reviews,incorrect_reviews").eq("card_id", cardId).eq("user_id", user.id).single();
     if (progressError || !progress) return NextResponse.json({ error: "Kart ilerlemesi bulunamadı." }, { status: 404 });
     const now = new Date(); const next = calculateNextReview(progress.review_box || 0, result, now);
-    const nextState = result === "correct" && next.nextBox >= 5 ? "LEARNED" : "LEARNING";
+    const nextState = result === "correct" && next.nextBox >= 7 ? "LEARNED" : "LEARNING";
     const { error: updateError } = await supabase.from("card_progress").update({ state: nextState, review_box: next.nextBox, due_at: next.dueAt.toISOString(), total_reviews: (progress.total_reviews || 0) + 1, correct_reviews: (progress.correct_reviews || 0) + (result === "correct" ? 1 : 0), incorrect_reviews: (progress.incorrect_reviews || 0) + (result === "again" ? 1 : 0), last_reviewed_at: now.toISOString(), updated_at: now.toISOString() }).eq("card_id", cardId).eq("user_id", user.id);
     if (updateError) throw updateError;
     const { error: reviewError } = await supabase.from("reviews").insert({ card_id: cardId, user_id: user.id, result, direction: body.direction === "native_to_target" ? "native_to_target" : "target_to_native", previous_state: progress.state, new_state: nextState, previous_box: progress.review_box, new_box: next.nextBox, next_due_at: next.dueAt.toISOString(), response_mode: "swipe" });

@@ -1,4 +1,4 @@
-export const REVIEW_INTERVALS_SECONDS = [90, 30 * 60, 12 * 60 * 60, 2 * 24 * 60 * 60, 14 * 24 * 60 * 60, 60 * 24 * 60 * 60];
+export const REVIEW_INTERVALS_SECONDS = [90, 30 * 60, 12 * 60 * 60, 2 * 24 * 60 * 60, 7 * 24 * 60 * 60, 30 * 24 * 60 * 60, 60 * 24 * 60 * 60, 150 * 24 * 60 * 60];
 
 export type ReviewResult = "correct" | "again";
 
