@@ -18,7 +18,7 @@ export function NewCardForm() {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setError(""); setLoading(true);
     try {
-      const supabase = createClient();
+      const supabase = await createClient();
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error("Kart eklemek için önce giriş yapmalısın.");
       const normalizedTarget = normalize(target);

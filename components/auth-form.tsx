@@ -17,7 +17,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setError(""); setMessage(""); setLoading(true);
     try {
-      const supabase = createClient();
+      const supabase = await createClient();
       const result = isLogin ? await supabase.auth.signInWithPassword({ email, password }) : await supabase.auth.signUp({ email, password });
       if (result.error) throw result.error;
       if (isLogin) router.push("/"); else setMessage("Kayıt başarılı. E-posta doğrulaması gerekiyorsa gelen kutunu kontrol et.");

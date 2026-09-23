@@ -9,7 +9,8 @@ export function LogoutButton() {
   const [loading, setLoading] = useState(false);
   async function logout() {
     setLoading(true);
-    const { error } = await createClient().auth.signOut();
+    const supabase = await createClient();
+    const { error } = await supabase.auth.signOut();
     if (!error) router.replace("/login");
     setLoading(false);
   }
