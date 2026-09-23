@@ -1,10 +1,12 @@
 import { Settings2, ShieldCheck } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { LogoutButton } from "@/components/logout-button";
+import { getSupabaseConfig } from "@/lib/supabase/config";
 
 export const dynamic = "force-dynamic";
 
 export default async function ProfilePage() {
+  if (!getSupabaseConfig()) return <SetupMessage />;
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   const { data: profile } = user ? await supabase.from("profiles").select("native_language,target_language,cefr_level,plan").eq("id", user.id).maybeSingle() : { data: null };
@@ -14,3 +16,5 @@ export default async function ProfilePage() {
     <LogoutButton />
   </div>;
 }
+
+function SetupMessage() { return <div className="app-card p-6"><h1 className="text-xl font-bold">Hesap bağlantısı eksik</h1><p className="mt-2 text-sm text-muted">Vercel’de NEXT_PUBLIC_SUPABASE_URL ve NEXT_PUBLIC_SUPABASE_ANON_KEY veya NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY değişkenlerini ekleyip yeniden deploy et.</p></div>; }

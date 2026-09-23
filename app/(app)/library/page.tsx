@@ -1,10 +1,12 @@
 import Link from "next/link";
 import { FolderOpen, Plus, ArrowRight } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
+import { getSupabaseConfig } from "@/lib/supabase/config";
 
 export const dynamic = "force-dynamic";
 
 export default async function LibraryPage() {
+  if (!getSupabaseConfig()) return <div className="app-card p-6"><h1 className="text-xl font-bold">Supabase bağlantısı eksik</h1><p className="mt-2 text-sm text-muted">Vercel ortam değişkenlerini ekleyip yeniden deploy et.</p></div>;
   const supabase = await createClient();
   const { data: cards, error } = await supabase.from("cards").select("id,target,translation,created_at").order("created_at", { ascending: false }).limit(50);
   return <div className="space-y-6"><header className="flex items-end justify-between"><div><p className="text-sm text-muted">Kütüphane</p><h1 className="mt-1 text-3xl font-bold">Kelimelerin</h1></div><Link href="/cards/new" className="tap-target bg-accent px-3 text-sm font-semibold text-white"><Plus size={17} className="mr-1" /> Ekle</Link></header>

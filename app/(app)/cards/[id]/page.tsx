@@ -2,10 +2,12 @@ import Link from "next/link";
 import { ChevronLeft, Volume2 } from "lucide-react";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { getSupabaseConfig } from "@/lib/supabase/config";
 
 export const dynamic = "force-dynamic";
 
 export default async function CardPage({ params }: { params: Promise<{ id: string }> }) {
+  if (!getSupabaseConfig()) return <div className="app-card p-6"><h1 className="text-xl font-bold">Supabase bağlantısı eksik</h1><p className="mt-2 text-sm text-muted">Vercel ortam değişkenlerini ekleyip yeniden deploy et.</p></div>;
   const { id } = await params;
   const supabase = await createClient();
   const { data: card } = await supabase.from("cards").select("*,card_progress(state,review_box,due_at,total_reviews,correct_reviews,incorrect_reviews)").eq("id", id).maybeSingle();
