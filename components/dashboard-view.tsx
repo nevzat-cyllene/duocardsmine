@@ -6,7 +6,7 @@ import { SectionHeading } from "@/components/section-heading";
 import { useLanguage } from "@/components/language-provider";
 import { MyCardsPanel } from "@/components/my-cards-panel";
 
-type Card = { id: string; target: string; translation: string | null; example: string | null; created_at: string; state: string };
+type Card = { id: string; target: string; translation: string | null; example: string | null; image_url: string | null; created_at: string; state: string };
 
 export function DashboardView({ cards }: { cards: Card[] }) {
   const { language } = useLanguage(); const tr = language === "tr"; const toLearn = cards.filter((card) => card.state !== "LEARNED" && card.state !== "KNOWN").length; const learned = cards.filter((card) => card.state === "LEARNED").length;
