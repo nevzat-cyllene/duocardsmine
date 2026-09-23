@@ -2,6 +2,8 @@ import Link from "next/link";
 import { FolderOpen, Plus, ArrowRight } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 
+export const dynamic = "force-dynamic";
+
 export default async function LibraryPage() {
   const supabase = await createClient();
   const { data: cards, error } = await supabase.from("cards").select("id,target,translation,created_at").order("created_at", { ascending: false }).limit(50);
