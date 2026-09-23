@@ -1,0 +1,33 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --background: 40 33% 97%;
+  --surface: 0 0% 100%;
+  --foreground: 222 31% 16%;
+  --muted: 218 14% 46%;
+  --border: 30 17% 88%;
+  --accent: 158 62% 35%;
+  --success: 145 63% 38%;
+}
+
+.dark {
+  --background: 222 25% 10%;
+  --surface: 222 23% 15%;
+  --foreground: 40 33% 96%;
+  --muted: 218 14% 68%;
+  --border: 220 18% 25%;
+  --accent: 158 54% 48%;
+  --success: 145 58% 48%;
+}
+
+* { box-sizing: border-box; }
+html { min-width: 320px; background: hsl(var(--background)); }
+body { margin: 0; background: hsl(var(--background)); color: hsl(var(--foreground)); }
+button, input { font: inherit; }
+
+@layer components {
+  .app-card { @apply rounded-3xl border border-border bg-surface shadow-soft; }
+  .tap-target { @apply inline-flex min-h-11 items-center justify-center rounded-2xl px-4 transition active:scale-[.98]; }
+}

@@ -1,0 +1,3 @@
+import Link from "next/link";
+import { FolderOpen, Plus } from "lucide-react";
+export default function LibraryPage() { return <div className="space-y-6"><header><p className="text-sm text-muted">Kütüphane</p><h1 className="mt-1 text-3xl font-bold">Destelerin</h1></header><div className="app-card flex flex-col items-center px-6 py-14 text-center"><FolderOpen className="text-muted" size={42} /><h2 className="mt-4 text-lg font-semibold">Henüz deste yok</h2><p className="mt-2 max-w-xs text-sm text-muted">Kelimelerini konu veya hedefe göre düzenlemek için ilk desteni oluştur.</p><Link href="/cards/new" className="tap-target mt-6 bg-accent font-semibold text-white"><Plus size={18} className="mr-2" /> Kelime ekle</Link></div></div>; }
