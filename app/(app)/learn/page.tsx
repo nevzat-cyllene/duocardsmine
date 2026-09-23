@@ -1,4 +1,16 @@
-import Link from "next/link";
-import { Brain, ChevronLeft } from "lucide-react";
+import { createClient } from "@/lib/supabase/server";
+import { LearningSession } from "@/components/learning-session";
 
-export default function LearnPage() { return <div className="space-y-6"><Link href="/" className="inline-flex items-center gap-1 text-sm text-muted"><ChevronLeft size={18} /> Ana sayfa</Link><div className="pt-8 text-center"><div className="mx-auto flex h-20 w-20 items-center justify-center rounded-3xl bg-accent/10 text-accent"><Brain size={36} /></div><h1 className="mt-6 text-3xl font-bold">Öğrenme kuyruğun boş</h1><p className="mx-auto mt-3 max-w-sm text-muted">İlk kelimeni eklediğinde burada kişisel tekrar programın görünecek.</p><Link href="/cards/new" className="tap-target mt-7 bg-accent font-semibold text-white">İlk kelimeyi ekle</Link></div></div>; }
+export const dynamic = "force-dynamic";
+
+export default async function LearnPage() {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return null;
+  const { data: progress } = await supabase.from("card_progress").select("card_id,state,review_box,due_at").eq("user_id", user.id).or(`due_at.is.null,due_at.lte.${new Date().toISOString()}`).order("due_at", { ascending: true, nullsFirst: true }).limit(20);
+  const ids = (progress || []).map((item) => item.card_id);
+  const { data: cards } = ids.length ? await supabase.from("cards").select("id,target,translation,definition,example,phonetic").in("id", ids) : { data: [] };
+  const progressById = new Map((progress || []).map((item) => [item.card_id, item]));
+  const queue = (cards || []).map((card) => ({ ...card, progress: progressById.get(card.id) || null }));
+  return <LearningSession initialCards={queue} />;
+}
