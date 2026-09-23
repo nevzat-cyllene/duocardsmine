@@ -1,12 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { BookOpen, Brain, Home, Library, Plus, UserRound } from "lucide-react";
+import { BookOpen, Brain, Library, UserRound } from "lucide-react";
 import { usePathname } from "next/navigation";
 
 const items = [
-  { href: "/", label: "Ana sayfa", icon: Home },
-  { href: "/learn", label: "Öğren", icon: Brain },
+  { href: "/", label: "Learning", icon: Brain },
   { href: "/library", label: "Kütüphane", icon: Library },
   { href: "/practice", label: "Pratik", icon: BookOpen },
   { href: "/profile", label: "Profil", icon: UserRound },
@@ -25,7 +24,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           })}
         </div>
       </nav>
-      <Link href="/cards/new" aria-label="Yeni kelime ekle" className="fixed bottom-20 right-5 z-30 flex h-14 w-14 items-center justify-center rounded-full bg-accent text-white shadow-lg transition hover:scale-105"><Plus size={25} /></Link>
     </div>
   );
 }

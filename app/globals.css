@@ -3,17 +3,17 @@
 @tailwind utilities;
 
 :root {
-  --background: 40 33% 97%;
+  --background: 214 100% 97%;
   --surface: 0 0% 100%;
   --foreground: 222 31% 16%;
   --muted: 218 14% 46%;
   --border: 30 17% 88%;
-  --accent: 158 62% 35%;
+  --accent: 195 84% 43%;
   --success: 145 63% 38%;
 }
 
 .dark {
-  --background: 222 25% 10%;
+  --background: 220 25% 10%;
   --surface: 222 23% 15%;
   --foreground: 40 33% 96%;
   --muted: 218 14% 68%;

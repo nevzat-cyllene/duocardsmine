@@ -1,11 +1,12 @@
 import Link from "next/link";
-import { ChevronLeft } from "lucide-react";
+import { ChevronLeft, Store } from "lucide-react";
 import { NewCardForm } from "@/components/new-card-form";
 
 export default function NewCardPage() {
-  return <div className="mx-auto max-w-xl space-y-6">
-    <Link href="/" className="inline-flex items-center gap-1 text-sm text-muted"><ChevronLeft size={18} /> Geri</Link>
-    <header><h1 className="text-3xl font-bold">Yeni kelime</h1><p className="mt-2 text-muted">Bir kelime ekle; detaylarını birlikte zenginleştireceğiz.</p></header>
+  return <div className="mx-auto max-w-xl space-y-5">
+    <header className="-mx-4 flex items-center justify-between bg-surface px-5 py-3"><Link href="/" aria-label="Kapat" className="text-muted"><ChevronLeft size={28} /></Link><h1 className="text-lg font-bold">KELİME EKLE</h1><span className="w-7" /></header>
+    <div className="flex h-40 items-center justify-center rounded-[2rem] bg-gradient-to-b from-sky-50 to-cyan-100 dark:from-sky-950 dark:to-cyan-950"><div className="flex h-24 w-24 items-center justify-center rounded-3xl bg-white text-accent shadow-md dark:bg-slate-900"><Store size={55} strokeWidth={1.4} /></div></div>
+    <p className="px-1 text-center text-sm text-muted">Kelimeyi yaz, AI anlamını ve doğal kullanımlarını hazırlasın.</p>
     <NewCardForm />
   </div>;
 }
