@@ -34,7 +34,15 @@ export function NewCardForm() {
       const normalizedTarget = normalize(target); const { data: existing } = await supabase.from("cards").select("id").eq("user_id", user.id).eq("normalized_target", normalizedTarget).is("deck_id", null).maybeSingle(); if (existing) throw new Error(tr ? "Bu kelime zaten kartlarında bulunuyor." : "This word is already in your cards.");
       const exampleTranslation = enriched?.examples[selectedExample]?.english === sentence ? enriched.examples[selectedExample].turkish : null;
       const imageUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(`clean colorful educational illustration of ${target.trim()}, simple language learning flashcard visual, no text, soft blue background`)}`;
-      const { data: card, error: cardError } = await supabase.from("cards").insert({ user_id: user.id, target: target.trim(), normalized_target: normalizedTarget, translation: translation.trim() || null, definition: enriched?.definition || null, example: sentence.trim() || null, example_translation: exampleTranslation, part_of_speech: enriched?.partOfSpeech || null, phonetic: enriched?.phonetic || null, synonyms: enriched?.synonyms || [], collocations: enriched?.collocations || [], usage_note: `${enriched?.usageNote || ""}\n${enriched?.usageNoteTurkish || ""}`.trim() || null, cefr_level: enriched?.cefrLevel || null, image_url: imageUrl }).select("id").single(); if (cardError || !card) throw cardError ?? new Error(tr ? "Kart oluşturulamadı." : "Card could not be created.");
+      const cardPayload = { user_id: user.id, target: target.trim(), normalized_target: normalizedTarget, translation: translation.trim() || null, definition: enriched?.definition || null, example: sentence.trim() || null, example_translation: exampleTranslation, part_of_speech: enriched?.partOfSpeech || null, phonetic: enriched?.phonetic || null, synonyms: enriched?.synonyms || [], collocations: enriched?.collocations || [], usage_note: `${enriched?.usageNote || ""}\n${enriched?.usageNoteTurkish || ""}`.trim() || null, cefr_level: enriched?.cefrLevel || null, image_url: imageUrl };
+      let { data: card, error: cardError } = await supabase.from("cards").insert(cardPayload).select("id").single();
+      if (cardError && /image_url|schema cache|column/i.test(cardError.message)) {
+        const legacyPayload = Object.fromEntries(Object.entries(cardPayload).filter(([key]) => key !== "image_url"));
+        const legacyInsert = await supabase.from("cards").insert(legacyPayload).select("id").single();
+        card = legacyInsert.data;
+        cardError = legacyInsert.error;
+      }
+      if (cardError || !card) throw cardError ?? new Error(tr ? "Kart oluşturulamadı." : "Card could not be created.");
       const { error: progressError } = await supabase.from("card_progress").insert({ card_id: card.id, user_id: user.id, state: "NEW", review_box: 0 }); if (progressError) { await supabase.from("cards").delete().eq("id", card.id); throw progressError; } router.push("/learn"); router.refresh();
     } catch (caught) { setError(caught instanceof Error ? caught.message : "Kart oluşturulamadı."); } finally { setSaving(false); }
   }
