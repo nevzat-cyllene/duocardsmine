@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, ChevronDown, Flame, Library, Plus, Sparkles } from "lucide-react";
+import { ArrowRight, ChevronDown, Flame, Sparkles } from "lucide-react";
 import { SectionHeading } from "@/components/section-heading";
 import { useLanguage } from "@/components/language-provider";
 import { MyCardsPanel } from "@/components/my-cards-panel";
