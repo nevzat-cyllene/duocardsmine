@@ -152,7 +152,16 @@ export function EditCardForm({ card }: { card: Card }) {
       partOfSpeech={part}
       commonUseTr={commonUseTr || "—"}
       commonUseEn={commonUseEn || "—"}
-      showDictionary={Boolean(enriched || card.definition || card.usage_note)}
+      synonyms={enriched?.synonyms || (Array.isArray(card.synonyms) ? card.synonyms.map(String) : [])}
+      dictionaryExamples={
+        enriched?.examples?.length
+          ? enriched.examples
+          : form.example
+            ? [{ english: form.example, turkish: form.example_translation || undefined }]
+            : []
+      }
+      phonetic={enriched?.phonetic || ""}
+      showDictionary={Boolean(enriched || card.definition || card.usage_note || form.example)}
       submitLabel={saving ? t(language, "saving") : t(language, "save")}
       targetLabel={t(language, "english")}
       nativeLabel={t(language, "turkish")}

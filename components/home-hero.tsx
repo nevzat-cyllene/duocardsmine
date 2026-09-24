@@ -10,6 +10,7 @@ export function HomeHero({ learned, total, streak, message }: HomeHeroProps) {
   const progress = Math.min(1, learned / goal);
   const circumference = 2 * Math.PI * 36;
   const offset = circumference * (1 - progress);
+  const hot = streak > 0;
 
   return (
     <div className="relative overflow-hidden rounded-[20px] bg-gradient-to-b from-[#d8efe8] via-[#c5e4d8] to-[#b7dccf] px-3 pb-4 pt-3">
@@ -58,14 +59,21 @@ export function HomeHero({ learned, total, streak, message }: HomeHeroProps) {
               />
             </svg>
             <div className="z-10 flex flex-col items-center">
-              <span className="text-lg leading-none">🔥</span>
+              <span className="text-lg leading-none" aria-hidden>🔥</span>
               <span className="mt-0.5 text-[11px] font-bold text-[#444]">{learned} / {goal}</span>
             </div>
           </div>
         </div>
 
-        <div className="absolute right-4 top-2 flex h-9 w-9 items-center justify-center rounded-full bg-[#FFECB3] text-sm font-bold text-[#F57C00] shadow-sm">
-          <span className="mr-0.5 text-base">☀</span>{streak}
+        {/* Streak days — Duolingo/DuoCards flame badge */}
+        <div
+          className={`absolute right-4 top-2 flex h-9 min-w-9 items-center justify-center gap-0.5 rounded-full px-2 text-sm font-bold shadow-sm ${
+            hot ? "bg-[#FFE0B2] text-[#E65100]" : "bg-[#ECEFF1] text-[#90A4AE]"
+          }`}
+          title="Streak"
+        >
+          <span className="text-base leading-none" aria-hidden>{hot ? "🔥" : "🧊"}</span>
+          <span>{streak}</span>
         </div>
       </div>
     </div>

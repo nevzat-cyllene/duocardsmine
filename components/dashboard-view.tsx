@@ -8,6 +8,7 @@ import { MyCardsPanel } from "@/components/my-cards-panel";
 import { HomeHero } from "@/components/home-hero";
 import { useTheme } from "next-themes";
 import { t } from "@/lib/i18n";
+import type { StreakStats } from "@/lib/streak";
 
 type Card = { id: string; target: string; translation: string | null; example: string | null; image_url: string | null; created_at: string; state: string };
 
@@ -19,7 +20,7 @@ const LANG_LABELS: Record<string, { tr: string; en: string }> = {
   fr: { tr: "Fransızca", en: "French" },
 };
 
-export function DashboardView({ cards: initialCards }: { cards: Card[] }) {
+export function DashboardView({ cards: initialCards, streakStats }: { cards: Card[]; streakStats: StreakStats }) {
   const { language, nativeLanguage, targetLanguage } = useLanguage();
   const { theme, setTheme } = useTheme();
   const [cards, setCards] = useState(initialCards);
@@ -38,9 +39,11 @@ export function DashboardView({ cards: initialCards }: { cards: Card[] }) {
   const toLearn = cards.filter((card) => card.state === "NEW").length;
   const practiced = cards.filter((card) => card.state === "LEARNING").length;
   const learned = cards.filter((card) => card.state === "LEARNED" || card.state === "KNOWN").length;
-  const dailyDone = Math.min(learned + practiced, 10);
   const targetLabel = LANG_LABELS[targetLanguage]?.[language] || targetLanguage.toUpperCase();
   const nativeLabel = LANG_LABELS[nativeLanguage]?.[language] || nativeLanguage.toUpperCase();
+  const heroMessage = streakStats.todayGoalMet
+    ? (language === "tr" ? "Bugünkü ateş hedefini tamamladın!" : "You hit today's fire goal!")
+    : t(language, "heroTr");
 
   return (
     <div className="space-y-4">
@@ -94,7 +97,12 @@ export function DashboardView({ cards: initialCards }: { cards: Card[] }) {
 
       <section className="overflow-hidden rounded-[20px] bg-white shadow-soft">
         <div className="p-3 pb-0">
-          <HomeHero learned={dailyDone} total={10} streak={3} message={t(language, "heroTr")} />
+          <HomeHero
+            learned={streakStats.todayFires}
+            total={streakStats.dailyGoal}
+            streak={streakStats.streakDays}
+            message={heroMessage}
+          />
         </div>
         <div className="grid grid-cols-3 divide-x divide-border px-2 py-5 text-center">
           <Metric label={t(language, "toLearn")} value={String(toLearn)} color="text-to-learn" />

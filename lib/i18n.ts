@@ -61,6 +61,7 @@ const messages = {
   studyAgain: { tr: "TEKRAR ET", en: "STUDY AGAIN" },
   gotIt: { tr: "ÖĞRENDİM", en: "GOT IT" },
   progressSaveFail: { tr: "İlerleme kaydedilemedi. Tekrar dene.", en: "Progress could not be saved. Try again." },
+  correctIs: { tr: "Doğru cevap:", en: "Correct answer:" },
 } as const;
 
 export type MessageKey = keyof typeof messages;

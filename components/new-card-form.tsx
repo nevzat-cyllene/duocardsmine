@@ -192,6 +192,9 @@ export function NewCardForm() {
       partOfSpeech={enriched?.partOfSpeech || "—"}
       commonUseTr={enriched?.usageNoteTurkish || ""}
       commonUseEn={enriched?.usageNote || ""}
+      synonyms={enriched?.synonyms || []}
+      dictionaryExamples={enriched?.examples || []}
+      phonetic={enriched?.phonetic || ""}
       showDictionary={Boolean(enriched)}
       submitLabel={saving ? t(language, "saving") : t(language, "save")}
       targetLabel={langName[targetLanguage]?.[language] || t(language, "english")}

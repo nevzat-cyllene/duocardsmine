@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { LearningSession } from "@/components/learning-session";
+import { computeStreakStats, DAILY_FIRE_GOAL } from "@/lib/streak";
 
 export const dynamic = "force-dynamic";
 
@@ -47,5 +48,15 @@ export default async function LearnPage() {
       progress: progressById.get(card.id) || { state: "NEW", review_box: 0, due_at: null },
     }));
 
-  return <LearningSession initialCards={queue} />;
+  const since = new Date();
+  since.setDate(since.getDate() - 90);
+  const { data: reviews } = await supabase
+    .from("reviews")
+    .select("created_at")
+    .eq("user_id", user.id)
+    .gte("created_at", since.toISOString())
+    .limit(5000);
+  const streakStats = computeStreakStats((reviews || []).map((row) => row.created_at), DAILY_FIRE_GOAL);
+
+  return <LearningSession initialCards={queue} initialStreak={streakStats} />;
 }

@@ -2,14 +2,22 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { PointerEvent, useEffect, useMemo, useState } from "react";
-import { BookOpen, Check, ChevronLeft, Flame, Keyboard, Languages, MessageCircle, Mic, Pencil, Plus, Settings } from "lucide-react";
+import { PointerEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { BookOpen, Check, ChevronLeft, Keyboard, Languages, MessageCircle, Mic, Pencil, Plus, Settings } from "lucide-react";
 import { SpeakButton } from "@/components/speak-button";
 import { WordDetailModal } from "@/components/word-detail-modal";
+import { LearnOptionsModal } from "@/components/learn-options-modal";
 import { useLanguage } from "@/components/language-provider";
 import { speakText } from "@/lib/speech";
 import { highlightTarget } from "@/lib/highlight";
 import { cardImageFallback, cardImageUrl } from "@/lib/card-image";
+import {
+  type CardFilter,
+  type LearnOptions,
+  accentToLang,
+  readLearnOptions,
+} from "@/lib/learn-options";
+import { DAILY_FIRE_GOAL, type StreakStats } from "@/lib/streak";
 import { t } from "@/lib/i18n";
 
 type Card = {
@@ -26,18 +34,29 @@ type Card = {
   progress: { state: string; review_box: number; due_at: string | null } | null;
 };
 
+type UndoEntry = { card: Card; result: "correct" | "again" };
+
 function asSynonyms(value: string[] | null | undefined) {
   return Array.isArray(value) ? value.map(String).filter(Boolean) : [];
 }
 
-function ExampleLine({ example, target, rate }: { example: string; target: string; rate: number }) {
+function matchesFilter(card: Card, filter: CardFilter) {
+  if (filter === "all") return true;
+  const state = (card.progress?.state || "NEW").toUpperCase();
+  if (filter === "new") return state === "NEW";
+  if (filter === "learning") return state === "LEARNING";
+  if (filter === "learned") return state === "LEARNED" || state === "KNOWN";
+  return true;
+}
+
+function ExampleLine({ example, target, rate, lang }: { example: string; target: string; rate: number; lang: string }) {
   const parts = highlightTarget(example, target);
   return (
-    <div className="flex items-start gap-2.5 text-left text-[15px] leading-6 text-[#444]">
-      <SpeakButton text={example} size={20} className="mt-0.5 text-[#75b2e7]" label="Cümleyi dinle" rate={rate} />
-      <p>
+    <div className="flex items-start gap-2.5 px-1 text-left text-[15px] leading-[1.45] text-[#4A4A4A]">
+      <SpeakButton text={example} size={20} className="mt-0.5 shrink-0 text-[#64B5F6]" label="Cümleyi dinle" rate={rate} lang={lang} />
+      <p className="min-w-0">
         {parts.map((part, index) => (
-          <span key={`${part.text}-${index}`} className={part.highlight ? "font-bold text-[#FF6600]" : undefined}>
+          <span key={`${part.text}-${index}`} className={part.highlight ? "font-bold text-[#E08A3C]" : undefined}>
             {part.text}
           </span>
         ))}
@@ -46,9 +65,13 @@ function ExampleLine({ example, target, rate }: { example: string; target: strin
   );
 }
 
-function usePhonetic(word: string, stored: string | null) {
+function usePhonetic(word: string, stored: string | null, enabled: boolean) {
   const [ipa, setIpa] = useState(stored || "");
   useEffect(() => {
+    if (!enabled) {
+      setIpa("");
+      return;
+    }
     setIpa(stored || "");
     if (stored) return;
     const clean = word.trim();
@@ -68,13 +91,34 @@ function usePhonetic(word: string, stored: string | null) {
       }
     })();
     return () => { cancelled = true; };
-  }, [word, stored]);
+  }, [word, stored, enabled]);
   return ipa;
 }
 
-export function LearningSession({ initialCards }: { initialCards: Card[] }) {
+function CardFaceImage({ src, target, size }: { src: string; target: string; size: "front" | "back" }) {
+  const box = size === "front" ? "h-[168px] w-[168px]" : "h-[176px] w-[176px]";
+  return (
+    <div className={`relative mx-auto shrink-0 overflow-hidden rounded-[4px] bg-[#F5F8FA] ${box}`}>
+      <Image
+        src={src}
+        alt=""
+        fill
+        priority={size === "front"}
+        sizes="176px"
+        className="object-contain"
+        onError={(event) => {
+          event.currentTarget.onerror = null;
+          event.currentTarget.src = cardImageFallback(target);
+        }}
+      />
+    </div>
+  );
+}
+
+export function LearningSession({ initialCards, initialStreak }: { initialCards: Card[]; initialStreak: StreakStats }) {
   const { language } = useLanguage();
-  const [cards, setCards] = useState(initialCards);
+  const [options, setOptions] = useState<LearnOptions>(defaultSafeOptions);
+  const [allCards, setAllCards] = useState(initialCards);
   const [index, setIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
   const [dragX, setDragX] = useState(0);
@@ -83,12 +127,59 @@ export function LearningSession({ initialCards }: { initialCards: Card[] }) {
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
   const [showExampleTranslation, setShowExampleTranslation] = useState(false);
-  const [slowAudio, setSlowAudio] = useState(false);
   const [detailOpen, setDetailOpen] = useState(false);
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const [undoStack, setUndoStack] = useState<UndoEntry[]>([]);
+  const [todayFires, setTodayFires] = useState(initialStreak.todayFires);
+  const [streakDays, setStreakDays] = useState(initialStreak.streakDays);
+
+  useEffect(() => {
+    setOptions(readLearnOptions());
+    function sync(event: Event) {
+      const detail = (event as CustomEvent<LearnOptions>).detail;
+      if (detail) setOptions(detail);
+      else setOptions(readLearnOptions());
+    }
+    window.addEventListener("wordnest-learn-options", sync);
+    return () => window.removeEventListener("wordnest-learn-options", sync);
+  }, []);
+
+  useEffect(() => {
+    setAllCards(initialCards);
+    setIndex(0);
+  }, [initialCards]);
+
+  useEffect(() => {
+    setTodayFires(initialStreak.todayFires);
+    setStreakDays(initialStreak.streakDays);
+  }, [initialStreak]);
+
+  function bumpFire() {
+    setTodayFires((current) => {
+      const next = current + 1;
+      // First time today hitting the goal → streak becomes at least 1 / +1 if continuing
+      if (current < DAILY_FIRE_GOAL && next >= DAILY_FIRE_GOAL) {
+        setStreakDays((days) => Math.max(1, days + (initialStreak.todayGoalMet ? 0 : 1)));
+      }
+      return next;
+    });
+  }
+
+  function dropFire() {
+    setTodayFires((current) => Math.max(0, current - 1));
+  }
+
+  const cards = useMemo(
+    () => allCards.filter((card) => matchesFilter(card, options.filter)),
+    [allCards, options.filter],
+  );
+
   const card = cards[index];
   const nextCard = cards[index + 1] || null;
-  const rate = slowAudio ? 0.65 : 0.92;
-  const phonetic = usePhonetic(card?.target || "", card?.phonetic || null);
+  const rate = options.slowAudio ? 0.65 : 0.92;
+  const speakLang = accentToLang(options.accent);
+  const phonetic = usePhonetic(card?.target || "", card?.phonetic || null, options.showPronunciation);
+  const remaining = cards.length;
 
   const detailWord = useMemo(() => {
     if (!card) return null;
@@ -103,16 +194,45 @@ export function LearningSession({ initialCards }: { initialCards: Card[] }) {
   }, [card]);
 
   function speak(value = card?.target) {
-    speakText(value || "", { rate, lang: "en-US" });
+    speakText(value || "", { rate, lang: speakLang });
+  }
+
+  const handleFilterChange = useCallback((filter: CardFilter) => {
+    setOptions((current) => ({ ...current, filter }));
+    setIndex(0);
+    setFlipped(false);
+  }, []);
+
+  async function undo() {
+    const last = undoStack[undoStack.length - 1];
+    if (!last) return;
+    setUndoStack((stack) => stack.slice(0, -1));
+    setAllCards((items) => {
+      if (items.some((item) => item.id === last.card.id)) return items;
+      return [last.card, ...items];
+    });
+    setIndex(0);
+    setFlipped(false);
+    setDragX(0);
+    dropFire();
+    try {
+      await fetch(`/api/cards/${last.card.id}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "reset" }),
+      });
+    } catch {
+      /* local undo still applied */
+    }
   }
 
   async function review(result: "correct" | "again") {
     if (!card || saving || exiting) return;
     setSaving(true);
     setMessage("");
+    const reviewed = card;
     const reviewedId = card.id;
-    const direction = result === "correct" ? "right" : "left";
-    setExiting(direction);
+    setExiting(result === "correct" ? "right" : "left");
     setDragX(result === "correct" ? window.innerWidth + 420 : -(window.innerWidth + 420));
 
     const responsePromise = fetch("/api/reviews", {
@@ -121,10 +241,10 @@ export function LearningSession({ initialCards }: { initialCards: Card[] }) {
       body: JSON.stringify({ cardId: reviewedId, result, direction: "target_to_native" }),
     });
 
-    // Advance to next card as soon as exit animation finishes — no white gap
     await new Promise((resolve) => window.setTimeout(resolve, 220));
-    const nextCards = cards.filter((item) => item.id !== reviewedId);
-    setCards(nextCards);
+    setUndoStack((stack) => [...stack.slice(-19), { card: reviewed, result }]);
+    setAllCards((items) => items.filter((item) => item.id !== reviewedId));
+    bumpFire();
     setIndex(0);
     setFlipped(false);
     setDragX(0);
@@ -166,7 +286,19 @@ export function LearningSession({ initialCards }: { initialCards: Card[] }) {
         <div className="flex h-20 w-20 items-center justify-center rounded-3xl bg-accent/10 text-accent"><Check size={38} /></div>
         <h1 className="mt-6 text-2xl font-bold">{t(language, "dailyDone")}</h1>
         <p className="mt-2 max-w-xs text-muted">{t(language, "dailyDoneHint")}</p>
-        <Link href="/" className="duo-btn mt-8 w-56">{t(language, "home")}</Link>
+        <div className="mt-6 flex gap-3">
+          <button type="button" onClick={() => setOptionsOpen(true)} className="rounded-full border border-border bg-white px-5 py-2.5 text-sm font-medium text-[#555]">
+            <Settings size={18} className="mr-2 inline" />{language === "tr" ? "Seçenekler" : "Options"}
+          </button>
+          <Link href="/" className="duo-btn !mt-0 w-40">{t(language, "home")}</Link>
+        </div>
+        <LearnOptionsModal
+          open={optionsOpen}
+          onClose={() => setOptionsOpen(false)}
+          canUndo={undoStack.length > 0}
+          onUndo={() => void undo()}
+          onFilterChange={handleFilterChange}
+        />
       </div>
     );
   }
@@ -175,23 +307,45 @@ export function LearningSession({ initialCards }: { initialCards: Card[] }) {
   const nextImage = nextCard ? (nextCard.image_url || cardImageUrl(nextCard.target)) : null;
 
   return (
-    <div className="mx-auto max-w-md space-y-2">
-      <header className="flex items-center justify-between px-1 pt-1">
-        <Link href="/" aria-label={t(language, "back")} className="text-[#333]"><ChevronLeft size={28} strokeWidth={1.8} /></Link>
-        <div className="flex items-center gap-1 rounded-full bg-[#FFF3E0] px-2.5 py-1 text-[#FF6600]">
-          <Flame size={22} fill="currentColor" />
-          <span className="text-[15px] font-bold">26</span>
+    <div className="mx-auto flex min-h-[calc(100vh-2rem)] max-w-[420px] flex-col bg-[#F5F7FA] -mx-3 px-3 sm:-mx-4 sm:px-4">
+      <header className="flex items-center justify-between px-1 pb-1 pt-2">
+        <Link href="/" aria-label={t(language, "back")} className="flex h-10 w-10 items-center justify-start text-[#333]">
+          <ChevronLeft size={30} strokeWidth={1.6} />
+        </Link>
+        <div className="flex items-center gap-3">
+          <div
+            className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-[14px] font-bold ${
+              streakDays > 0 ? "bg-[#FFE0B2] text-[#E65100]" : "bg-[#ECEFF1] text-[#90A4AE]"
+            }`}
+            title={language === "tr" ? "Günlük streak" : "Daily streak"}
+          >
+            <span aria-hidden>{streakDays > 0 ? "🔥" : "🧊"}</span>
+            <span>{streakDays}</span>
+          </div>
+          <div className="flex flex-col items-center" title={language === "tr" ? "Bugünkü ateş" : "Today's fires"}>
+            <span className="mb-0.5 text-[10px] leading-none tracking-tight text-[#9AA3AD]">
+              {todayFires}/{DAILY_FIRE_GOAL}
+            </span>
+            <div className="flex h-9 w-8 items-center justify-center rounded-b-[18px] rounded-t-[10px] bg-[#E8ECF0] text-[15px] font-semibold text-[#555]">
+              {remaining}
+            </div>
+            <div className="mt-1 h-[3px] w-8 overflow-hidden rounded-full bg-[#D5DCE4]">
+              <div
+                className="h-full rounded-full bg-[#FF9800] transition-all"
+                style={{ width: `${Math.min(100, (todayFires / DAILY_FIRE_GOAL) * 100)}%` }}
+              />
+            </div>
+          </div>
         </div>
       </header>
 
-      <div className="relative px-1 pt-3 [perspective:1400px]">
-        {/* Next card peek — prevents white flash after swipe */}
-        {nextCard && nextImage && (
-          <div className="pointer-events-none absolute inset-x-2 top-4 z-0 min-h-[560px] scale-[0.97] rounded-[20px] border border-border/40 bg-white px-5 pb-8 pt-6 opacity-90 shadow-sm">
-            <div className="relative mx-auto h-36 w-full max-w-[200px] overflow-hidden rounded-[16px] bg-[#F0F7FA]">
-              <Image src={nextImage} alt="" fill sizes="200px" className="object-cover" />
-            </div>
-            <p className="mt-8 text-center text-[26px] font-medium text-[#333]">{nextCard.target}</p>
+      <div className="relative flex-1 px-1 pt-4 [perspective:1400px]">
+        <div className="pointer-events-none absolute inset-x-5 top-7 h-[min(62vh,540px)] rotate-[2.5deg] rounded-[18px] bg-white shadow-[0_1px_4px_rgba(0,0,0,0.06)]" />
+        <div className="pointer-events-none absolute inset-x-3 top-5 h-[min(62vh,540px)] -rotate-[1.8deg] rounded-[18px] bg-white shadow-[0_1px_6px_rgba(0,0,0,0.07)]" />
+        {nextCard && (
+          <div className="pointer-events-none absolute inset-x-2 top-4 z-0 flex h-[min(62vh,540px)] scale-[0.985] flex-col items-center rounded-[18px] bg-white px-5 pt-8 opacity-95 shadow-sm">
+            {options.showImages && nextImage && <CardFaceImage src={nextImage} target={nextCard.target} size="front" />}
+            <p className={`text-[28px] font-medium text-[#333] ${options.showImages ? "mt-10" : "mt-24"}`}>{nextCard.target}</p>
           </div>
         )}
 
@@ -204,68 +358,54 @@ export function LearningSession({ initialCards }: { initialCards: Card[] }) {
           style={{
             transform: `translateX(${dragX}px) rotate(${dragX / 18}deg)`,
             transition: dragging ? "none" : "transform .22s ease-out",
-            zIndex: 10,
           }}
-          className="relative min-h-[560px] cursor-grab select-none touch-pan-y active:cursor-grabbing"
+          className="relative z-10 h-[min(62vh,540px)] cursor-grab select-none touch-pan-y active:cursor-grabbing"
         >
           <div
-            className="relative min-h-[560px] w-full [transform-style:preserve-3d]"
+            className="relative h-full w-full [transform-style:preserve-3d]"
             style={{ transform: flipped ? "rotateY(180deg)" : "rotateY(0deg)", transition: "transform 520ms cubic-bezier(.2,.75,.25,1)" }}
           >
-            {/* FRONT: compact image + word + IPA (Anki-style recognition: don't give away meaning with huge picture) */}
-            <div className="absolute inset-0 flex flex-col items-center rounded-[20px] border border-border/50 bg-white px-5 pb-8 pt-8 text-center shadow-card [backface-visibility:hidden]">
-              <div className="relative mx-auto h-36 w-full max-w-[200px] overflow-hidden rounded-[16px] bg-[#F0F7FA]">
-                <Image
-                  src={image}
-                  alt=""
-                  fill
-                  priority
-                  sizes="200px"
-                  className="object-cover"
-                  onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = cardImageFallback(card.target); }}
-                />
-              </div>
-              <div className="mt-10 flex flex-1 flex-col items-center justify-start">
-                <div className="inline-flex items-center justify-center gap-2.5 text-[28px] font-medium text-[#333]">
-                  <SpeakButton text={card.target} size={26} rate={rate} className="text-[#75b2e7]" />
+            <div className="absolute inset-0 flex flex-col items-center rounded-[18px] bg-white px-6 pb-8 pt-8 text-center shadow-[0_2px_12px_rgba(0,0,0,0.08)] [backface-visibility:hidden]">
+              {options.showImages && <CardFaceImage src={image} target={card.target} size="front" />}
+              <div className={`flex flex-1 flex-col items-center ${options.showImages ? "mt-12" : "mt-24"}`}>
+                <div className="inline-flex items-center justify-center gap-2 text-[30px] font-medium leading-tight text-[#333]">
+                  <SpeakButton text={card.target} size={26} rate={rate} lang={speakLang} className="text-[#64B5F6]" />
                   <span>{card.target}</span>
                 </div>
-                {phonetic ? (
-                  <p className="mt-2 font-mono text-[15px] tracking-wide text-[#888]">{phonetic}</p>
+                {options.showPronunciation && phonetic ? (
+                  <p className="mt-2 font-mono text-[14px] tracking-wide text-[#9AA3AD]">{phonetic}</p>
                 ) : null}
               </div>
             </div>
 
-            {/* BACK: larger image + translation + word + IPA + example */}
             <div
-              className="absolute inset-0 flex flex-col rounded-[20px] border border-border/50 bg-white px-5 pb-16 pt-5 text-center shadow-card [backface-visibility:hidden]"
+              className="absolute inset-0 flex flex-col rounded-[18px] bg-white px-5 pb-14 pt-6 text-center shadow-[0_2px_12px_rgba(0,0,0,0.08)] [backface-visibility:hidden]"
               style={{ transform: "rotateY(180deg)" }}
             >
-              <div className="relative mx-auto h-52 w-full max-w-[280px] overflow-hidden rounded-[18px] bg-[#F0F7FA]">
-                <Image
-                  src={image}
-                  alt=""
-                  fill
-                  sizes="280px"
-                  className="object-cover"
-                  onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = cardImageFallback(card.target); }}
-                />
+              {options.showImages && <CardFaceImage src={image} target={card.target} size="back" />}
+
+              <p className={`text-[14px] leading-5 text-[#9B9B9B] ${options.showImages ? "mt-5" : "mt-10"}`}>
+                {card.translation || "—"}
+                {card.translation && !card.translation.trim().endsWith(",") ? "," : ""}
+              </p>
+
+              <div className="mt-1.5 inline-flex items-center justify-center gap-2 text-[28px] font-medium leading-tight text-[#333]">
+                <SpeakButton text={card.target} size={24} rate={rate} lang={speakLang} className="text-[#64B5F6]" />
+                <span>{card.target}</span>
               </div>
-              <div className="mt-4 flex flex-1 flex-col">
-                <p className="text-[14px] text-[#888]">{card.translation || "—"}</p>
-                <div className="mt-1 inline-flex items-center justify-center gap-2 text-[26px] font-medium text-[#333]">
-                  <SpeakButton text={card.target} size={24} rate={rate} className="text-[#75b2e7]" />
-                  <span>{card.target}</span>
-                </div>
-                {phonetic ? (
-                  <p className="mt-1 font-mono text-[14px] tracking-wide text-[#888]">{phonetic}</p>
-                ) : null}
-                <div className="my-4 h-px bg-[#E8ECF0]" />
-                {card.example && <ExampleLine example={card.example} target={card.target} rate={rate} />}
+              {options.showPronunciation && phonetic ? (
+                <p className="mt-1 font-mono text-[13px] tracking-wide text-[#9AA3AD]">{phonetic}</p>
+              ) : null}
+
+              <div className="mx-auto my-4 h-px w-full max-w-[280px] bg-[#E8ECF0]" />
+
+              <div className="min-h-0 flex-1 overflow-y-auto">
+                {card.example && <ExampleLine example={card.example} target={card.target} rate={rate} lang={speakLang} />}
                 {showExampleTranslation && card.example_translation && (
-                  <p className="mt-3 text-left text-sm text-[#888]">{card.example_translation}</p>
+                  <p className="mt-2 px-8 text-left text-[13px] text-[#9B9B9B]">{card.example_translation}</p>
                 )}
               </div>
+
               <CardIcons
                 cardId={card.id}
                 onDefinition={() => setDetailOpen(true)}
@@ -275,47 +415,94 @@ export function LearningSession({ initialCards }: { initialCards: Card[] }) {
           </div>
         </div>
 
-        <div className="pointer-events-none absolute -left-1 top-20 z-20 rounded-xl bg-red-500 px-3 py-2 text-xs font-bold text-white" style={{ opacity: dragX < -35 ? Math.min(1, Math.abs(dragX) / 100) : 0 }}>
+        <div
+          className="pointer-events-none absolute -left-1 top-24 z-20 rounded-xl bg-red-500 px-3 py-2 text-xs font-bold text-white"
+          style={{ opacity: dragX < -35 ? Math.min(1, Math.abs(dragX) / 100) : 0 }}
+        >
           {t(language, "studyAgain")}
         </div>
-        <div className="pointer-events-none absolute -right-1 top-20 z-20 rounded-xl bg-green-500 px-3 py-2 text-xs font-bold text-white" style={{ opacity: dragX > 35 ? Math.min(1, dragX / 100) : 0 }}>
+        <div
+          className="pointer-events-none absolute -right-1 top-24 z-20 rounded-xl bg-green-500 px-3 py-2 text-xs font-bold text-white"
+          style={{ opacity: dragX > 35 ? Math.min(1, dragX / 100) : 0 }}
+        >
           {t(language, "gotIt")}
         </div>
       </div>
 
-      <div className="flex items-center justify-between px-4 pt-3">
-        <button type="button" aria-label="Ses ayarları" title="Yavaş ses" onClick={() => setSlowAudio((value) => !value)} className={`text-[#9AA3AD] ${slowAudio ? "text-accent" : ""}`}>
-          <Settings size={24} strokeWidth={1.6} />
+      <div className="mt-auto flex items-center justify-between px-2 pb-3 pt-4">
+        <button
+          type="button"
+          aria-label={language === "tr" ? "Seçenekler" : "Options"}
+          onClick={() => setOptionsOpen(true)}
+          className="flex h-10 w-10 items-center justify-center text-[#9AA3AD]"
+        >
+          <Settings size={24} strokeWidth={1.55} />
         </button>
-        <div className="flex items-center gap-5 text-[#9AA3AD]">
-          <button type="button" aria-label="Yazma modu" onClick={() => setFlipped(true)}><Keyboard size={24} strokeWidth={1.6} /></button>
-          <button type="button" aria-label="Dinle" onClick={() => speak()}><Mic size={24} strokeWidth={1.6} /></button>
+        <div className="flex items-center gap-4">
+          <button
+            type="button"
+            aria-label="Yazma modu"
+            onClick={() => setFlipped(true)}
+            className="flex h-12 w-12 items-center justify-center rounded-full border border-[#E2E8F0] bg-white text-[#9AA3AD] shadow-sm"
+          >
+            <Keyboard size={22} strokeWidth={1.55} />
+          </button>
+          <button
+            type="button"
+            aria-label="Dinle"
+            onClick={() => speak()}
+            className="flex h-12 w-12 items-center justify-center rounded-full border border-[#E2E8F0] bg-white text-[#9AA3AD] shadow-sm"
+          >
+            <Mic size={22} strokeWidth={1.55} />
+          </button>
         </div>
-        <Link href="/cards/new" aria-label={t(language, "addWord")} className="flex h-11 w-11 items-center justify-center rounded-full bg-white text-[#555] shadow-soft">
-          <Plus size={26} strokeWidth={1.8} />
+        <Link
+          href="/cards/new"
+          aria-label={t(language, "addWord")}
+          className="flex h-12 w-12 items-center justify-center rounded-full border border-[#E2E8F0] bg-white text-[#555] shadow-sm"
+        >
+          <Plus size={26} strokeWidth={1.7} />
         </Link>
       </div>
 
-      {message && <p role="alert" className="text-center text-sm text-red-600">{message}</p>}
+      {message && <p role="alert" className="pb-2 text-center text-sm text-red-600">{message}</p>}
       <WordDetailModal open={detailOpen} onClose={() => setDetailOpen(false)} word={detailWord} />
+      <LearnOptionsModal
+        open={optionsOpen}
+        onClose={() => setOptionsOpen(false)}
+        canUndo={undoStack.length > 0}
+        onUndo={() => void undo()}
+        onFilterChange={handleFilterChange}
+      />
     </div>
   );
 }
 
+function defaultSafeOptions(): LearnOptions {
+  return {
+    sound: true,
+    accent: "US",
+    showPronunciation: true,
+    showImages: true,
+    slowAudio: false,
+    filter: "all",
+  };
+}
+
 function CardIcons({ cardId, onDefinition, onTranslation }: { cardId: string; onDefinition: () => void; onTranslation: () => void }) {
   return (
-    <div className="absolute bottom-5 left-0 right-0 flex items-center justify-center gap-9 text-[#75b2e7]">
+    <div className="absolute bottom-4 left-0 right-0 flex items-center justify-center gap-10 text-[#64B5F6]">
       <button type="button" aria-label="Sözlük" onClick={(event) => { event.stopPropagation(); onDefinition(); }} className="transition active:scale-85">
-        <BookOpen size={24} strokeWidth={1.7} />
+        <BookOpen size={23} strokeWidth={1.65} />
       </button>
       <button type="button" aria-label="Çeviri" onClick={(event) => { event.stopPropagation(); onTranslation(); }} className="transition active:scale-85">
-        <Languages size={24} strokeWidth={1.7} />
+        <Languages size={23} strokeWidth={1.65} />
       </button>
       <Link href={`/cards/${cardId}`} aria-label="Yorum" onClick={(event) => event.stopPropagation()} className="transition active:scale-85">
-        <MessageCircle size={24} strokeWidth={1.7} />
+        <MessageCircle size={23} strokeWidth={1.65} />
       </Link>
       <Link href={`/cards/${cardId}/edit`} aria-label="Düzenle" onClick={(event) => event.stopPropagation()} className="transition active:scale-85">
-        <Pencil size={24} strokeWidth={1.7} />
+        <Pencil size={23} strokeWidth={1.65} />
       </Link>
     </div>
   );

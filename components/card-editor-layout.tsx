@@ -3,10 +3,16 @@
 import Image from "next/image";
 import { FormEvent, useEffect, useState } from "react";
 import { Folder, ImagePlus, Languages } from "lucide-react";
+import { SpeakButton } from "@/components/speak-button";
 
 export type DefinitionLang = "tr" | "en";
 
 const DEF_LANG_KEY = "wordnest-def-lang";
+
+export type DictionaryExample = {
+  english: string;
+  turkish?: string;
+};
 
 type CardEditorLayoutProps = {
   target: string;
@@ -15,9 +21,7 @@ type CardEditorLayoutProps = {
   onTargetChange: (value: string) => void;
   onTranslationChange: (value: string) => void;
   onExampleChange: (value: string) => void;
-  /** Called when user taps the language icon next to English (lookup / translate). */
   onLookupTarget?: () => void;
-  /** Called when user taps the language icon next to native translation. */
   onLookupNative?: () => void;
   lookingUp?: boolean;
   exampleChips: string[];
@@ -32,6 +36,9 @@ type CardEditorLayoutProps = {
   partOfSpeech: string;
   commonUseTr: string;
   commonUseEn: string;
+  synonyms?: string[];
+  dictionaryExamples?: DictionaryExample[];
+  phonetic?: string;
   showDictionary: boolean;
   submitLabel: string;
   targetLabel?: string;
@@ -61,6 +68,9 @@ export function CardEditorLayout({
   partOfSpeech,
   commonUseTr,
   commonUseEn,
+  synonyms = [],
+  dictionaryExamples = [],
+  phonetic = "",
   showDictionary,
   submitLabel,
   targetLabel = "English",
@@ -80,14 +90,22 @@ export function CardEditorLayout({
   }
 
   const titleWord = target.trim() || "…";
-  const meaningTitle = defLang === "tr"
+  const tr = defLang === "tr";
+  const meaningTitle = tr
     ? `"${titleWord}" Kelimesinin Anlamı ve Kullanımı`
-    : `Meaning and usage of "${titleWord}"`;
-  const meaningBody = defLang === "tr" ? (meaningTr || meaningEn) : (meaningEn || meaningTr);
-  const featuresTitle = defLang === "tr" ? "Özellikler" : "Features";
-  const typeLabel = defLang === "tr" ? "Tür:" : "Type:";
-  const usageLabel = defLang === "tr" ? "Yaygın Kullanım:" : "Common usage:";
-  const commonUse = defLang === "tr" ? (commonUseTr || commonUseEn) : (commonUseEn || commonUseTr);
+    : `Understanding "${titleWord}"`;
+  const meaningLabel = tr ? "Anlam:" : "Meaning:";
+  const synonymsLabel = tr ? "Eş anlamlar:" : "Synonyms:";
+  const howToUseTitle = tr ? `"${titleWord}" Nasıl Kullanılır` : `How to Use "${titleWord}"`;
+  const examplesTitle = tr ? "Kullanım Örnekleri" : "Examples of Usage";
+  const featuresTitle = tr ? "Özellikler" : "Features";
+  const typeLabel = tr ? "Tür:" : "Type:";
+  const usageLabel = tr ? "Yaygın Kullanım:" : "Common usage:";
+  const phoneticLabel = tr ? "Telaffuz:" : "Pronunciation:";
+  const meaningBody = tr ? (meaningTr || meaningEn) : (meaningEn || meaningTr);
+  const commonUse = tr ? (commonUseTr || commonUseEn) : (commonUseEn || commonUseTr);
+  const visibleSynonyms = synonyms.filter(Boolean).slice(0, 8);
+  const visibleExamples = dictionaryExamples.filter((item) => item.english).slice(0, 3);
 
   return (
     <form onSubmit={onSubmit} className="mx-auto max-w-[400px] space-y-4 px-5 pb-10 font-[Roboto,system-ui,sans-serif]">
@@ -195,9 +213,9 @@ export function CardEditorLayout({
       </button>
 
       {showDictionary && (
-        <section className="mt-1 rounded-[14px] bg-white px-3.5 py-3.5 shadow-[0_4px_16px_rgba(31,41,55,0.08)]">
-          <div className="mb-2.5 flex items-start justify-between gap-2">
-            <h2 className="text-[14px] font-bold leading-snug text-[#333]">{meaningTitle}</h2>
+        <section className="mt-1 rounded-[14px] bg-white px-4 py-4 shadow-[0_4px_16px_rgba(31,41,55,0.08)]">
+          <div className="mb-3 flex items-start justify-between gap-2">
+            <h2 className="text-[15px] font-bold leading-snug text-[#333]">{meaningTitle}</h2>
             <div className="flex shrink-0 gap-1 pt-0.5 text-[16px]">
               <button
                 type="button"
@@ -217,12 +235,63 @@ export function CardEditorLayout({
               </button>
             </div>
           </div>
-          <p className="text-[13px] leading-5 text-[#555]">{meaningBody || "—"}</p>
-          <h3 className="mt-3 text-[13px] font-bold text-[#333]">{featuresTitle}</h3>
+
+          <div className="space-y-3 text-[13px] leading-5 text-[#555]">
+            <p>
+              <span className="font-bold text-[#333]">{meaningLabel}</span>{" "}
+              {meaningBody || "—"}
+            </p>
+
+            {phonetic ? (
+              <p>
+                <span className="font-bold text-[#333]">{phoneticLabel}</span>{" "}
+                <span className="font-mono tracking-wide">{phonetic}</span>
+              </p>
+            ) : null}
+
+            {visibleSynonyms.length > 0 && (
+              <div>
+                <p className="font-bold text-[#333]">{synonymsLabel}</p>
+                <ul className="mt-1 list-disc space-y-0.5 pl-5">
+                  {visibleSynonyms.map((item) => (
+                    <li key={item}>{item}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+
+          <h3 className="mt-5 text-[15px] font-bold leading-snug text-[#333]">{howToUseTitle}</h3>
+          <p className="mt-2 text-[13px] leading-5 text-[#555]">{commonUse || "—"}</p>
+
+          {visibleExamples.length > 0 && (
+            <>
+              <h3 className="mt-5 text-[15px] font-bold leading-snug text-[#333]">{examplesTitle}</h3>
+              <div className="mt-2.5 space-y-3">
+                {visibleExamples.map((item) => (
+                  <div key={item.english} className="flex items-start gap-2">
+                    <SpeakButton text={item.english} size={18} className="mt-0.5 shrink-0" />
+                    <div className="min-w-0">
+                      <p className="example-dotted text-[13px] leading-5 text-[#555]">{item.english}</p>
+                      {tr && item.turkish ? (
+                        <p className="mt-1 text-[12px] leading-4 text-[#9AA3AD]">{item.turkish}</p>
+                      ) : null}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+
+          <h3 className="mt-5 text-[14px] font-bold text-[#333]">{featuresTitle}</h3>
           <ul className="mt-1.5 list-disc space-y-1.5 pl-4 text-[13px] leading-5 text-[#555]">
             <li><span className="font-bold text-[#333]">{typeLabel}</span> {partOfSpeech || "—"}</li>
             <li><span className="font-bold text-[#333]">{usageLabel}</span> {commonUse || "—"}</li>
           </ul>
+
+          <p className="mt-5 text-center text-[11px] text-[#B0B8C1]">
+            {tr ? "AI destekli sözlük içeriği" : "AI generated dictionary details"}
+          </p>
         </section>
       )}
     </form>

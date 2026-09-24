@@ -17,15 +17,20 @@ export type PracticeCard = {
 };
 
 type ChatItem =
-  | { id: string; kind: "question"; prompt: string; translation: string | null; showTranslation: boolean }
+  | { id: string; kind: "question"; prompt: string; speakText: string; translation: string | null; showTranslation: boolean }
   | { id: string; kind: "answer"; text: string }
-  | { id: string; kind: "feedback"; correct: boolean; showTranslation: boolean };
+  | { id: string; kind: "feedback"; correct: boolean; correctAnswer: string; showTranslation: boolean };
 
 function blankExample(card: PracticeCard) {
   const example = card.example || `Please use the word "${card.target}" in this sentence.`;
   const escaped = card.target.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const blanked = example.replace(new RegExp(escaped, "ig"), "___");
   return blanked.includes("___") ? blanked : `___ — ${example}`;
+}
+
+/** TTS: fill blank with the real answer instead of saying "blank". */
+function speakablePrompt(prompt: string, answer: string) {
+  return prompt.replace(/___/g, answer);
 }
 
 function questionTranslation(card: PracticeCard) {
@@ -53,6 +58,7 @@ export function TestSession({ cards }: { cards: PracticeCard[] }) {
 
   const current = pool[cursor % Math.max(pool.length, 1)];
   const prompt = current ? blankExample(current) : "";
+  const speakPrompt = current ? speakablePrompt(prompt, current.target) : "";
   const currentTranslation = current ? questionTranslation(current) : null;
   const options = useMemo(() => (current ? buildOptions(pool, current) : []), [current, pool, cursor]);
 
@@ -74,26 +80,33 @@ export function TestSession({ cards }: { cards: PracticeCard[] }) {
     const fId = `f-${Date.now()}`;
     setChat((items) => [
       ...items,
-      { id: qId, kind: "question", prompt, translation: currentTranslation, showTranslation: activeShowTranslation },
+      {
+        id: qId,
+        kind: "question",
+        prompt,
+        speakText: speakablePrompt(prompt, current.target),
+        translation: currentTranslation,
+        showTranslation: activeShowTranslation,
+      },
       { id: aId, kind: "answer", text: answer },
-      { id: fId, kind: "feedback", correct, showTranslation: false },
+      { id: fId, kind: "feedback", correct, correctAnswer: current.target, showTranslation: false },
     ]);
     setRemaining((value) => Math.max(0, value - 1));
     window.setTimeout(() => {
       setCursor((value) => value + 1);
       setActiveShowTranslation(false);
       setLocked(false);
-    }, 650);
+    }, 900);
   }
 
   if (!pool.length) {
     return (
       <div className="space-y-5 text-center">
-        <Link href="/practice" className="flex items-center gap-2 text-left text-sm text-muted"><ArrowLeft size={18} /> Practice</Link>
+        <Link href="/practice" className="flex items-center gap-2 text-left text-sm text-muted"><ArrowLeft size={18} /> {t(language, "practice")}</Link>
         <div className="rounded-[16px] bg-white px-6 py-12 shadow-soft">
           <h1 className="text-2xl font-bold">TEST</h1>
-          <p className="mt-3 text-sm text-muted">Bu modu kişiselleştirmek için önce birkaç kelime ekle.</p>
-          <Link href="/cards/new" className="duo-btn mt-6">Kelime ekle</Link>
+          <p className="mt-3 text-sm text-muted">{t(language, "addWordsFirst")}</p>
+          <Link href="/cards/new" className="duo-btn mt-6">{t(language, "addWordCta")}</Link>
         </div>
       </div>
     );
@@ -102,7 +115,7 @@ export function TestSession({ cards }: { cards: PracticeCard[] }) {
   return (
     <div className="mx-auto flex min-h-[80vh] max-w-md flex-col">
       <header className="-mx-3 mb-3 flex items-center justify-between bg-white px-3 py-3 shadow-sm">
-        <Link href="/practice" aria-label="Geri" className="text-[#555]"><ArrowLeft size={22} /></Link>
+        <Link href="/practice" aria-label={t(language, "back")} className="text-[#555]"><ArrowLeft size={22} /></Link>
         <div className="flex items-center gap-2">
           <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#C8E6C9] text-[#2E7D32]">
             <CheckSquare size={15} />
@@ -122,7 +135,7 @@ export function TestSession({ cards }: { cards: PracticeCard[] }) {
                   <div className="px-3.5 py-3">
                     <p className="text-[15px] leading-6 text-[#333]">{item.prompt}</p>
                     <div className="mt-2 flex gap-3 text-icon-blue">
-                      <SpeakButton text={item.prompt.replace(/___/g, "blank")} size={18} />
+                      <SpeakButton text={item.speakText} size={18} />
                       <button type="button" aria-label="Translate" onClick={() => toggleChatTranslation(item.id)} className="transition active:scale-85">
                         <Languages size={18} />
                       </button>
@@ -146,6 +159,12 @@ export function TestSession({ cards }: { cards: PracticeCard[] }) {
               </div>
             );
           }
+
+          const feedbackLabel = item.correct ? t(language, "correct") : t(language, "wrong");
+          const feedbackSpeak = item.correct
+            ? feedbackLabel
+            : `${feedbackLabel}. ${t(language, "correctIs")} ${item.correctAnswer}`;
+
           return (
             <div key={item.id} className="flex items-start gap-2">
               <MammothAvatar />
@@ -154,16 +173,25 @@ export function TestSession({ cards }: { cards: PracticeCard[] }) {
                   <span className={`flex h-5 w-5 items-center justify-center rounded text-xs text-white ${item.correct ? "bg-[#4CAF50]" : "bg-red-500"}`}>
                     {item.correct ? "✓" : "✕"}
                   </span>
-                  {item.correct ? t(language, "correct") : t(language, "wrong")}
+                  {feedbackLabel}
                 </div>
+                {!item.correct && (
+                  <p className="mt-1.5 text-[13px] text-[#555]">
+                    {t(language, "correctIs")} <span className="font-semibold text-[#333]">{item.correctAnswer}</span>
+                  </p>
+                )}
                 <div className="mt-2 flex gap-3 text-icon-blue">
-                  <SpeakButton text={item.correct ? t(language, "correct") : t(language, "wrong")} size={16} />
+                  <SpeakButton text={feedbackSpeak} size={16} />
                   <button type="button" aria-label="Translate" onClick={() => toggleChatTranslation(item.id)} className="transition active:scale-85">
                     <Languages size={16} />
                   </button>
                 </div>
                 {item.showTranslation && (
-                  <p className="mt-2 text-[13px] text-[#555]">{item.correct ? t(language === "tr" ? "en" : "tr", "correct") : t(language === "tr" ? "en" : "tr", "wrong")}</p>
+                  <p className="mt-2 text-[13px] text-[#555]">
+                    {item.correct
+                      ? t(language === "tr" ? "en" : "tr", "correct")
+                      : `${t(language === "tr" ? "en" : "tr", "wrong")}. ${t(language === "tr" ? "en" : "tr", "correctIs")} ${item.correctAnswer}`}
+                  </p>
                 )}
               </div>
             </div>
@@ -177,7 +205,7 @@ export function TestSession({ cards }: { cards: PracticeCard[] }) {
               <div className="px-3.5 py-3">
                 <p className="text-[15px] leading-6 text-[#333]">{prompt}</p>
                 <div className="mt-2 flex gap-3 text-icon-blue">
-                  <SpeakButton text={prompt.replace(/___/g, "blank")} size={18} />
+                  <SpeakButton text={speakPrompt} size={18} />
                   <button
                     type="button"
                     aria-label="Translate"
@@ -204,13 +232,14 @@ export function TestSession({ cards }: { cards: PracticeCard[] }) {
             {t(language, "remaining")}: {remaining} | <button type="button" className="underline">{t(language, "moreInfo")}</button>
           </p>
           <p className="mb-2 text-left text-[11px] font-semibold uppercase tracking-wide text-[#A0AEC0]">{t(language, "selectAnswer")}</p>
-          <div className="flex flex-col items-start gap-2.5">
+          {/* Answers flush left — same column as chat bubbles */}
+          <div className="flex w-full flex-col items-start gap-2.5">
             {options.map((option, index) => (
               <button
                 key={`${option}-${index}`}
                 type="button"
                 onClick={() => choose(option)}
-                className="max-w-[88%] rounded-[14px] border border-[#E2E8F0] bg-white px-4 py-3 text-left text-[14px] text-[#333] shadow-sm transition active:scale-[.98]"
+                className="w-auto max-w-[88%] rounded-[14px] border border-[#E2E8F0] bg-white px-4 py-3 text-left text-[14px] text-[#333] shadow-sm transition active:scale-[.98]"
               >
                 {option}
               </button>
