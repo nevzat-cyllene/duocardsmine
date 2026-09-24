@@ -10,6 +10,6 @@ export default async function PracticeModePage({ params }: { params: Promise<{ m
     .from("cards")
     .select("id,target,translation,example,example_translation")
     .order("created_at", { ascending: false })
-    .limit(50);
+    .limit(500);
   return <PracticeMode mode={mode} cards={cards || []} />;
 }

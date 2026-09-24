@@ -19,14 +19,14 @@ export default async function LibraryPage() {
     .from("cards")
     .select("id,target,translation,example,image_url,created_at")
     .order("created_at", { ascending: false })
-    .limit(100);
+    .limit(2000);
 
   if (!cards) {
     const fallback = await supabase
       .from("cards")
       .select("id,target,translation,example,created_at")
       .order("created_at", { ascending: false })
-      .limit(100);
+      .limit(2000);
     cards = (fallback.data || []).map((card) => ({ ...card, image_url: null }));
   }
 

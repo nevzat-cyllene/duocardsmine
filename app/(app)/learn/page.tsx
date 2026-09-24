@@ -13,7 +13,7 @@ export default async function LearnPage() {
     .select("id,target,translation,definition,example,example_translation,phonetic,image_url,synonyms,usage_note")
     .eq("user_id", user.id)
     .order("created_at", { ascending: false })
-    .limit(100);
+    .limit(2000);
 
   let cards = allCards;
   if (cardsError) {
@@ -22,12 +22,12 @@ export default async function LearnPage() {
       .select("id,target,translation,definition,example,example_translation,phonetic")
       .eq("user_id", user.id)
       .order("created_at", { ascending: false })
-      .limit(100)).data?.map((card) => ({ ...card, image_url: null, synonyms: [], usage_note: null })) || [];
+      .limit(2000)).data?.map((card) => ({ ...card, image_url: null, synonyms: [], usage_note: null })) || [];
   }
 
   const ids = (cards || []).map((item) => item.id);
   const { data: progress } = ids.length
-    ? await supabase.from("card_progress").select("card_id,state,review_box,due_at").eq("user_id", user.id).in("card_id", ids)
+    ? await supabase.from("card_progress").select("card_id,state,review_box,due_at").eq("user_id", user.id)
     : { data: [] };
 
   const progressById = new Map((progress || []).map((item) => [item.card_id, item]));
