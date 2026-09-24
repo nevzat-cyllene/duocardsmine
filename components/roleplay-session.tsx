@@ -1,31 +1,92 @@
 "use client";
 
 import { FormEvent, useState } from "react";
-import { Coffee, Languages, Send } from "lucide-react";
+import Link from "next/link";
+import { ArrowLeft, Languages, Plus, Send } from "lucide-react";
 import { MammothAvatar } from "@/components/mammoth-avatar";
 import { PracticeChatShell } from "@/components/practice-chat-shell";
 import { SpeakButton } from "@/components/speak-button";
 import { useLanguage } from "@/components/language-provider";
+import { t } from "@/lib/i18n";
 import type { PracticeCard } from "@/components/test-session";
 
-const SCENARIOS = [
-  { id: "hotel", title: "Hotel check-in", prompt: "You are a hotel receptionist. Start the check-in conversation." },
-  { id: "restaurant", title: "Restaurant", prompt: "You are a waiter at a restaurant. Take the customer's order." },
-  { id: "doctor", title: "Doctor visit", prompt: "You are a doctor. Ask about the patient's symptoms." },
-  { id: "interview", title: "Job interview", prompt: "You are an interviewer. Ask the candidate an opening question." },
-  { id: "taxi", title: "Taxi ride", prompt: "You are a taxi driver. Ask where the passenger wants to go." },
+type Scenario = {
+  id: string;
+  title: string;
+  prompt: string;
+  icon: "plus" | "hotel" | "taxi" | "restaurant" | "doctor" | "travel" | "shopping" | "interview" | "emergency";
+};
+
+const SCENARIOS: Scenario[] = [
+  { id: "hotel", title: "Hotel", prompt: "You are a hotel receptionist. Start check-in.", icon: "hotel" },
+  { id: "taxi", title: "Ordering a taxi", prompt: "You are a taxi driver. Ask where to go.", icon: "taxi" },
+  { id: "restaurant", title: "Restaurant", prompt: "You are a waiter. Take the customer's order.", icon: "restaurant" },
+  { id: "doctor", title: "Doctor's Visit", prompt: "You are a doctor. Ask about symptoms.", icon: "doctor" },
+  { id: "travel", title: "Travel agency", prompt: "You are a travel agent. Help plan a trip.", icon: "travel" },
+  { id: "shopping", title: "Shopping", prompt: "You are a shop assistant helping a customer.", icon: "shopping" },
+  { id: "interview", title: "Job interview", prompt: "You are a job interviewer. Ask an opening question.", icon: "interview" },
+  { id: "emergency", title: "Emergency situation", prompt: "You are an emergency operator. Ask what happened.", icon: "emergency" },
 ];
 
 type Bubble = { id: string; role: "assistant" | "user"; text: string; showTranslation?: boolean };
 
+function ScenarioIcon({ type }: { type: Scenario["icon"] }) {
+  if (type === "plus") {
+    return (
+      <div className="flex h-14 w-14 items-center justify-center rounded-full bg-[#00AEEF] text-white shadow-md">
+        <Plus size={28} strokeWidth={2.5} />
+      </div>
+    );
+  }
+  const colors: Record<string, string> = {
+    hotel: "#42A5F5",
+    taxi: "#FFCA28",
+    restaurant: "#FF7043",
+    doctor: "#66BB6A",
+    travel: "#AB47BC",
+    shopping: "#EC407A",
+    interview: "#5C6BC0",
+    emergency: "#EF5350",
+  };
+  const labels: Record<string, string> = {
+    hotel: "🏨",
+    taxi: "🚕",
+    restaurant: "👨‍🍳",
+    doctor: "👩‍⚕️",
+    travel: "🧳",
+    shopping: "🛍️",
+    interview: "💼",
+    emergency: "☎️",
+  };
+  return (
+    <div
+      className="flex h-16 w-16 items-center justify-center rounded-2xl text-3xl"
+      style={{ background: `${colors[type]}22` }}
+    >
+      {labels[type]}
+    </div>
+  );
+}
+
 export function RoleplaySession({ cards }: { cards: PracticeCard[] }) {
-  const { nativeLanguage, targetLanguage } = useLanguage();
-  const [scenario, setScenario] = useState<typeof SCENARIOS[number] | null>(null);
+  const { language, nativeLanguage, targetLanguage } = useLanguage();
+  const [scenario, setScenario] = useState<Scenario | null>(null);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [bubbles, setBubbles] = useState<Bubble[]>([]);
 
-  async function start(item: typeof SCENARIOS[number]) {
+  const scenarioTitles: Record<string, { tr: string; en: string }> = {
+    hotel: { tr: "Otel", en: "Hotel" },
+    taxi: { tr: "Taksi çağırma", en: "Ordering a taxi" },
+    restaurant: { tr: "Restoran", en: "Restaurant" },
+    doctor: { tr: "Doktor ziyareti", en: "Doctor's Visit" },
+    travel: { tr: "Seyahat acentesi", en: "Travel agency" },
+    shopping: { tr: "Alışveriş", en: "Shopping" },
+    interview: { tr: "İş görüşmesi", en: "Job interview" },
+    emergency: { tr: "Acil durum", en: "Emergency situation" },
+  };
+
+  async function start(item: Scenario) {
     setScenario(item);
     setLoading(true);
     try {
@@ -85,37 +146,51 @@ export function RoleplaySession({ cards }: { cards: PracticeCard[] }) {
 
   if (!scenario) {
     return (
-      <PracticeChatShell
-        title="ROLEPLAY"
-        badge={<span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#C8E6C9] text-[#2E7D32]"><Coffee size={15} /></span>}
-      >
-        <p className="px-1 text-sm text-muted">Choose your role scenario:</p>
-        <div className="space-y-2">
+      <div className="mx-auto max-w-md space-y-3 pb-6">
+        <header className="-mx-3 mb-1 flex items-center justify-between bg-white px-3 py-3 shadow-sm">
+          <Link href="/practice" aria-label="Geri" className="text-[#555]"><ArrowLeft size={22} /></Link>
+          <h1 className="text-[18px] font-bold tracking-wide text-[#333]">ROLEPLAY</h1>
+          <span className="w-5" />
+        </header>
+
+        <button
+          type="button"
+          onClick={() => void start({ id: "custom", title: t(language, "createRoleplay"), prompt: "Start a free-form roleplay conversation with the learner in English. Ask what situation they want to practice.", icon: "plus" })}
+          className="flex w-full flex-col items-center gap-3 rounded-[16px] bg-white px-4 py-8 shadow-soft transition active:scale-[.99]"
+        >
+          <ScenarioIcon type="plus" />
+          <span className="text-[16px] font-bold text-[#333]">{t(language, "createRoleplay")}</span>
+        </button>
+
+        <div className="grid grid-cols-2 gap-3">
           {SCENARIOS.map((item) => (
             <button
               key={item.id}
               type="button"
               onClick={() => void start(item)}
-              className="flex w-full items-center rounded-[14px] border border-border bg-white px-4 py-3.5 text-left text-[15px] font-medium text-[#333] shadow-soft transition active:scale-[.99]"
+              className="flex flex-col items-center gap-2.5 rounded-[14px] bg-white px-3 py-5 shadow-soft transition active:scale-[.99]"
             >
-              {item.title}
+              <ScenarioIcon type={item.icon} />
+              <span className="text-center text-[13px] font-semibold leading-4 text-[#444]">
+                {scenarioTitles[item.id]?.[language] || item.title}
+              </span>
             </button>
           ))}
         </div>
-      </PracticeChatShell>
+      </div>
     );
   }
 
   return (
     <PracticeChatShell
       title="ROLEPLAY"
-      badge={<span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#C8E6C9] text-[#2E7D32]"><Coffee size={15} /></span>}
+      badge={<span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#C8E6C9] text-[#2E7D32]">🎭</span>}
       footer={(
         <form onSubmit={send} className="flex gap-2 border-t border-border bg-white p-2">
           <input
             value={input}
             onChange={(event) => setInput(event.target.value)}
-            placeholder="Your reply…"
+            placeholder={t(language, "yourReply")}
             className="h-11 flex-1 rounded-full border border-border bg-background px-4 text-sm outline-none"
           />
           <button type="submit" disabled={loading} className="flex h-11 w-11 items-center justify-center rounded-full bg-accent text-white disabled:opacity-50">
@@ -124,7 +199,12 @@ export function RoleplaySession({ cards }: { cards: PracticeCard[] }) {
         </form>
       )}
     >
-      <p className="text-center text-xs font-semibold uppercase tracking-wide text-muted">{scenario.title}</p>
+      <div className="flex items-center justify-between px-1">
+        <p className="text-xs font-semibold uppercase tracking-wide text-muted">
+          {scenarioTitles[scenario.id]?.[language] || scenario.title}
+        </p>
+        <button type="button" onClick={() => { setScenario(null); setBubbles([]); }} className="text-xs font-semibold text-accent">{t(language, "change")}</button>
+      </div>
       {bubbles.map((bubble) => (
         bubble.role === "user" ? (
           <div key={bubble.id} className="flex justify-end">
@@ -150,14 +230,13 @@ export function RoleplaySession({ cards }: { cards: PracticeCard[] }) {
               </div>
               {bubble.showTranslation && (
                 <div className="border-t border-[#E3F2FD] bg-[#F5FAFF] px-3.5 py-2.5 text-[12px] text-[#555]">
-                  (Translation available via tutor reply in your native language on request.)
+                  {t(language, "translateHint")}
                 </div>
               )}
             </div>
           </div>
         )
       ))}
-      {loading && <p className="pl-12 text-sm text-muted">Thinking…</p>}
     </PracticeChatShell>
   );
 }

@@ -7,9 +7,12 @@ import { MammothAvatar } from "@/components/mammoth-avatar";
 import { PracticeChatShell } from "@/components/practice-chat-shell";
 import { SpeakButton } from "@/components/speak-button";
 import { speakText } from "@/lib/speech";
+import { useLanguage } from "@/components/language-provider";
+import { t } from "@/lib/i18n";
 import type { PracticeCard } from "@/components/test-session";
 
 export function SpeakSession({ cards }: { cards: PracticeCard[] }) {
+  const { language } = useLanguage();
   const [index, setIndex] = useState(0);
   const [showTranslation, setShowTranslation] = useState(false);
   const card = cards[index % Math.max(cards.length, 1)];
@@ -17,11 +20,11 @@ export function SpeakSession({ cards }: { cards: PracticeCard[] }) {
   if (!cards.length) {
     return (
       <div className="space-y-5 text-center">
-        <Link href="/practice" className="flex items-center gap-2 text-left text-sm text-muted"><ArrowLeft size={18} /> Practice</Link>
+        <Link href="/practice" className="flex items-center gap-2 text-left text-sm text-muted"><ArrowLeft size={18} /> {t(language, "practice")}</Link>
         <div className="rounded-[16px] bg-white px-6 py-12 shadow-soft">
           <h1 className="text-2xl font-bold">SPEAK</h1>
-          <p className="mt-3 text-sm text-muted">Önce birkaç kelime ekle.</p>
-          <Link href="/cards/new" className="duo-btn mt-6">Kelime ekle</Link>
+          <p className="mt-3 text-sm text-muted">{t(language, "addWordsFirst")}</p>
+          <Link href="/cards/new" className="duo-btn mt-6">{t(language, "addWordCta")}</Link>
         </div>
       </div>
     );
@@ -33,8 +36,8 @@ export function SpeakSession({ cards }: { cards: PracticeCard[] }) {
       badge={<span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#C8E6C9] text-[#2E7D32]"><Mic size={15} /></span>}
       footer={(
         <div className="space-y-2 p-2">
-          <button type="button" onClick={() => speakText(card.target)} className="duo-btn !h-12">Listen & repeat</button>
-          <button type="button" onClick={() => { setIndex((value) => value + 1); setShowTranslation(false); }} className="w-full text-center text-sm font-semibold text-accent">Next word →</button>
+          <button type="button" onClick={() => speakText(card.target)} className="duo-btn !h-12">{t(language, "listenRepeat")}</button>
+          <button type="button" onClick={() => { setIndex((value) => value + 1); setShowTranslation(false); }} className="w-full text-center text-sm font-semibold text-accent">{t(language, "nextWord")}</button>
         </div>
       )}
     >
@@ -58,7 +61,7 @@ export function SpeakSession({ cards }: { cards: PracticeCard[] }) {
           )}
         </div>
       </div>
-      <p className="text-center text-xs text-muted">Microphone scoring coming soon — practice with TTS for now.</p>
+      <p className="text-center text-xs text-muted">{t(language, "micSoon")}</p>
     </PracticeChatShell>
   );
 }

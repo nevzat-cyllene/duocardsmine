@@ -7,14 +7,20 @@ import { useLanguage } from "@/components/language-provider";
 import { MyCardsPanel } from "@/components/my-cards-panel";
 import { HomeHero } from "@/components/home-hero";
 import { useTheme } from "next-themes";
+import { t } from "@/lib/i18n";
 
 type Card = { id: string; target: string; translation: string | null; example: string | null; image_url: string | null; created_at: string; state: string };
 
-const LANG_LABELS: Record<string, string> = { en: "English", tr: "Turkish", de: "German", es: "Spanish", fr: "French" };
+const LANG_LABELS: Record<string, { tr: string; en: string }> = {
+  en: { tr: "İngilizce", en: "English" },
+  tr: { tr: "Türkçe", en: "Turkish" },
+  de: { tr: "Almanca", en: "German" },
+  es: { tr: "İspanyolca", en: "Spanish" },
+  fr: { tr: "Fransızca", en: "French" },
+};
 
 export function DashboardView({ cards: initialCards }: { cards: Card[] }) {
   const { language, nativeLanguage, targetLanguage } = useLanguage();
-  const tr = language === "tr";
   const { theme, setTheme } = useTheme();
   const [cards, setCards] = useState(initialCards);
   const [langOpen, setLangOpen] = useState(false);
@@ -33,7 +39,8 @@ export function DashboardView({ cards: initialCards }: { cards: Card[] }) {
   const practiced = cards.filter((card) => card.state === "LEARNING").length;
   const learned = cards.filter((card) => card.state === "LEARNED" || card.state === "KNOWN").length;
   const dailyDone = Math.min(learned + practiced, 10);
-  const targetLabel = LANG_LABELS[targetLanguage] || targetLanguage.toUpperCase();
+  const targetLabel = LANG_LABELS[targetLanguage]?.[language] || targetLanguage.toUpperCase();
+  const nativeLabel = LANG_LABELS[nativeLanguage]?.[language] || nativeLanguage.toUpperCase();
 
   return (
     <div className="space-y-4">
@@ -62,19 +69,19 @@ export function DashboardView({ cards: initialCards }: { cards: Card[] }) {
           {langOpen && (
             <div className="absolute left-1/2 top-full z-30 mt-2 w-56 -translate-x-1/2 overflow-hidden rounded-2xl border border-border bg-white py-1 shadow-lg">
               <div className="border-b border-border px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-muted">
-                {tr ? "Diller" : "Languages"}
+                {t(language, "languages")}
               </div>
               <p className="px-3 py-2 text-[13px] text-[#555]">
-                {tr ? "Ana dil" : "Native"}: <strong>{LANG_LABELS[nativeLanguage] || nativeLanguage}</strong>
+                {t(language, "native")}: <strong>{nativeLabel}</strong>
                 <br />
-                {tr ? "Hedef" : "Target"}: <strong>{targetLabel}</strong>
+                {t(language, "target")}: <strong>{targetLabel}</strong>
               </p>
               <Link
                 href="/settings/languages"
                 onClick={() => setLangOpen(false)}
                 className="block px-3 py-2.5 text-[14px] font-medium text-accent hover:bg-background"
               >
-                {tr ? "Dil ayarları…" : "Language settings…"}
+                {t(language, "languageSettings")}
               </Link>
             </div>
           )}
@@ -87,23 +94,18 @@ export function DashboardView({ cards: initialCards }: { cards: Card[] }) {
 
       <section className="overflow-hidden rounded-[20px] bg-white shadow-soft">
         <div className="p-3 pb-0">
-          <HomeHero
-            learned={dailyDone}
-            total={10}
-            streak={3}
-            message={tr ? "Harika bir şey inşa ediyorsun, kart kart!" : "You're building something amazing, one card at a time!"}
-          />
+          <HomeHero learned={dailyDone} total={10} streak={3} message={t(language, "heroTr")} />
         </div>
         <div className="grid grid-cols-3 divide-x divide-border px-2 py-5 text-center">
-          <Metric label="TO LEARN" value={String(toLearn)} color="text-to-learn" />
-          <Metric label="PRACTICED" value={String(practiced)} color="text-practiced" />
-          <Metric label="LEARNED" value={String(learned)} color="text-learned" />
+          <Metric label={t(language, "toLearn")} value={String(toLearn)} color="text-to-learn" />
+          <Metric label={t(language, "practiced")} value={String(practiced)} color="text-practiced" />
+          <Metric label={t(language, "learned")} value={String(learned)} color="text-learned" />
         </div>
       </section>
 
       <div className="flex w-full justify-center px-2">
         <Link href="/learn" className="duo-btn w-[92%] max-w-md">
-          START LEARNING
+          {t(language, "startLearning")}
         </Link>
       </div>
 

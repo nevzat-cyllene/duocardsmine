@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/browser";
 import { useLanguage } from "@/components/language-provider";
 import { CardEditorLayout } from "@/components/card-editor-layout";
+import { cardImageUrl } from "@/lib/card-image";
+import { t } from "@/lib/i18n";
 import type { EnrichedWord } from "@/lib/ai/schemas";
 
 function normalize(value: string) {
@@ -13,27 +15,52 @@ function normalize(value: string) {
 
 export function NewCardForm() {
   const router = useRouter();
-  const { language } = useLanguage();
-  const tr = language === "tr";
+  const { language, nativeLanguage, targetLanguage } = useLanguage();
   const [target, setTarget] = useState("");
   const [translation, setTranslation] = useState("");
   const translationEdited = useRef(false);
   const [sentence, setSentence] = useState("");
   const [enriched, setEnriched] = useState<EnrichedWord | null>(null);
   const [selectedExample, setSelectedExample] = useState(0);
-  const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const translateId = useRef(0);
+  const enrichId = useRef(0);
 
+  // Instant translation (silent) — no "preparing" UI
+  useEffect(() => {
+    const value = target.trim();
+    if (value.length < 2) {
+      if (!translationEdited.current) setTranslation("");
+      return;
+    }
+    const id = ++translateId.current;
+    const timer = window.setTimeout(async () => {
+      try {
+        const response = await fetch("/api/translate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text: value, from: targetLanguage || "en", to: nativeLanguage || "tr" }),
+        });
+        const data = await response.json();
+        if (id !== translateId.current) return;
+        if (!translationEdited.current && data.translation) setTranslation(data.translation);
+      } catch {
+        /* enrich may still fill translation */
+      }
+    }, 100);
+    return () => window.clearTimeout(timer);
+  }, [target, nativeLanguage, targetLanguage]);
+
+  // Silent enrich for examples + dictionary (no status text)
   useEffect(() => {
     const value = target.trim();
     if (value.length < 2) {
       setEnriched(null);
-      setLoading(false);
       return;
     }
+    const id = ++enrichId.current;
     const timer = window.setTimeout(async () => {
-      setLoading(true);
       setError("");
       try {
         const response = await fetch("/api/ai/card-enrich", {
@@ -42,17 +69,16 @@ export function NewCardForm() {
           body: JSON.stringify({ target: value }),
         });
         const data = await response.json();
-        if (!response.ok) throw new Error(data.error || "AI yanıt vermedi.");
+        if (id !== enrichId.current) return;
+        if (!response.ok) throw new Error(data.error || "Enrich failed");
         setEnriched(data);
         setSelectedExample(0);
         setSentence(data.examples?.[0]?.english || "");
-        if (!translationEdited.current) setTranslation(data.translation || "");
-      } catch (caught) {
-        setError(caught instanceof Error ? caught.message : "AI yanıt vermedi.");
-      } finally {
-        setLoading(false);
+        if (!translationEdited.current && data.translation) setTranslation(data.translation);
+      } catch {
+        /* keep instant translation; dictionary appears when ready */
       }
-    }, 650);
+    }, 500);
     return () => window.clearTimeout(timer);
   }, [target]);
 
@@ -69,13 +95,13 @@ export function NewCardForm() {
     try {
       const supabase = await createClient();
       const { data: { user } } = await supabase.auth.getUser();
-      if (!user) throw new Error(tr ? "Kart eklemek için giriş yapmalısın." : "Sign in before adding a card.");
+      if (!user) throw new Error(language === "tr" ? "Kart eklemek için giriş yapmalısın." : "Sign in before adding a card.");
       const normalizedTarget = normalize(target);
       const { data: existing } = await supabase.from("cards").select("id").eq("user_id", user.id).eq("normalized_target", normalizedTarget).is("deck_id", null).maybeSingle();
-      if (existing) throw new Error(tr ? "Bu kelime zaten kartlarında bulunuyor." : "This word is already in your cards.");
+      if (existing) throw new Error(language === "tr" ? "Bu kelime zaten kartlarında bulunuyor." : "This word is already in your cards.");
       const match = enriched?.examples[selectedExample];
       const exampleTranslation = match?.english === sentence ? match.turkish : null;
-      const imageUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(`clean colorful educational illustration of ${target.trim()}, simple language learning flashcard visual, no text, soft blue background`)}`;
+      const imageUrl = cardImageUrl(target.trim());
       const cardPayload = {
         user_id: user.id,
         target: target.trim(),
@@ -99,7 +125,7 @@ export function NewCardForm() {
         card = legacyInsert.data;
         cardError = legacyInsert.error;
       }
-      if (cardError || !card) throw cardError ?? new Error(tr ? "Kart oluşturulamadı." : "Card could not be created.");
+      if (cardError || !card) throw cardError ?? new Error(language === "tr" ? "Kart oluşturulamadı." : "Card could not be created.");
       const { error: progressError } = await supabase.from("card_progress").insert({ card_id: card.id, user_id: user.id, state: "NEW", review_box: 0 });
       if (progressError) {
         await supabase.from("cards").delete().eq("id", card.id);
@@ -114,30 +140,43 @@ export function NewCardForm() {
     }
   }
 
-  const titleWord = target.trim() || "…";
   const chips = enriched?.examples?.map((item) => item.english).filter(Boolean).slice(0, 3) || [];
+  const langName: Record<string, { tr: string; en: string }> = {
+    en: { tr: "İngilizce", en: "English" },
+    tr: { tr: "Türkçe", en: "Turkish" },
+    de: { tr: "Almanca", en: "German" },
+    es: { tr: "İspanyolca", en: "Spanish" },
+    fr: { tr: "Fransızca", en: "French" },
+  };
 
   return (
     <CardEditorLayout
       target={target}
       translation={translation}
       example={sentence}
-      onTargetChange={setTarget}
+      onTargetChange={(value) => {
+        translationEdited.current = false;
+        setTarget(value);
+      }}
       onTranslationChange={(value) => { translationEdited.current = true; setTranslation(value); }}
       onExampleChange={setSentence}
       exampleChips={chips}
       selectedExample={chips[selectedExample]}
       onChooseExample={chooseExample}
-      loading={loading}
       saving={saving}
       error={error}
       onSubmit={submit}
-      meaningTitle={`"${titleWord}" Kelimesinin Anlamı ve Kullanımı`}
-      meaningBody={enriched?.definitionTurkish || enriched?.definition || ""}
+      imageUrl={target.trim().length >= 2 ? cardImageUrl(target.trim(), 256) : null}
+      meaningTr={enriched?.definitionTurkish || ""}
+      meaningEn={enriched?.definition || ""}
       partOfSpeech={enriched?.partOfSpeech || "—"}
-      commonUse={enriched?.usageNoteTurkish || enriched?.usageNote || "—"}
+      commonUseTr={enriched?.usageNoteTurkish || ""}
+      commonUseEn={enriched?.usageNote || ""}
       showDictionary={Boolean(enriched)}
-      submitLabel={saving ? (tr ? "KAYDEDİLİYOR…" : "SAVING…") : "SAVE"}
+      submitLabel={saving ? t(language, "saving") : t(language, "save")}
+      targetLabel={langName[targetLanguage]?.[language] || t(language, "english")}
+      nativeLabel={langName[nativeLanguage]?.[language] || t(language, "turkish")}
+      examplePlaceholder={t(language, "examplePlaceholder")}
     />
   );
 }

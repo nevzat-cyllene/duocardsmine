@@ -3,6 +3,8 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CardEditorLayout } from "@/components/card-editor-layout";
+import { useLanguage } from "@/components/language-provider";
+import { t } from "@/lib/i18n";
 import type { EnrichedWord } from "@/lib/ai/schemas";
 
 type Card = {
@@ -26,6 +28,7 @@ function splitUsage(note: string | null) {
 
 export function EditCardForm({ card }: { card: Card }) {
   const router = useRouter();
+  const { language } = useLanguage();
   const [form, setForm] = useState({
     target: card.target,
     translation: card.translation || "",
@@ -35,14 +38,12 @@ export function EditCardForm({ card }: { card: Card }) {
   });
   const [enriched, setEnriched] = useState<EnrichedWord | null>(null);
   const [saving, setSaving] = useState(false);
-  const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
     const value = form.target.trim();
     if (value.length < 2) return;
     const timer = window.setTimeout(async () => {
-      setLoading(true);
       try {
         const response = await fetch("/api/ai/card-enrich", {
           method: "POST",
@@ -53,8 +54,6 @@ export function EditCardForm({ card }: { card: Card }) {
         if (response.ok) setEnriched(data);
       } catch {
         /* keep saved card data */
-      } finally {
-        setLoading(false);
       }
     }, 500);
     return () => window.clearTimeout(timer);
@@ -90,7 +89,7 @@ export function EditCardForm({ card }: { card: Card }) {
       body: JSON.stringify(payload),
     });
     if (!response.ok) {
-      setError("Kart güncellenemedi.");
+      setError(language === "tr" ? "Kart güncellenemedi." : "Card could not be updated.");
       setSaving(false);
       return;
     }
@@ -99,9 +98,11 @@ export function EditCardForm({ card }: { card: Card }) {
   }
 
   const titleWord = form.target.trim() || card.target;
-  const meaningTr = enriched?.definitionTurkish || card.definition || usage.tr || `${titleWord} kelimesinin anlamı henüz eklenmedi.`;
+  const meaningTr = enriched?.definitionTurkish || usage.tr || card.definition || `${titleWord} kelimesinin anlamı henüz eklenmedi.`;
+  const meaningEn = enriched?.definition || card.definition || usage.en || "";
   const part = enriched?.partOfSpeech || card.part_of_speech || "—";
-  const commonUse = enriched?.usageNoteTurkish || usage.tr || usage.en || enriched?.usageNote || "—";
+  const commonUseTr = enriched?.usageNoteTurkish || usage.tr || "";
+  const commonUseEn = enriched?.usageNote || usage.en || "";
 
   return (
     <CardEditorLayout
@@ -114,17 +115,20 @@ export function EditCardForm({ card }: { card: Card }) {
       exampleChips={chips}
       selectedExample={form.example}
       onChooseExample={chooseExample}
-      loading={loading}
       saving={saving}
       error={error}
       onSubmit={submit}
       imageUrl={card.image_url}
-      meaningTitle={`"${titleWord}" Kelimesinin Anlamı ve Kullanımı`}
-      meaningBody={meaningTr}
+      meaningTr={meaningTr}
+      meaningEn={meaningEn}
       partOfSpeech={part}
-      commonUse={commonUse}
+      commonUseTr={commonUseTr || "—"}
+      commonUseEn={commonUseEn || "—"}
       showDictionary
-      submitLabel={saving ? "SAVING…" : "SAVE"}
+      submitLabel={saving ? t(language, "saving") : t(language, "save")}
+      targetLabel={t(language, "english")}
+      nativeLabel={t(language, "turkish")}
+      examplePlaceholder={t(language, "examplePlaceholder")}
     />
   );
 }

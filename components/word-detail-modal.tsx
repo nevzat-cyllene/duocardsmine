@@ -21,7 +21,6 @@ type EnrichedPayload = {
 
 export function WordDetailModal({ open, onClose, word }: { open: boolean; onClose: () => void; word: WordDetail | null }) {
   const [enriched, setEnriched] = useState<EnrichedPayload | null>(null);
-  const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     if (!open || !word?.target) {
@@ -29,7 +28,6 @@ export function WordDetailModal({ open, onClose, word }: { open: boolean; onClos
       return;
     }
     let cancelled = false;
-    setLoading(true);
     void (async () => {
       try {
         const response = await fetch("/api/ai/card-enrich", {
@@ -41,8 +39,6 @@ export function WordDetailModal({ open, onClose, word }: { open: boolean; onClos
         if (!cancelled && response.ok) setEnriched(data);
       } catch {
         /* keep card fields */
-      } finally {
-        if (!cancelled) setLoading(false);
       }
     })();
     return () => { cancelled = true; };
@@ -69,10 +65,6 @@ export function WordDetailModal({ open, onClose, word }: { open: boolean; onClos
         </button>
 
         <h2 className="pr-8 text-[22px] font-semibold leading-snug text-slate-700">Understanding &quot;{word.target}&quot;</h2>
-
-        {loading && !enriched && (
-          <p className="mt-4 text-sm text-slate-400">Loading dictionary details…</p>
-        )}
 
         <div className="mt-5 space-y-4 text-[15px] leading-6 text-slate-600">
           <p><span className="font-bold text-slate-700">Meaning:</span> {meaning}</p>

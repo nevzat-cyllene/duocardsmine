@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { BookOpen, Coffee, Headphones, ListChecks, MessageCircle, Mic, PenLine, RotateCcw, Shuffle } from "lucide-react";
 import { useLanguage } from "@/components/language-provider";
+import { t } from "@/lib/i18n";
 
 const modes = [
   { title: "ASK", text: "Ask tutor about anything", icon: MessageCircle },
@@ -34,7 +35,7 @@ export default function PracticePage() {
   return (
     <div className="space-y-3">
       <header className="-mx-3 bg-white px-5 pb-4 pt-3 text-center shadow-sm">
-        <h1 className="text-[22px] font-bold tracking-wide text-[#333]">PRACTICE</h1>
+        <h1 className="text-[22px] font-bold tracking-wide text-[#333]">{t(language, "practice")}</h1>
       </header>
 
       <div className="space-y-2.5">

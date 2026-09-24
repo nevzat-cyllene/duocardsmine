@@ -6,9 +6,12 @@ import { ArrowLeft, Headphones, Languages } from "lucide-react";
 import { MammothAvatar } from "@/components/mammoth-avatar";
 import { PracticeChatShell } from "@/components/practice-chat-shell";
 import { SpeakButton } from "@/components/speak-button";
+import { useLanguage } from "@/components/language-provider";
+import { t } from "@/lib/i18n";
 import type { PracticeCard } from "@/components/test-session";
 
 export function ListenSession({ cards }: { cards: PracticeCard[] }) {
+  const { language } = useLanguage();
   const [index, setIndex] = useState(0);
   const [showTranslation, setShowTranslation] = useState(false);
   const card = cards[index % Math.max(cards.length, 1)];
@@ -16,11 +19,11 @@ export function ListenSession({ cards }: { cards: PracticeCard[] }) {
   if (!cards.length) {
     return (
       <div className="space-y-5 text-center">
-        <Link href="/practice" className="flex items-center gap-2 text-left text-sm text-muted"><ArrowLeft size={18} /> Practice</Link>
+        <Link href="/practice" className="flex items-center gap-2 text-left text-sm text-muted"><ArrowLeft size={18} /> {t(language, "practice")}</Link>
         <div className="rounded-[16px] bg-white px-6 py-12 shadow-soft">
           <h1 className="text-2xl font-bold">LISTEN</h1>
-          <p className="mt-3 text-sm text-muted">Önce birkaç kelime ekle.</p>
-          <Link href="/cards/new" className="duo-btn mt-6">Kelime ekle</Link>
+          <p className="mt-3 text-sm text-muted">{t(language, "addWordsFirst")}</p>
+          <Link href="/cards/new" className="duo-btn mt-6">{t(language, "addWordCta")}</Link>
         </div>
       </div>
     );
@@ -32,8 +35,8 @@ export function ListenSession({ cards }: { cards: PracticeCard[] }) {
       badge={<span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#C8E6C9] text-[#2E7D32]"><Headphones size={15} /></span>}
       footer={(
         <div className="flex gap-2 p-2">
-          <button type="button" onClick={() => { setIndex((value) => Math.max(0, value - 1)); setShowTranslation(false); }} className="duo-btn !h-11 !text-sm bg-white !text-[#333] border border-border shadow-none">Prev</button>
-          <button type="button" onClick={() => { setIndex((value) => value + 1); setShowTranslation(false); }} className="duo-btn !h-11 !text-sm">Next</button>
+          <button type="button" onClick={() => { setIndex((value) => Math.max(0, value - 1)); setShowTranslation(false); }} className="duo-btn !h-11 !text-sm bg-white !text-[#333] border border-border shadow-none">{t(language, "prev")}</button>
+          <button type="button" onClick={() => { setIndex((value) => value + 1); setShowTranslation(false); }} className="duo-btn !h-11 !text-sm">{t(language, "next")}</button>
         </div>
       )}
     >

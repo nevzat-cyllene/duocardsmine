@@ -6,19 +6,24 @@ import { MammothAvatar } from "@/components/mammoth-avatar";
 import { PracticeChatShell } from "@/components/practice-chat-shell";
 import { SpeakButton } from "@/components/speak-button";
 import { useLanguage } from "@/components/language-provider";
+import { t } from "@/lib/i18n";
 import type { PracticeCard } from "@/components/test-session";
 
 type Bubble = { id: string; role: "assistant" | "user"; text: string; showTranslation?: boolean; translation?: string };
 
 export function AskSession({ cards }: { cards: PracticeCard[] }) {
-  const { nativeLanguage, targetLanguage } = useLanguage();
+  const { language, nativeLanguage, targetLanguage } = useLanguage();
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [bubbles, setBubbles] = useState<Bubble[]>([{
     id: "intro",
     role: "assistant",
-    text: "Ask me anything about your cards — meanings, examples, or grammar.",
-    translation: "Kartların hakkında her şeyi sor — anlam, örnek veya dilbilgisi.",
+    text: language === "tr"
+      ? "Kartların hakkında her şeyi sor — anlam, örnek veya dilbilgisi."
+      : "Ask me anything about your cards — meanings, examples, or grammar.",
+    translation: language === "tr"
+      ? "Ask me anything about your cards — meanings, examples, or grammar."
+      : "Kartların hakkında her şeyi sor — anlam, örnek veya dilbilgisi.",
   }]);
 
   async function send(event?: FormEvent) {
@@ -54,7 +59,7 @@ export function AskSession({ cards }: { cards: PracticeCard[] }) {
           <input
             value={input}
             onChange={(event) => setInput(event.target.value)}
-            placeholder="Ask your tutor…"
+            placeholder={t(language, "askTutor")}
             className="h-11 flex-1 rounded-full border border-border bg-background px-4 text-sm outline-none"
           />
           <button type="submit" disabled={loading} className="flex h-11 w-11 items-center justify-center rounded-full bg-accent text-white disabled:opacity-50">
@@ -95,7 +100,6 @@ export function AskSession({ cards }: { cards: PracticeCard[] }) {
           </div>
         )
       ))}
-      {loading && <p className="pl-12 text-sm text-muted">Thinking…</p>}
     </PracticeChatShell>
   );
 }

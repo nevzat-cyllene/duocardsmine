@@ -6,11 +6,11 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronDown, ChevronUp, Download, MoreVertical, Pencil, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
 import { SpeakButton } from "@/components/speak-button";
+import { cardImageFallback, cardImageUrl } from "@/lib/card-image";
+import { useLanguage } from "@/components/language-provider";
+import { t } from "@/lib/i18n";
 
 type Card = { id: string; target: string; translation: string | null; example: string | null; image_url: string | null; created_at: string; state: string };
-
-function imageFor(target: string) { return `https://image.pollinations.ai/prompt/${encodeURIComponent(`clean colorful educational illustration of ${target}, no text`)}`; }
-function fallbackImageFor(target: string) { return `https://loremflickr.com/240/240/${encodeURIComponent(target)}`; }
 
 function batteryColor(state: string) {
   if (state === "LEARNED" || state === "KNOWN") return "bg-learned";
@@ -26,6 +26,7 @@ function batteryFill(state: string) {
 
 export function MyCardsPanel({ initialCards, onCardsChange }: { initialCards: Card[]; onCardsChange?: (cards: Card[]) => void }) {
   const router = useRouter();
+  const { language } = useLanguage();
   const [open, setOpen] = useState(true);
   const [query, setQuery] = useState("");
   const [cards, setCards] = useState(initialCards);
@@ -48,7 +49,7 @@ export function MyCardsPanel({ initialCards, onCardsChange }: { initialCards: Ca
   }
 
   async function remove(id: string) {
-    if (!window.confirm("Bu kart silinsin mi?")) return;
+    if (!window.confirm(t(language, "deleteConfirm"))) return;
     const response = await fetch(`/api/cards/${id}`, { method: "DELETE" });
     if (response.ok) commit(cards.filter((item) => item.id !== id));
     setMenu(null);
@@ -60,7 +61,7 @@ export function MyCardsPanel({ initialCards, onCardsChange }: { initialCards: Ca
       <div className="flex items-center justify-between rounded-[14px] bg-white px-3.5 py-2.5 shadow-soft">
         <button type="button" onClick={() => setOpen((value) => !value)} className="flex items-center gap-2 text-left text-[15px] text-foreground">
           <span className="text-muted">{open ? <ChevronUp size={18} /> : <ChevronDown size={18} />}</span>
-          <span>My cards</span>
+          <span>{t(language, "myCards")}</span>
         </button>
         <Link href="/cards/new" aria-label="Add card" className="border-l border-border pl-3.5 text-accent"><Plus size={24} /></Link>
       </div>
@@ -69,11 +70,11 @@ export function MyCardsPanel({ initialCards, onCardsChange }: { initialCards: Ca
         <>
           <div className="mt-2 grid grid-cols-[1fr_1.3fr_auto] gap-1.5">
             <button type="button" className="flex h-9 items-center justify-between rounded-xl bg-white px-3 text-left text-[14px] text-muted shadow-soft">
-              Progress <ChevronDown size={15} />
+              {t(language, "progress")} <ChevronDown size={15} />
             </button>
             <label className="flex h-9 items-center gap-2 rounded-xl bg-white px-3 text-[14px] text-muted shadow-soft">
               <Search size={16} />
-              <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search" className="min-w-0 w-full bg-transparent outline-none" />
+              <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t(language, "search")} className="min-w-0 w-full bg-transparent outline-none" />
             </label>
             <button type="button" aria-label="Export cards" className="flex h-9 w-9 items-center justify-center rounded-xl bg-white text-muted shadow-soft">
               <Download size={17} />
@@ -88,12 +89,12 @@ export function MyCardsPanel({ initialCards, onCardsChange }: { initialCards: Ca
                 </div>
                 <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-full bg-sky-50">
                   <Image
-                    src={card.image_url || imageFor(card.target)}
+                    src={card.image_url || cardImageUrl(card.target, 240)}
                     alt={card.target}
                     fill
                     sizes="40px"
                     className="object-cover"
-                    onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = fallbackImageFor(card.target); }}
+                    onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = cardImageFallback(card.target, 240); }}
                   />
                 </div>
                 <div className="min-w-0 flex-1">
@@ -115,18 +116,18 @@ export function MyCardsPanel({ initialCards, onCardsChange }: { initialCards: Ca
                 {menu === card.id && (
                   <div className="absolute right-8 top-8 z-10 w-36 overflow-hidden rounded-xl border border-border bg-white p-1 shadow-lg">
                     <Link href={`/cards/${card.id}/edit`} onClick={() => setMenu(null)} className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm hover:bg-background">
-                      <Pencil size={15} /> Edit
+                      <Pencil size={15} /> {t(language, "edit")}
                     </Link>
                     <button type="button" onClick={() => reset(card.id)} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-background">
-                      <RotateCcw size={15} /> Refresh
+                      <RotateCcw size={15} /> {t(language, "refresh")}
                     </button>
                     <button type="button" onClick={() => remove(card.id)} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-red-600 hover:bg-red-50">
-                      <Trash2 size={15} /> Delete
+                      <Trash2 size={15} /> {t(language, "delete")}
                     </button>
                   </div>
                 )}
               </div>
-            )) : <p className="p-6 text-center text-sm text-muted">No cards found.</p>}
+            )) : <p className="p-6 text-center text-sm text-muted">{t(language, "noCards")}</p>}
           </div>
         </>
       )}

@@ -10,6 +10,7 @@ type LanguageContextValue = {
   uiLanguage: UiLanguage;
   nativeLanguage: AppLanguage;
   targetLanguage: AppLanguage;
+  ready: boolean;
   setUiLanguage: (value: UiLanguage) => void;
   setNativeLanguage: (value: AppLanguage) => void;
   setTargetLanguage: (value: AppLanguage) => void;
@@ -22,6 +23,7 @@ const LanguageContext = createContext<LanguageContextValue>({
   uiLanguage: "tr",
   nativeLanguage: "tr",
   targetLanguage: "en",
+  ready: false,
   setUiLanguage: () => {},
   setNativeLanguage: () => {},
   setTargetLanguage: () => {},
@@ -33,18 +35,30 @@ const UI_KEY = "wordnest-ui-language";
 const NATIVE_KEY = "wordnest-native-language";
 const TARGET_KEY = "wordnest-target-language";
 
+function readUi(): UiLanguage {
+  if (typeof window === "undefined") return "tr";
+  const ui = window.localStorage.getItem(UI_KEY);
+  return ui === "en" || ui === "tr" ? ui : "tr";
+}
+
+function readApp(key: string, fallback: AppLanguage): AppLanguage {
+  if (typeof window === "undefined") return fallback;
+  const value = window.localStorage.getItem(key);
+  if (value === "tr" || value === "en" || value === "de" || value === "es" || value === "fr") return value;
+  return fallback;
+}
+
 export function LanguageProvider({ children }: { children: React.ReactNode }) {
   const [uiLanguage, setUiLanguageState] = useState<UiLanguage>("tr");
   const [nativeLanguage, setNativeLanguageState] = useState<AppLanguage>("tr");
   const [targetLanguage, setTargetLanguageState] = useState<AppLanguage>("en");
+  const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    const ui = window.localStorage.getItem(UI_KEY);
-    const native = window.localStorage.getItem(NATIVE_KEY);
-    const target = window.localStorage.getItem(TARGET_KEY);
-    if (ui === "tr" || ui === "en") setUiLanguageState(ui);
-    if (native === "tr" || native === "en" || native === "de" || native === "es" || native === "fr") setNativeLanguageState(native);
-    if (target === "tr" || target === "en" || target === "de" || target === "es" || target === "fr") setTargetLanguageState(target);
+    setUiLanguageState(readUi());
+    setNativeLanguageState(readApp(NATIVE_KEY, "tr"));
+    setTargetLanguageState(readApp(TARGET_KEY, "en"));
+    setReady(true);
   }, []);
 
   const setUiLanguage = useCallback((value: UiLanguage) => {
@@ -91,6 +105,7 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
         uiLanguage,
         nativeLanguage,
         targetLanguage,
+        ready,
         setUiLanguage,
         setNativeLanguage,
         setTargetLanguage,

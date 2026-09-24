@@ -5,6 +5,8 @@ import Link from "next/link";
 import { ArrowLeft, CheckSquare, Languages, Settings } from "lucide-react";
 import { SpeakButton } from "@/components/speak-button";
 import { MammothAvatar } from "@/components/mammoth-avatar";
+import { useLanguage } from "@/components/language-provider";
+import { t } from "@/lib/i18n";
 
 export type PracticeCard = {
   id: string;
@@ -41,6 +43,7 @@ function buildOptions(cards: PracticeCard[], current: PracticeCard) {
 }
 
 export function TestSession({ cards }: { cards: PracticeCard[] }) {
+  const { language } = useLanguage();
   const pool = useMemo(() => cards.filter((card) => card.target), [cards]);
   const [cursor, setCursor] = useState(0);
   const [remaining, setRemaining] = useState(Math.min(10, Math.max(pool.length, 1)));
@@ -151,16 +154,16 @@ export function TestSession({ cards }: { cards: PracticeCard[] }) {
                   <span className={`flex h-5 w-5 items-center justify-center rounded text-xs text-white ${item.correct ? "bg-[#4CAF50]" : "bg-red-500"}`}>
                     {item.correct ? "✓" : "✕"}
                   </span>
-                  {item.correct ? "correct answer" : "wrong answer"}
+                  {item.correct ? t(language, "correct") : t(language, "wrong")}
                 </div>
                 <div className="mt-2 flex gap-3 text-icon-blue">
-                  <SpeakButton text={item.correct ? "correct answer" : "wrong answer"} size={16} />
+                  <SpeakButton text={item.correct ? t(language, "correct") : t(language, "wrong")} size={16} />
                   <button type="button" aria-label="Translate" onClick={() => toggleChatTranslation(item.id)} className="transition active:scale-85">
                     <Languages size={16} />
                   </button>
                 </div>
                 {item.showTranslation && (
-                  <p className="mt-2 text-[13px] text-[#555]">{item.correct ? "doğru cevap" : "yanlış cevap"}</p>
+                  <p className="mt-2 text-[13px] text-[#555]">{item.correct ? t(language === "tr" ? "en" : "tr", "correct") : t(language === "tr" ? "en" : "tr", "wrong")}</p>
                 )}
               </div>
             </div>
@@ -198,20 +201,19 @@ export function TestSession({ cards }: { cards: PracticeCard[] }) {
       {!locked && (
         <div className="pb-2 pt-1">
           <p className="mb-2 text-center text-[12px] text-muted">
-            Remaining messages: {remaining} | <button type="button" className="underline">more info</button>
+            {t(language, "remaining")}: {remaining} | <button type="button" className="underline">{t(language, "moreInfo")}</button>
           </p>
-          <p className="mb-2 text-right text-[11px] font-semibold uppercase tracking-wide text-[#A0AEC0]">Select answer</p>
-          <div className="space-y-2.5">
+          <p className="mb-2 text-left text-[11px] font-semibold uppercase tracking-wide text-[#A0AEC0]">{t(language, "selectAnswer")}</p>
+          <div className="flex flex-col items-start gap-2.5">
             {options.map((option, index) => (
-              <div key={`${option}-${index}`} className={`flex ${index % 2 === 0 ? "justify-end" : "justify-start"}`}>
-                <button
-                  type="button"
-                  onClick={() => choose(option)}
-                  className="max-w-[88%] rounded-[14px] border border-[#E2E8F0] bg-white px-4 py-3 text-left text-[14px] text-[#333] shadow-sm transition active:scale-[.98]"
-                >
-                  {option}
-                </button>
-              </div>
+              <button
+                key={`${option}-${index}`}
+                type="button"
+                onClick={() => choose(option)}
+                className="max-w-[88%] rounded-[14px] border border-[#E2E8F0] bg-white px-4 py-3 text-left text-[14px] text-[#333] shadow-sm transition active:scale-[.98]"
+              >
+                {option}
+              </button>
             ))}
           </div>
         </div>

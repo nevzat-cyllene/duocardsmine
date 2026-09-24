@@ -10,6 +10,10 @@ const SCENARIO_PROMPTS: Record<string, string> = {
   doctor: "You are a doctor speaking kindly with a patient about symptoms.",
   interview: "You are a professional job interviewer.",
   taxi: "You are a taxi driver chatting with a passenger.",
+  travel: "You are a travel agent helping plan a trip.",
+  shopping: "You are a shop assistant helping a customer find products.",
+  emergency: "You are an emergency operator gathering critical information calmly.",
+  custom: "You are a flexible roleplay partner. Ask what situation the learner wants, then stay in character.",
 };
 
 export async function POST(request: Request) {

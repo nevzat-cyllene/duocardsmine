@@ -6,8 +6,11 @@ import { PointerEvent, useMemo, useState } from "react";
 import { BookOpen, Check, ChevronLeft, Flame, Keyboard, Languages, MessageCircle, Mic, Pencil, Plus, Settings } from "lucide-react";
 import { SpeakButton } from "@/components/speak-button";
 import { WordDetailModal } from "@/components/word-detail-modal";
+import { useLanguage } from "@/components/language-provider";
 import { speakText } from "@/lib/speech";
 import { highlightTarget } from "@/lib/highlight";
+import { cardImageFallback, cardImageUrl } from "@/lib/card-image";
+import { t } from "@/lib/i18n";
 
 type Card = {
   id: string;
@@ -23,14 +26,6 @@ type Card = {
   progress: { state: string; review_box: number; due_at: string | null } | null;
 };
 
-function imageFor(target: string) {
-  return `https://image.pollinations.ai/prompt/${encodeURIComponent(`clean colorful educational illustration of ${target}, simple language learning flashcard visual, no text`)}`;
-}
-
-function fallbackImageFor(target: string) {
-  return `https://loremflickr.com/800/600/${encodeURIComponent(target)}`;
-}
-
 function asSynonyms(value: string[] | null | undefined) {
   return Array.isArray(value) ? value.map(String).filter(Boolean) : [];
 }
@@ -38,11 +33,11 @@ function asSynonyms(value: string[] | null | undefined) {
 function ExampleLine({ example, target, rate }: { example: string; target: string; rate: number }) {
   const parts = highlightTarget(example, target);
   return (
-    <div className="flex items-start gap-2 text-left text-[15px] leading-6 text-[#444]">
-      <SpeakButton text={example} size={20} className="mt-0.5" label="Cümleyi dinle" rate={rate} />
+    <div className="flex items-start gap-2.5 text-left text-[15px] leading-6 text-[#444]">
+      <SpeakButton text={example} size={20} className="mt-0.5 text-[#75b2e7]" label="Cümleyi dinle" rate={rate} />
       <p>
         {parts.map((part, index) => (
-          <span key={`${part.text}-${index}`} className={part.highlight ? "target-highlight" : undefined}>
+          <span key={`${part.text}-${index}`} className={part.highlight ? "font-bold text-[#FF6600]" : undefined}>
             {part.text}
           </span>
         ))}
@@ -52,6 +47,7 @@ function ExampleLine({ example, target, rate }: { example: string; target: strin
 }
 
 export function LearningSession({ initialCards }: { initialCards: Card[] }) {
+  const { language } = useLanguage();
   const [cards, setCards] = useState(initialCards);
   const [index, setIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
@@ -63,7 +59,7 @@ export function LearningSession({ initialCards }: { initialCards: Card[] }) {
   const [slowAudio, setSlowAudio] = useState(false);
   const [detailOpen, setDetailOpen] = useState(false);
   const card = cards[index];
-  const rate = slowAudio ? 0.65 : 1;
+  const rate = slowAudio ? 0.65 : 0.92;
 
   const detailWord = useMemo(() => {
     if (!card) return null;
@@ -78,7 +74,7 @@ export function LearningSession({ initialCards }: { initialCards: Card[] }) {
   }, [card]);
 
   function speak(value = card?.target) {
-    speakText(value || "", { rate });
+    speakText(value || "", { rate, lang: "en-US" });
   }
 
   async function review(result: "correct" | "again") {
@@ -133,20 +129,20 @@ export function LearningSession({ initialCards }: { initialCards: Card[] }) {
     return (
       <div className="flex min-h-[70vh] flex-col items-center justify-center text-center">
         <div className="flex h-20 w-20 items-center justify-center rounded-3xl bg-accent/10 text-accent"><Check size={38} /></div>
-        <h1 className="mt-6 text-2xl font-bold">Günlük tamam!</h1>
-        <p className="mt-2 max-w-xs text-muted">Yeni kartların veya zamanı gelen tekrarların olduğunda burada görünecek.</p>
-        <Link href="/" className="duo-btn mt-8 w-56">Ana sayfa</Link>
+        <h1 className="mt-6 text-2xl font-bold">{t(language, "dailyDone")}</h1>
+        <p className="mt-2 max-w-xs text-muted">{t(language, "dailyDoneHint")}</p>
+        <Link href="/" className="duo-btn mt-8 w-56">{t(language, "home")}</Link>
       </div>
     );
   }
 
-  const image = card.image_url || imageFor(card.target);
+  const image = card.image_url || cardImageUrl(card.target);
 
   return (
     <div className="mx-auto max-w-md space-y-2">
       <header className="flex items-center justify-between px-1 pt-1">
-        <Link href="/" aria-label="Geri" className="text-foreground"><ChevronLeft size={28} strokeWidth={1.8} /></Link>
-        <div className="flex items-center gap-1 rounded-full bg-[#FFF3E0] px-2.5 py-1 text-orange-500">
+        <Link href="/" aria-label="Geri" className="text-[#333]"><ChevronLeft size={28} strokeWidth={1.8} /></Link>
+        <div className="flex items-center gap-1 rounded-full bg-[#FFF3E0] px-2.5 py-1 text-[#FF6600]">
           <Flame size={22} fill="currentColor" />
           <span className="text-[15px] font-bold">26</span>
         </div>
@@ -169,9 +165,9 @@ export function LearningSession({ initialCards }: { initialCards: Card[] }) {
             className="relative min-h-[560px] w-full [transform-style:preserve-3d]"
             style={{ transform: flipped ? "rotateY(180deg)" : "rotateY(0deg)", transition: "transform 520ms cubic-bezier(.2,.75,.25,1)" }}
           >
-            {/* FRONT: target + example, no translation, no icons */}
-            <div className="absolute inset-0 flex flex-col rounded-[20px] border border-border/50 bg-white px-5 pb-6 pt-5 text-center shadow-card [backface-visibility:hidden]">
-              <div className="relative mx-auto h-48 w-full max-w-[280px] overflow-hidden rounded-[18px] bg-[#F0F7FA]">
+            {/* FRONT: image + English word only */}
+            <div className="absolute inset-0 flex flex-col items-center rounded-[20px] border border-border/50 bg-white px-5 pb-8 pt-6 text-center shadow-card [backface-visibility:hidden]">
+              <div className="relative mx-auto h-52 w-full max-w-[280px] overflow-hidden rounded-[18px] bg-[#F0F7FA]">
                 <Image
                   src={image}
                   alt={card.target}
@@ -179,21 +175,18 @@ export function LearningSession({ initialCards }: { initialCards: Card[] }) {
                   priority
                   sizes="(max-width: 640px) 90vw, 400px"
                   className="object-cover"
-                  onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = fallbackImageFor(card.target); }}
+                  onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = cardImageFallback(card.target); }}
                 />
               </div>
-              <div className="mt-5 flex flex-1 flex-col">
-                <div className="inline-flex items-center justify-center gap-2 text-[28px] font-medium text-[#333]">
-                  <SpeakButton text={card.target} size={26} rate={rate} />
+              <div className="mt-10 flex flex-1 flex-col items-center justify-start">
+                <div className="inline-flex items-center justify-center gap-2.5 text-[30px] font-medium text-[#333]">
+                  <SpeakButton text={card.target} size={28} rate={rate} className="text-[#75b2e7]" />
                   <span>{card.target}</span>
                 </div>
-                {card.phonetic && <p className="mt-1 text-sm text-muted">{card.phonetic}</p>}
-                <div className="my-4 h-px bg-border" />
-                {card.example && <ExampleLine example={card.example} target={card.target} rate={rate} />}
               </div>
             </div>
 
-            {/* BACK: translation above, same content + icons */}
+            {/* BACK: DuoCards screenshot layout */}
             <div
               className="absolute inset-0 flex flex-col rounded-[20px] border border-border/50 bg-white px-5 pb-16 pt-5 text-center shadow-card [backface-visibility:hidden]"
               style={{ transform: "rotateY(180deg)" }}
@@ -205,19 +198,19 @@ export function LearningSession({ initialCards }: { initialCards: Card[] }) {
                   fill
                   sizes="(max-width: 640px) 90vw, 400px"
                   className="object-cover"
-                  onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = fallbackImageFor(card.target); }}
+                  onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = cardImageFallback(card.target); }}
                 />
               </div>
               <div className="mt-4 flex flex-1 flex-col">
-                <p className="text-[14px] text-muted">{card.translation || "—"}</p>
+                <p className="text-[14px] text-[#888]">{card.translation || "—"}</p>
                 <div className="mt-1 inline-flex items-center justify-center gap-2 text-[28px] font-medium text-[#333]">
-                  <SpeakButton text={card.target} size={26} rate={rate} />
+                  <SpeakButton text={card.target} size={26} rate={rate} className="text-[#75b2e7]" />
                   <span>{card.target}</span>
                 </div>
-                <div className="my-4 h-px bg-border" />
+                <div className="my-4 h-px bg-[#E8ECF0]" />
                 {card.example && <ExampleLine example={card.example} target={card.target} rate={rate} />}
                 {showExampleTranslation && card.example_translation && (
-                  <p className="mt-3 text-left text-sm text-muted">{card.example_translation}</p>
+                  <p className="mt-3 text-left text-sm text-[#888]">{card.example_translation}</p>
                 )}
               </div>
               <CardIcons
@@ -234,14 +227,16 @@ export function LearningSession({ initialCards }: { initialCards: Card[] }) {
       </div>
 
       <div className="flex items-center justify-between px-4 pt-3">
-        <button type="button" aria-label="Ses ayarları" title="Yavaş ses" onClick={() => setSlowAudio((value) => !value)} className={`text-muted ${slowAudio ? "text-accent" : ""}`}>
+        <button type="button" aria-label="Ses ayarları" title="Yavaş ses" onClick={() => setSlowAudio((value) => !value)} className={`text-[#9AA3AD] ${slowAudio ? "text-accent" : ""}`}>
           <Settings size={24} strokeWidth={1.6} />
         </button>
-        <div className="flex items-center gap-5 text-muted">
+        <div className="flex items-center gap-5 text-[#9AA3AD]">
           <button type="button" aria-label="Yazma modu" onClick={() => setFlipped(true)}><Keyboard size={24} strokeWidth={1.6} /></button>
           <button type="button" aria-label="Dinle" onClick={() => speak()}><Mic size={24} strokeWidth={1.6} /></button>
         </div>
-        <Link href="/cards/new" aria-label="Yeni kart" className="text-foreground"><Plus size={28} strokeWidth={1.8} /></Link>
+        <Link href="/cards/new" aria-label="Yeni kart" className="flex h-11 w-11 items-center justify-center rounded-full bg-white text-[#555] shadow-soft">
+          <Plus size={26} strokeWidth={1.8} />
+        </Link>
       </div>
 
       {message && <p role="alert" className="text-center text-sm text-red-600">{message}</p>}
@@ -252,7 +247,7 @@ export function LearningSession({ initialCards }: { initialCards: Card[] }) {
 
 function CardIcons({ cardId, onDefinition, onTranslation }: { cardId: string; onDefinition: () => void; onTranslation: () => void }) {
   return (
-    <div className="absolute bottom-5 left-0 right-0 flex items-center justify-center gap-9 text-icon-blue">
+    <div className="absolute bottom-5 left-0 right-0 flex items-center justify-center gap-9 text-[#75b2e7]">
       <button type="button" aria-label="Sözlük" onClick={(event) => { event.stopPropagation(); onDefinition(); }} className="transition active:scale-85">
         <BookOpen size={24} strokeWidth={1.7} />
       </button>

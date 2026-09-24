@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Library, MessageSquare, UserRound } from "lucide-react";
 import { useLanguage } from "@/components/language-provider";
+import { t } from "@/lib/i18n";
 
 function CardsIcon({ active }: { active: boolean }) {
   return (
@@ -26,9 +27,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { language } = useLanguage();
   const hideNav = pathname.startsWith("/learn") || pathname.startsWith("/practice/");
 
-  const labels = language === "tr"
-    ? { learning: "LEARNING", practice: "PRACTICE", library: "LIBRARY", account: "ACCOUNT" }
-    : { learning: "LEARNING", practice: "PRACTICE", library: "LIBRARY", account: "ACCOUNT" };
+  const labels = {
+    learning: t(language, "learning"),
+    practice: t(language, "practice"),
+    library: t(language, "library"),
+    account: t(language, "account"),
+  };
 
   return (
     <div className={`min-h-screen bg-background ${hideNav ? "pb-4" : "pb-24"}`}>
