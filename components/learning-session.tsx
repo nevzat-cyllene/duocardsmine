@@ -419,8 +419,6 @@ export function LearningSession({
     );
   }
 
-  const lift = Math.min(1, Math.abs(dragX) / 160);
-
   return (
     <div className="mx-auto flex h-[calc(100dvh-1.5rem)] max-h-[calc(100dvh-1.5rem)] max-w-[420px] flex-col overflow-hidden bg-[#F5F7FA] -mx-3 px-3 sm:-mx-4 sm:px-4">
       <header className="flex items-center justify-between px-1 pb-1 pt-2">
@@ -458,16 +456,14 @@ export function LearningSession({
         <div className="pointer-events-none absolute inset-x-5 top-3 bottom-1 rotate-[2.2deg] rounded-[18px] bg-white shadow-[0_1px_4px_rgba(0,0,0,0.06)]" />
         <div className="pointer-events-none absolute inset-x-3 top-2 bottom-0 -rotate-[1.6deg] rounded-[18px] bg-white shadow-[0_1px_6px_rgba(0,0,0,0.07)]" />
         {nextCard && (
-          <div
-            className="pointer-events-none absolute inset-x-1 top-1 bottom-0 z-0 flex flex-col items-center rounded-[18px] bg-white px-5 pt-6 opacity-95 shadow-sm"
-            style={{ transform: `scale(${exiting ? 1 : 0.97 + lift * 0.03})`, transition: dragging ? "none" : "transform 160ms cubic-bezier(.2,.9,.3,1)" }}
-          >
+          <div className="pointer-events-none absolute inset-x-1 top-1 bottom-0 z-0 flex scale-[0.985] flex-col items-center rounded-[18px] bg-white px-5 pt-6 opacity-95 shadow-sm">
             {options.showImages && nextImage && <CardFaceImage src={nextImage} size="front" />}
             <p className="mt-8 w-full text-center text-[22px] font-medium text-[#333]">{nextCard.target}</p>
           </div>
         )}
 
         <div
+          key={card.id}
           onPointerDown={pointerDown}
           onPointerMove={pointerMove}
           onPointerUp={pointerUp}
