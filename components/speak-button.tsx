@@ -23,7 +23,7 @@ export function SpeakButton({ text, label, size = 22, className = "", lang, rate
         if (stopPropagation) event.stopPropagation();
         speakText(text, { lang, rate });
       }}
-      className={`speak-btn inline-flex shrink-0 items-center justify-center text-sky-400 ${className}`}
+      className={`speak-btn inline-flex shrink-0 items-center justify-center ${className}`}
     >
       <Volume2 size={size} strokeWidth={2.1} />
     </button>

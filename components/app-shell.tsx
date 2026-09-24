@@ -1,34 +1,67 @@
 "use client";
 
 import Link from "next/link";
-import { BookOpen, Brain, Library, UserRound } from "lucide-react";
 import { usePathname } from "next/navigation";
+import { Library, MessageSquare, UserRound } from "lucide-react";
 import { useLanguage } from "@/components/language-provider";
 
+function CardsIcon({ active }: { active: boolean }) {
+  return (
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden>
+      <rect x="4" y="5" width="11" height="14" rx="2" stroke={active ? "#4CAF50" : "currentColor"} strokeWidth="1.8" fill={active ? "#4CAF50" : "none"} opacity={active ? 0.9 : 1} />
+      <rect x="9" y="3" width="11" height="14" rx="2" stroke="currentColor" strokeWidth="1.8" fill="white" />
+    </svg>
+  );
+}
+
 const items = [
-  { href: "/", label: "Learning", icon: Brain },
-  { href: "/library", label: "Kütüphane", icon: Library },
-  { href: "/practice", label: "Pratik", icon: BookOpen },
-  { href: "/profile", label: "Profil", icon: UserRound },
+  { href: "/", key: "learning" as const, Icon: CardsIcon },
+  { href: "/practice", key: "practice" as const, lucide: MessageSquare },
+  { href: "/library", key: "library" as const, lucide: Library },
+  { href: "/profile", key: "account" as const, lucide: UserRound },
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { language, toggleLanguage } = useLanguage();
-  const labels = language === "tr" ? { learning: "Öğrenme", practice: "Pratik", library: "Kütüphane", profile: "Hesap" } : { learning: "Learning", practice: "Practice", library: "Library", profile: "Account" };
-  const localizedItems = items.map((item, index) => ({ ...item, label: [labels.learning, labels.practice, labels.library, labels.profile][index] }));
+  const { language } = useLanguage();
+  const hideNav = pathname.startsWith("/learn") || pathname.startsWith("/practice/");
+
+  const labels = language === "tr"
+    ? { learning: "LEARNING", practice: "PRACTICE", library: "LIBRARY", account: "ACCOUNT" }
+    : { learning: "LEARNING", practice: "PRACTICE", library: "LIBRARY", account: "ACCOUNT" };
+
   return (
-    <div className="min-h-screen bg-background pb-24">
-      <main className="mx-auto min-h-screen w-full max-w-5xl px-4 py-5 sm:px-6">{children}</main>
-      <nav className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-surface/95 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur-md">
-        <div className="mx-auto flex max-w-xl items-center justify-between">
-          {localizedItems.map(({ href, label, icon: Icon }) => {
-            const active = href === "/" ? pathname === "/" : pathname.startsWith(href);
-            return <Link key={href} href={href} aria-label={label} className={`flex min-w-14 flex-col items-center gap-1 rounded-2xl px-2 py-1.5 text-xs ${active ? "text-accent" : "text-muted"}`}><Icon size={21} strokeWidth={active ? 2.5 : 2} /><span>{label}</span></Link>;
-          })}
-        </div>
-      </nav>
-      <button type="button" onClick={toggleLanguage} aria-label="Change interface language" className="fixed right-4 top-4 z-30 rounded-full border border-border bg-surface px-3 py-1.5 text-xs font-bold text-muted shadow-sm">{language.toUpperCase()}</button>
+    <div className={`min-h-screen bg-background ${hideNav ? "pb-4" : "pb-24"}`}>
+      <main className="mx-auto min-h-screen w-full max-w-lg px-3 py-3 sm:px-4">{children}</main>
+
+      {!hideNav && (
+        <nav className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-white px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1.5">
+          <div className="mx-auto flex max-w-lg items-center justify-between">
+            {items.map((item) => {
+              const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
+              const label = labels[item.key];
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  aria-label={label}
+                  className={`relative flex min-w-[4.5rem] flex-col items-center gap-0.5 px-2 py-1 text-[10px] font-medium tracking-wide ${active ? "text-nav-active" : "text-muted"}`}
+                >
+                  {item.key === "learning" && (
+                    <span className="absolute right-3 top-0 h-1.5 w-1.5 rounded-full bg-[#00AEEF]" />
+                  )}
+                  {item.Icon ? (
+                    <item.Icon active={active} />
+                  ) : (
+                    item.lucide && <item.lucide size={22} strokeWidth={active ? 2.4 : 1.8} />
+                  )}
+                  <span className={active ? "font-bold" : ""}>{label}</span>
+                </Link>
+              );
+            })}
+          </div>
+        </nav>
+      )}
     </div>
   );
 }

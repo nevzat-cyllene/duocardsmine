@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Mic, Send } from "lucide-react";
 import { SpeakButton } from "@/components/speak-button";
+import { TestSession } from "@/components/test-session";
 import { speakText } from "@/lib/speech";
 
 type Card = { id: string; target: string; translation: string | null; example: string | null };
@@ -18,6 +19,8 @@ export function PracticeMode({ mode, cards }: { mode: string; cards: Card[] }) {
   const [matched, setMatched] = useState<string[]>([]);
   const card = cards[current % Math.max(1, cards.length)];
   const title = mode.replaceAll("-", " ").toUpperCase();
+
+  if (mode === "test") return <TestSession cards={cards} />;
 
   function checkAnswer() {
     if (!card) return;

@@ -3,13 +3,19 @@
 @tailwind utilities;
 
 :root {
-  --background: 214 100% 97%;
+  --background: 210 29% 97%;
   --surface: 0 0% 100%;
-  --foreground: 222 31% 16%;
-  --muted: 218 14% 46%;
-  --border: 30 17% 88%;
-  --accent: 195 84% 43%;
-  --success: 145 63% 38%;
+  --foreground: 0 0% 20%;
+  --muted: 0 0% 53%;
+  --border: 210 16% 90%;
+  --accent: 195 100% 47%;
+  --success: 122 39% 49%;
+  --to-learn: 201 100% 40%;
+  --practiced: 134 61% 41%;
+  --learned: 32 71% 44%;
+  --icon-blue: 201 65% 67%;
+  --highlight: 33 100% 50%;
+  --nav-active: 122 39% 49%;
 }
 
 .dark {
@@ -18,20 +24,36 @@
   --foreground: 40 33% 96%;
   --muted: 218 14% 68%;
   --border: 220 18% 25%;
-  --accent: 158 54% 48%;
+  --accent: 195 80% 48%;
   --success: 145 58% 48%;
+  --to-learn: 201 90% 55%;
+  --practiced: 134 50% 50%;
+  --learned: 32 80% 55%;
+  --icon-blue: 201 65% 67%;
+  --highlight: 33 100% 55%;
+  --nav-active: 122 39% 55%;
 }
 
 * { box-sizing: border-box; }
 html { min-width: 320px; background: hsl(var(--background)); }
-body { margin: 0; background: hsl(var(--background)); color: hsl(var(--foreground)); }
-button, input { font: inherit; }
+body {
+  margin: 0;
+  background: hsl(var(--background));
+  color: hsl(var(--foreground));
+  font-family: var(--font-roboto), Roboto, "Helvetica Neue", Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+button, input, textarea { font: inherit; }
 
 @layer components {
-  .app-card { @apply rounded-3xl border border-border bg-surface shadow-soft; }
+  .app-card { @apply rounded-[16px] border border-border bg-surface shadow-soft; }
+  .duo-card { @apply rounded-[16px] bg-white shadow-soft; }
+  .duo-btn {
+    @apply inline-flex h-14 w-full items-center justify-center rounded-full bg-accent text-base font-bold uppercase tracking-wide text-white shadow-md transition active:scale-[.98] disabled:opacity-50;
+  }
   .tap-target { @apply inline-flex min-h-11 items-center justify-center rounded-2xl px-4 transition active:scale-[.98]; }
   .speak-btn {
-    @apply rounded-full p-1 transition duration-100 ease-out;
+    @apply rounded-full p-1 text-[hsl(var(--icon-blue))] transition duration-100 ease-out;
     -webkit-tap-highlight-color: transparent;
   }
   .speak-btn:active {
@@ -48,5 +70,9 @@ button, input { font: inherit; }
   }
   .duo-input-line {
     @apply w-full border-0 border-b bg-transparent pb-2 text-[22px] font-medium outline-none;
+  }
+  .target-highlight {
+    color: hsl(var(--highlight));
+    font-weight: 700;
   }
 }
