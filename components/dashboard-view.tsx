@@ -125,8 +125,8 @@ export function DashboardView({ cards: initialCards, streakStats }: { cards: Car
 function Metric({ label, value, color }: { label: string; value: string; color: string }) {
   return (
     <div>
-      <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">{label}</p>
-      <p className={`mt-1 text-[32px] font-bold leading-none ${color}`}>{value}</p>
+      <p className="text-[11px] font-medium uppercase tracking-wide text-muted">{label}</p>
+      <p className={`mt-1 text-[24px] font-bold leading-none ${color}`}>{value}</p>
     </div>
   );
 }

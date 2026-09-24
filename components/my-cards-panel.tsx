@@ -119,9 +119,9 @@ export function MyCardsPanel({ initialCards, onCardsChange }: { initialCards: Ca
                     </div>
                     <p className="truncate pl-5 text-[14px] font-medium leading-5 text-[#333]">{card.translation || "—"}</p>
                     {card.example && (
-                      <div className="mt-0.5 flex items-center gap-1">
-                        <SpeakButton text={card.example} size={14} label="Play example" />
-                        <p className="min-w-0 truncate text-[14px] leading-5 text-[#9E9E9E]">{card.example}</p>
+                      <div className="mt-0.5 flex items-start gap-1">
+                        <SpeakButton text={card.example} size={14} className="mt-0.5" label="Play example" />
+                        <p className="min-w-0 line-clamp-3 text-[14px] leading-5 text-[#9E9E9E]">{card.example}</p>
                       </div>
                     )}
                   </div>
