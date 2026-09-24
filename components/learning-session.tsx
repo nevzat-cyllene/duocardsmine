@@ -510,40 +510,42 @@ export function LearningSession({
             </div>
 
             <div
-              className="absolute inset-0 flex flex-col rounded-[18px] border border-[#E8ECF0] bg-white px-5 pb-6 pt-10 text-center shadow-[0_2px_12px_rgba(0,0,0,0.08)] [backface-visibility:hidden]"
+              className="absolute inset-0 flex flex-col rounded-[18px] border border-[#E8ECF0] bg-white px-5 pb-5 pt-8 text-center shadow-[0_2px_12px_rgba(0,0,0,0.08)] [backface-visibility:hidden]"
               style={{ transform: "rotateY(180deg)" }}
             >
-              {options.showImages ? (
-                <div className="shrink-0">
-                  <CardFaceImage src={image} size="back" />
+              <div className="mt-2 flex min-h-0 flex-1 flex-col">
+                {options.showImages ? (
+                  <div className="mx-auto shrink-0">
+                    <CardFaceImage src={image} size="back" />
+                  </div>
+                ) : null}
+
+                <p className={`w-full shrink-0 text-center text-[14px] leading-5 text-[#9B9B9B] ${options.showImages ? "mt-2.5" : "mt-6"}`}>
+                  {card.translation || "—"}
+                </p>
+
+                <div className="mt-1 w-full shrink-0">
+                  <CenteredWord text={card.target} rate={rate} lang={speakLang} />
                 </div>
-              ) : null}
+                <p className="mt-0.5 min-h-[16px] w-full shrink-0 text-center font-mono text-[12px] tracking-wide text-[#9AA3AD]">
+                  {options.showPronunciation && phonetic ? phonetic : "\u00A0"}
+                </p>
 
-              <p className={`w-full shrink-0 text-center text-[14px] leading-5 text-[#9B9B9B] ${options.showImages ? "mt-5" : "mt-8"}`}>
-                {card.translation || "—"}
-              </p>
+                <div className="mx-auto my-2 h-px w-full max-w-[280px] shrink-0 bg-[#E8ECF0]" />
 
-              <div className="mt-1.5 w-full shrink-0">
-                <CenteredWord text={card.target} rate={rate} lang={speakLang} />
+                <div className="min-h-0 shrink overflow-y-auto">
+                  {card.example && <ExampleLine example={card.example} target={card.target} rate={rate} lang={speakLang} />}
+                  {showExampleTranslation && exampleTranslation && (
+                    <p className="mt-1.5 px-3 text-center text-[14px] leading-5 text-[#8A8A8A]">{exampleTranslation}</p>
+                  )}
+                </div>
+
+                <CardIcons
+                  cardId={card.id}
+                  onDefinition={() => setDetailOpen(true)}
+                  onTranslation={() => { void toggleExampleTranslation(); }}
+                />
               </div>
-              <p className="mt-1 min-h-[18px] w-full shrink-0 text-center font-mono text-[13px] tracking-wide text-[#9AA3AD]">
-                {options.showPronunciation && phonetic ? phonetic : "\u00A0"}
-              </p>
-
-              <div className="mx-auto my-3 h-px w-full max-w-[280px] shrink-0 bg-[#E8ECF0]" />
-
-              <div className="min-h-0 overflow-y-auto">
-                {card.example && <ExampleLine example={card.example} target={card.target} rate={rate} lang={speakLang} />}
-                {showExampleTranslation && exampleTranslation && (
-                  <p className="mt-2 px-3 text-center text-[14px] leading-5 text-[#8A8A8A]">{exampleTranslation}</p>
-                )}
-              </div>
-
-              <CardIcons
-                cardId={card.id}
-                onDefinition={() => setDetailOpen(true)}
-                onTranslation={() => { void toggleExampleTranslation(); }}
-              />
             </div>
           </div>
         </div>
