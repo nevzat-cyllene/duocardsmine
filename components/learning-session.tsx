@@ -485,9 +485,9 @@ export function LearningSession({
             className="relative h-full w-full [transform-style:preserve-3d]"
             style={{ transform: flipped ? "rotateY(180deg)" : "rotateY(0deg)", transition: "transform 360ms cubic-bezier(.2,.75,.25,1)" }}
           >
-            <div className="absolute inset-0 flex flex-col items-center rounded-[18px] bg-white px-6 pb-6 pt-7 text-center shadow-[0_2px_12px_rgba(0,0,0,0.08)] [backface-visibility:hidden]">
+            <div className="absolute inset-0 flex flex-col items-center rounded-[18px] bg-white px-6 pb-8 pt-10 text-center shadow-[0_2px_12px_rgba(0,0,0,0.08)] [backface-visibility:hidden]">
               {options.showImages && <CardFaceImage src={image} size="front" />}
-              <div className={`flex w-full flex-1 flex-col items-center ${options.showImages ? "mt-8" : "mt-16"}`}>
+              <div className={`flex w-full flex-1 flex-col items-center justify-center ${options.showImages ? "mt-6" : "mt-10"}`}>
                 <CenteredWord text={card.target} rate={rate} lang={speakLang} />
                 {options.showPronunciation && phonetic ? (
                   <p className="mt-2 w-full text-center font-mono text-[13px] tracking-wide text-[#9AA3AD]">{phonetic}</p>
@@ -496,12 +496,12 @@ export function LearningSession({
             </div>
 
             <div
-              className="absolute inset-0 flex flex-col rounded-[18px] bg-white px-5 pb-5 pt-5 text-center shadow-[0_2px_12px_rgba(0,0,0,0.08)] [backface-visibility:hidden]"
+              className="absolute inset-0 flex flex-col rounded-[18px] bg-white px-5 pb-6 pt-9 text-center shadow-[0_2px_12px_rgba(0,0,0,0.08)] [backface-visibility:hidden]"
               style={{ transform: "rotateY(180deg)" }}
             >
               {options.showImages && <CardFaceImage src={image} size="back" />}
 
-              <p className={`w-full text-center text-[14px] leading-5 text-[#9B9B9B] ${options.showImages ? "mt-4" : "mt-8"}`}>
+              <p className={`w-full text-center text-[14px] leading-5 text-[#9B9B9B] ${options.showImages ? "mt-5" : "mt-10"}`}>
                 {card.translation || "—"}
               </p>
 
@@ -611,7 +611,7 @@ function defaultSafeOptions(): LearnOptions {
 
 function CardIcons({ cardId, onDefinition, onTranslation }: { cardId: string; onDefinition: () => void; onTranslation: () => void }) {
   return (
-    <div className="mt-3 flex shrink-0 items-center justify-center gap-10 pt-2 text-[#64B5F6]">
+    <div className="mt-auto flex shrink-0 items-center justify-center gap-6 pb-1 pt-5 text-[#64B5F6]">
       <button type="button" aria-label="Sözlük" onClick={(event) => { event.stopPropagation(); onDefinition(); }} className="transition active:scale-85">
         <BookOpen size={23} strokeWidth={1.65} />
       </button>
