@@ -205,12 +205,10 @@ export function LearningSession({
   );
 
   const card = cards[index];
-  const nextCard = cards[index + 1] || null;
   const rate = options.slowAudio ? 0.65 : 0.92;
   const speakLang = accentToLang(options.accent);
   const phonetic = usePhonetic(card?.target || "", card?.phonetic || null, options.showPronunciation);
   const image = useCardImage(card?.target || "", card?.image_url);
-  const nextImage = useCardImage(nextCard?.target || "", nextCard?.image_url);
   const remaining = cards.length;
 
   useEffect(() => {
@@ -453,14 +451,22 @@ export function LearningSession({
       </header>
 
       <div className="relative min-h-0 flex-1 px-1 pt-2 [perspective:1400px]">
-        <div className="pointer-events-none absolute inset-x-5 top-3 bottom-1 rotate-[2.2deg] rounded-[18px] bg-white shadow-[0_1px_4px_rgba(0,0,0,0.06)]" />
-        <div className="pointer-events-none absolute inset-x-3 top-2 bottom-0 -rotate-[1.6deg] rounded-[18px] bg-white shadow-[0_1px_6px_rgba(0,0,0,0.07)]" />
-        {nextCard && (
-          <div className="pointer-events-none absolute inset-x-1 top-1 bottom-0 z-0 flex scale-[0.985] flex-col items-center rounded-[18px] bg-white px-5 pt-6 opacity-95 shadow-sm">
-            {options.showImages && nextImage && <CardFaceImage src={nextImage} size="front" />}
-            <p className="mt-8 w-full text-center text-[22px] font-medium text-[#333]">{nextCard.target}</p>
-          </div>
-        )}
+        {/* Stacked deck — blank peeks with light borders (DuoCards-style) */}
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-x-5 top-4 bottom-0 z-0 rounded-[18px] border border-[#D5DCE4] bg-white shadow-[0_1px_3px_rgba(0,0,0,0.04)]"
+          style={{ transform: "rotate(2.8deg)" }}
+        />
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-x-3 top-2 bottom-0 z-0 rounded-[18px] border border-[#D5DCE4] bg-white shadow-[0_1px_4px_rgba(0,0,0,0.05)]"
+          style={{ transform: "rotate(-2deg)" }}
+        />
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-x-1.5 top-1 bottom-0 z-0 rounded-[18px] border border-[#E2E8F0] bg-white"
+          style={{ transform: "rotate(0.6deg)" }}
+        />
 
         <div
           key={card.id}
@@ -485,34 +491,46 @@ export function LearningSession({
             className="relative h-full w-full [transform-style:preserve-3d]"
             style={{ transform: flipped ? "rotateY(180deg)" : "rotateY(0deg)", transition: "transform 360ms cubic-bezier(.2,.75,.25,1)" }}
           >
-            <div className="absolute inset-0 flex flex-col items-center rounded-[18px] bg-white px-6 pb-8 pt-10 text-center shadow-[0_2px_12px_rgba(0,0,0,0.08)] [backface-visibility:hidden]">
-              {options.showImages && <CardFaceImage src={image} size="front" />}
-              <div className={`flex w-full flex-1 flex-col items-center justify-center ${options.showImages ? "mt-6" : "mt-10"}`}>
+            {/* Front: top-anchored, no flex centering — avoids the high→low jump when image/phonetic settle */}
+            <div className="absolute inset-0 flex flex-col items-center rounded-[18px] border border-[#E8ECF0] bg-white px-6 pb-8 pt-12 text-center shadow-[0_2px_12px_rgba(0,0,0,0.08)] [backface-visibility:hidden]">
+              {options.showImages ? (
+                <div className="shrink-0">
+                  <CardFaceImage src={image} size="front" />
+                </div>
+              ) : (
+                <div className="h-8 shrink-0" aria-hidden />
+              )}
+              <div className="mt-10 flex w-full shrink-0 flex-col items-center">
                 <CenteredWord text={card.target} rate={rate} lang={speakLang} />
-                {options.showPronunciation && phonetic ? (
-                  <p className="mt-2 w-full text-center font-mono text-[13px] tracking-wide text-[#9AA3AD]">{phonetic}</p>
-                ) : null}
+                <p className="mt-2 min-h-[18px] w-full text-center font-mono text-[13px] tracking-wide text-[#9AA3AD]">
+                  {options.showPronunciation && phonetic ? phonetic : "\u00A0"}
+                </p>
               </div>
+              <div className="min-h-0 flex-1" aria-hidden />
             </div>
 
             <div
-              className="absolute inset-0 flex flex-col rounded-[18px] bg-white px-5 pb-6 pt-9 text-center shadow-[0_2px_12px_rgba(0,0,0,0.08)] [backface-visibility:hidden]"
+              className="absolute inset-0 flex flex-col rounded-[18px] border border-[#E8ECF0] bg-white px-5 pb-6 pt-10 text-center shadow-[0_2px_12px_rgba(0,0,0,0.08)] [backface-visibility:hidden]"
               style={{ transform: "rotateY(180deg)" }}
             >
-              {options.showImages && <CardFaceImage src={image} size="back" />}
+              {options.showImages ? (
+                <div className="shrink-0">
+                  <CardFaceImage src={image} size="back" />
+                </div>
+              ) : null}
 
-              <p className={`w-full text-center text-[14px] leading-5 text-[#9B9B9B] ${options.showImages ? "mt-5" : "mt-10"}`}>
+              <p className={`w-full shrink-0 text-center text-[14px] leading-5 text-[#9B9B9B] ${options.showImages ? "mt-5" : "mt-8"}`}>
                 {card.translation || "—"}
               </p>
 
-              <div className="mt-1.5 w-full">
+              <div className="mt-1.5 w-full shrink-0">
                 <CenteredWord text={card.target} rate={rate} lang={speakLang} />
               </div>
-              {options.showPronunciation && phonetic ? (
-                <p className="mt-1 w-full text-center font-mono text-[13px] tracking-wide text-[#9AA3AD]">{phonetic}</p>
-              ) : null}
+              <p className="mt-1 min-h-[18px] w-full shrink-0 text-center font-mono text-[13px] tracking-wide text-[#9AA3AD]">
+                {options.showPronunciation && phonetic ? phonetic : "\u00A0"}
+              </p>
 
-              <div className="mx-auto my-3 h-px w-full max-w-[280px] bg-[#E8ECF0]" />
+              <div className="mx-auto my-3 h-px w-full max-w-[280px] shrink-0 bg-[#E8ECF0]" />
 
               <div className="min-h-0 overflow-y-auto">
                 {card.example && <ExampleLine example={card.example} target={card.target} rate={rate} lang={speakLang} />}
