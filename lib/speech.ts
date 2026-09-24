@@ -3,25 +3,74 @@ import { accentToLang, readLearnOptions, type Accent } from "@/lib/learn-options
 let cachedVoice: SpeechSynthesisVoice | null | undefined;
 let cachedAccent: Accent | null = null;
 
+/** Prefer a confident male English voice (Guy / David / Daniel / Google Male…). */
 function scoreVoice(voice: SpeechSynthesisVoice, accent: Accent) {
   const name = voice.name.toLowerCase();
   const lang = voice.lang.toLowerCase();
   let score = 0;
+
   if (accent === "US") {
     if (lang.startsWith("en-us")) score += 50;
-    else if (lang.startsWith("en")) score += 15;
-    if (name.includes("google us") || name.includes("united states")) score += 40;
-    if (name.includes("microsoft aria") || name.includes("aria")) score += 35;
-    if (name.includes("jenny") || name.includes("sara") || name.includes("zira")) score += 25;
-    if (name.includes("samantha") || name.includes("alex")) score += 20;
+    else if (lang.startsWith("en")) score += 12;
   } else {
     if (lang.startsWith("en-gb")) score += 50;
-    else if (lang.startsWith("en")) score += 15;
-    if (name.includes("google uk") || name.includes("united kingdom") || name.includes("british")) score += 40;
-    if (name.includes("microsoft libby") || name.includes("libby") || name.includes("sonia") || name.includes("ryan")) score += 35;
-    if (name.includes("daniel") || name.includes("serena") || name.includes("kate")) score += 25;
+    else if (lang.startsWith("en")) score += 12;
   }
-  if (name.includes("natural") || name.includes("neural")) score += 15;
+
+  // Charismatic / natural male voices — highest priority
+  const malePremium = [
+    "microsoft guy",
+    "guy",
+    "microsoft andrew",
+    "andrew",
+    "microsoft christopher",
+    "christopher",
+    "microsoft eric",
+    "eric",
+    "microsoft ryan",
+    "ryan",
+    "microsoft brian",
+    "brian",
+    "microsoft david",
+    "david",
+    "microsoft george",
+    "george",
+    "microsoft thomas",
+    "thomas",
+    "microsoft roger",
+    "daniel",
+    "alex",
+    "fred",
+    "tom",
+    "bruce",
+    "google us english male",
+    "google uk english male",
+    "english male",
+    " male",
+  ];
+  for (const hint of malePremium) {
+    if (name.includes(hint)) {
+      score += 90;
+      break;
+    }
+  }
+  if (/\bmale\b/.test(name)) score += 40;
+
+  // Soft demote of common female voices so they never win when a male exists
+  const female = [
+    "aria", "jenny", "sara", "zira", "samantha", "susan", "hazel",
+    "libby", "sonia", "serena", "kate", "emma", "joanna", "salli",
+    "ivy", "kimberly", "kendra", "amy", "female", "woman", "girl",
+  ];
+  for (const hint of female) {
+    if (name.includes(hint)) {
+      score -= 80;
+      break;
+    }
+  }
+  if (/\bfemale\b/.test(name)) score -= 50;
+
+  if (name.includes("natural") || name.includes("neural") || name.includes("online")) score += 20;
   if (voice.localService) score += 5;
   return score;
 }
@@ -79,8 +128,9 @@ export function speakText(rawValue: string, options?: { lang?: string; rate?: nu
   const accent = settings.accent;
   const utterance = new SpeechSynthesisUtterance(value);
   utterance.lang = options?.lang || accentToLang(accent);
-  utterance.rate = options?.rate ?? (settings.slowAudio ? 0.65 : 0.92);
-  utterance.pitch = 1;
+  // Slightly measured rate + lower pitch → more confident male delivery
+  utterance.rate = options?.rate ?? (settings.slowAudio ? 0.65 : 0.9);
+  utterance.pitch = 0.88;
   const voice = pickVoice(accent);
   if (voice) utterance.voice = voice;
 
