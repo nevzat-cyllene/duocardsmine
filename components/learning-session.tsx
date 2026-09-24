@@ -629,7 +629,7 @@ function defaultSafeOptions(): LearnOptions {
 
 function CardIcons({ cardId, onDefinition, onTranslation }: { cardId: string; onDefinition: () => void; onTranslation: () => void }) {
   return (
-    <div className="mt-auto flex shrink-0 items-center justify-center gap-6 pb-1 pt-5 text-[#64B5F6]">
+    <div className="mt-4 flex shrink-0 items-center justify-center gap-6 pt-1 text-[#64B5F6]">
       <button type="button" aria-label="Sözlük" onClick={(event) => { event.stopPropagation(); onDefinition(); }} className="transition active:scale-85">
         <BookOpen size={23} strokeWidth={1.65} />
       </button>
