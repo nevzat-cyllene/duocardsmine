@@ -30,4 +30,23 @@ button, input { font: inherit; }
 @layer components {
   .app-card { @apply rounded-3xl border border-border bg-surface shadow-soft; }
   .tap-target { @apply inline-flex min-h-11 items-center justify-center rounded-2xl px-4 transition active:scale-[.98]; }
+  .speak-btn {
+    @apply rounded-full p-1 transition duration-100 ease-out;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .speak-btn:active {
+    transform: scale(0.78);
+    color: #0284c7;
+    background: rgba(56, 189, 248, 0.18);
+  }
+  .example-dotted {
+    background-image: linear-gradient(to right, #cbd5e1 33%, rgba(255, 255, 255, 0) 0%);
+    background-position: bottom;
+    background-size: 6px 1px;
+    background-repeat: repeat-x;
+    padding-bottom: 3px;
+  }
+  .duo-input-line {
+    @apply w-full border-0 border-b bg-transparent pb-2 text-[22px] font-medium outline-none;
+  }
 }
