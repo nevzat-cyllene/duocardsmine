@@ -1,10 +1,9 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { Plus } from "lucide-react";
 import { SpeakButton } from "@/components/speak-button";
-import { cardImageUrl } from "@/lib/card-image";
+import { CardThumb } from "@/components/use-card-image";
 import { useLanguage } from "@/components/language-provider";
 import { t } from "@/lib/i18n";
 
@@ -39,7 +38,7 @@ export function LibraryList({ cards }: { cards: Card[] }) {
           className="flex items-center gap-3 border-b border-border/70 px-3 py-2.5 last:border-0 transition active:bg-background"
         >
           <div className="relative h-11 w-11 shrink-0 overflow-hidden rounded-full bg-sky-50">
-            <Image src={card.image_url || cardImageUrl(card.target, 240)} alt="" fill sizes="44px" className="object-cover" />
+            <CardThumb target={card.target} stored={card.image_url} />
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1">
@@ -47,7 +46,7 @@ export function LibraryList({ cards }: { cards: Card[] }) {
               <p className="truncate text-[15px] font-bold text-[#333]">{card.target}</p>
             </div>
             <p className="truncate pl-5 text-[13px] text-[#666]">{card.translation || "—"}</p>
-            {card.example && <p className="mt-0.5 line-clamp-1 pl-5 text-[11px] text-muted">{card.example}</p>}
+            {card.example && <p className="mt-0.5 line-clamp-2 pl-5 text-[13px] leading-5 text-[#666]">{card.example}</p>}
           </div>
         </Link>
       ))}

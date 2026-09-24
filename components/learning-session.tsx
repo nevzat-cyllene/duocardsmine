@@ -1,16 +1,16 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
-import { PointerEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { PointerEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BookOpen, Check, ChevronLeft, Keyboard, Languages, MessageCircle, Mic, Pencil, Plus, Settings } from "lucide-react";
 import { SpeakButton } from "@/components/speak-button";
-import { WordDetailModal } from "@/components/word-detail-modal";
+import { WordDetailModal, type EnrichedPayload } from "@/components/word-detail-modal";
 import { LearnOptionsModal } from "@/components/learn-options-modal";
+import { useCardImage } from "@/components/use-card-image";
 import { useLanguage } from "@/components/language-provider";
 import { speakText } from "@/lib/speech";
 import { highlightTarget } from "@/lib/highlight";
-import { cardImageFallback, cardImageUrl } from "@/lib/card-image";
+import { cardImageFallback } from "@/lib/card-image";
 import {
   type CardFilter,
   type LearnOptions,
@@ -95,22 +95,28 @@ function usePhonetic(word: string, stored: string | null, enabled: boolean) {
   return ipa;
 }
 
-function CardFaceImage({ src, target, size }: { src: string; target: string; size: "front" | "back" }) {
-  const box = size === "front" ? "h-[168px] w-[168px]" : "h-[176px] w-[176px]";
+function CardFaceImage({ src, size }: { src: string; size: "front" | "back" }) {
+  const box = size === "front" ? "h-[132px] w-[132px]" : "h-[124px] w-[124px]";
   return (
-    <div className={`relative mx-auto shrink-0 overflow-hidden rounded-[4px] bg-[#F5F8FA] ${box}`}>
-      <Image
+    <div className={`relative mx-auto shrink-0 overflow-hidden ${box}`}>
+      <img
         src={src}
         alt=""
-        fill
-        priority={size === "front"}
-        sizes="176px"
-        className="object-contain"
+        className="h-full w-full object-contain"
         onError={(event) => {
           event.currentTarget.onerror = null;
-          event.currentTarget.src = cardImageFallback(target);
+          event.currentTarget.src = cardImageFallback();
         }}
       />
+    </div>
+  );
+}
+
+function CenteredWord({ text, rate, lang }: { text: string; rate: number; lang: string }) {
+  return (
+    <div className="flex w-full items-center justify-center gap-1.5">
+      <SpeakButton text={text} size={20} rate={rate} lang={lang} className="!p-0 text-[#64B5F6]" />
+      <span className="text-[22px] font-medium leading-none text-[#333]">{text}</span>
     </div>
   );
 }
@@ -132,6 +138,10 @@ export function LearningSession({ initialCards, initialStreak }: { initialCards:
   const [undoStack, setUndoStack] = useState<UndoEntry[]>([]);
   const [todayFires, setTodayFires] = useState(initialStreak.todayFires);
   const [streakDays, setStreakDays] = useState(initialStreak.streakDays);
+  const [dictByTarget, setDictByTarget] = useState<Record<string, EnrichedPayload>>({});
+  const [exampleTranslation, setExampleTranslation] = useState("");
+  const dragRef = useRef({ x: 0, startX: 0, startT: 0, lastT: 0 });
+  const fetchedDict = useRef(new Set<string>());
 
   useEffect(() => {
     setOptions(readLearnOptions());
@@ -179,7 +189,56 @@ export function LearningSession({ initialCards, initialStreak }: { initialCards:
   const rate = options.slowAudio ? 0.65 : 0.92;
   const speakLang = accentToLang(options.accent);
   const phonetic = usePhonetic(card?.target || "", card?.phonetic || null, options.showPronunciation);
+  const image = useCardImage(card?.target || "", card?.image_url);
+  const nextImage = useCardImage(nextCard?.target || "", nextCard?.image_url);
   const remaining = cards.length;
+
+  useEffect(() => {
+    setShowExampleTranslation(false);
+    setExampleTranslation(card?.example_translation || "");
+  }, [card?.id, card?.example_translation]);
+
+  useEffect(() => {
+    const target = card?.target;
+    if (!target || fetchedDict.current.has(target)) return;
+    fetchedDict.current.add(target);
+    let cancelled = false;
+    void (async () => {
+      try {
+        const response = await fetch("/api/ai/card-enrich", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ target }),
+        });
+        const data = await response.json();
+        if (!cancelled && response.ok) setDictByTarget((current) => ({ ...current, [target]: data }));
+      } catch {
+        /* card fields still fill the dictionary */
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [card?.target]);
+
+  async function toggleExampleTranslation() {
+    if (!card) return;
+    if (showExampleTranslation) {
+      setShowExampleTranslation(false);
+      return;
+    }
+    setShowExampleTranslation(true);
+    if (exampleTranslation || !card.example) return;
+    try {
+      const response = await fetch("/api/translate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: card.example, from: "en", to: "tr" }),
+      });
+      const data = await response.json();
+      if (data.translation) setExampleTranslation(data.translation);
+    } catch {
+      /* leave the line empty */
+    }
+  }
 
   const detailWord = useMemo(() => {
     if (!card) return null;
@@ -233,7 +292,7 @@ export function LearningSession({ initialCards, initialStreak }: { initialCards:
     const reviewed = card;
     const reviewedId = card.id;
     setExiting(result === "correct" ? "right" : "left");
-    setDragX(result === "correct" ? window.innerWidth + 420 : -(window.innerWidth + 420));
+    setDragX(result === "correct" ? window.innerWidth + 80 : -(window.innerWidth + 80));
 
     const responsePromise = fetch("/api/reviews", {
       method: "POST",
@@ -241,7 +300,7 @@ export function LearningSession({ initialCards, initialStreak }: { initialCards:
       body: JSON.stringify({ cardId: reviewedId, result, direction: "target_to_native" }),
     });
 
-    await new Promise((resolve) => window.setTimeout(resolve, 220));
+    await new Promise((resolve) => window.setTimeout(resolve, 280));
     setUndoStack((stack) => [...stack.slice(-19), { card: reviewed, result }]);
     setAllCards((items) => items.filter((item) => item.id !== reviewedId));
     bumpFire();
@@ -265,18 +324,28 @@ export function LearningSession({ initialCards, initialStreak }: { initialCards:
   function pointerDown(event: PointerEvent<HTMLDivElement>) {
     if (exiting) return;
     event.currentTarget.setPointerCapture(event.pointerId);
+    const now = performance.now();
+    dragRef.current = { x: 0, startX: event.clientX, startT: now, lastT: now };
     setDragging(true);
   }
 
   function pointerMove(event: PointerEvent<HTMLDivElement>) {
-    if (dragging && !exiting) setDragX((value) => value + event.movementX);
+    if (!dragging || exiting) return;
+    const x = event.clientX - dragRef.current.startX;
+    dragRef.current.x = x;
+    dragRef.current.lastT = performance.now();
+    setDragX(x);
   }
 
   function pointerUp() {
     if (!dragging) return;
     setDragging(false);
-    if (dragX > 90) void review("correct");
-    else if (dragX < -90) void review("again");
+    const dx = dragRef.current.x;
+    const dt = Math.max(16, dragRef.current.lastT - dragRef.current.startT);
+    const velocity = dx / dt;
+    const flick = Math.abs(velocity) > 0.55 && Math.abs(dx) > 28;
+    if (dx > 88 || (flick && velocity > 0)) void review("correct");
+    else if (dx < -88 || (flick && velocity < 0)) void review("again");
     else setDragX(0);
   }
 
@@ -303,11 +372,10 @@ export function LearningSession({ initialCards, initialStreak }: { initialCards:
     );
   }
 
-  const image = card.image_url || cardImageUrl(card.target);
-  const nextImage = nextCard ? (nextCard.image_url || cardImageUrl(nextCard.target)) : null;
+  const lift = Math.min(1, Math.abs(dragX) / 160);
 
   return (
-    <div className="mx-auto flex min-h-[calc(100vh-2rem)] max-w-[420px] flex-col bg-[#F5F7FA] -mx-3 px-3 sm:-mx-4 sm:px-4">
+    <div className="mx-auto flex h-[calc(100dvh-1.5rem)] max-h-[calc(100dvh-1.5rem)] max-w-[420px] flex-col overflow-hidden bg-[#F5F7FA] -mx-3 px-3 sm:-mx-4 sm:px-4">
       <header className="flex items-center justify-between px-1 pb-1 pt-2">
         <Link href="/" aria-label={t(language, "back")} className="flex h-10 w-10 items-center justify-start text-[#333]">
           <ChevronLeft size={30} strokeWidth={1.6} />
@@ -339,13 +407,16 @@ export function LearningSession({ initialCards, initialStreak }: { initialCards:
         </div>
       </header>
 
-      <div className="relative flex-1 px-1 pt-4 [perspective:1400px]">
-        <div className="pointer-events-none absolute inset-x-5 top-7 h-[min(62vh,540px)] rotate-[2.5deg] rounded-[18px] bg-white shadow-[0_1px_4px_rgba(0,0,0,0.06)]" />
-        <div className="pointer-events-none absolute inset-x-3 top-5 h-[min(62vh,540px)] -rotate-[1.8deg] rounded-[18px] bg-white shadow-[0_1px_6px_rgba(0,0,0,0.07)]" />
+      <div className="relative min-h-0 flex-1 px-1 pt-2 [perspective:1400px]">
+        <div className="pointer-events-none absolute inset-x-5 top-3 bottom-1 rotate-[2.2deg] rounded-[18px] bg-white shadow-[0_1px_4px_rgba(0,0,0,0.06)]" />
+        <div className="pointer-events-none absolute inset-x-3 top-2 bottom-0 -rotate-[1.6deg] rounded-[18px] bg-white shadow-[0_1px_6px_rgba(0,0,0,0.07)]" />
         {nextCard && (
-          <div className="pointer-events-none absolute inset-x-2 top-4 z-0 flex h-[min(62vh,540px)] scale-[0.985] flex-col items-center rounded-[18px] bg-white px-5 pt-8 opacity-95 shadow-sm">
-            {options.showImages && nextImage && <CardFaceImage src={nextImage} target={nextCard.target} size="front" />}
-            <p className={`text-[28px] font-medium text-[#333] ${options.showImages ? "mt-10" : "mt-24"}`}>{nextCard.target}</p>
+          <div
+            className="pointer-events-none absolute inset-x-1 top-1 bottom-0 z-0 flex flex-col items-center rounded-[18px] bg-white px-5 pt-6 opacity-95 shadow-sm"
+            style={{ transform: `scale(${exiting ? 1 : 0.97 + lift * 0.03})`, transition: dragging ? "none" : "transform 280ms cubic-bezier(.2,.8,.2,1)" }}
+          >
+            {options.showImages && nextImage && <CardFaceImage src={nextImage} size="front" />}
+            <p className="mt-8 w-full text-center text-[22px] font-medium text-[#333]">{nextCard.target}</p>
           </div>
         )}
 
@@ -354,62 +425,58 @@ export function LearningSession({ initialCards, initialStreak }: { initialCards:
           onPointerMove={pointerMove}
           onPointerUp={pointerUp}
           onPointerCancel={pointerUp}
-          onClick={() => { if (Math.abs(dragX) < 10 && !exiting) setFlipped((value) => !value); }}
+          onClick={() => { if (Math.abs(dragX) < 8 && !exiting) setFlipped((value) => !value); }}
           style={{
-            transform: `translateX(${dragX}px) rotate(${dragX / 18}deg)`,
-            transition: dragging ? "none" : "transform .22s ease-out",
+            transform: `translateX(${dragX}px) rotate(${dragX / 28}deg)`,
+            opacity: exiting ? 0 : 1,
+            transition: dragging ? "none" : "transform 280ms cubic-bezier(.2,.8,.2,1), opacity 280ms cubic-bezier(.2,.8,.2,1)",
           }}
-          className="relative z-10 h-[min(62vh,540px)] cursor-grab select-none touch-pan-y active:cursor-grabbing"
+          className="relative z-10 h-full cursor-grab select-none touch-pan-y active:cursor-grabbing"
         >
           <div
             className="relative h-full w-full [transform-style:preserve-3d]"
             style={{ transform: flipped ? "rotateY(180deg)" : "rotateY(0deg)", transition: "transform 520ms cubic-bezier(.2,.75,.25,1)" }}
           >
-            <div className="absolute inset-0 flex flex-col items-center rounded-[18px] bg-white px-6 pb-8 pt-8 text-center shadow-[0_2px_12px_rgba(0,0,0,0.08)] [backface-visibility:hidden]">
-              {options.showImages && <CardFaceImage src={image} target={card.target} size="front" />}
-              <div className={`flex flex-1 flex-col items-center ${options.showImages ? "mt-12" : "mt-24"}`}>
-                <div className="inline-flex items-center justify-center gap-2 text-[30px] font-medium leading-tight text-[#333]">
-                  <SpeakButton text={card.target} size={26} rate={rate} lang={speakLang} className="text-[#64B5F6]" />
-                  <span>{card.target}</span>
-                </div>
+            <div className="absolute inset-0 flex flex-col items-center rounded-[18px] bg-white px-6 pb-6 pt-7 text-center shadow-[0_2px_12px_rgba(0,0,0,0.08)] [backface-visibility:hidden]">
+              {options.showImages && <CardFaceImage src={image} size="front" />}
+              <div className={`flex w-full flex-1 flex-col items-center ${options.showImages ? "mt-8" : "mt-16"}`}>
+                <CenteredWord text={card.target} rate={rate} lang={speakLang} />
                 {options.showPronunciation && phonetic ? (
-                  <p className="mt-2 font-mono text-[14px] tracking-wide text-[#9AA3AD]">{phonetic}</p>
+                  <p className="mt-2 w-full text-center font-mono text-[13px] tracking-wide text-[#9AA3AD]">{phonetic}</p>
                 ) : null}
               </div>
             </div>
 
             <div
-              className="absolute inset-0 flex flex-col rounded-[18px] bg-white px-5 pb-14 pt-6 text-center shadow-[0_2px_12px_rgba(0,0,0,0.08)] [backface-visibility:hidden]"
+              className="absolute inset-0 flex flex-col rounded-[18px] bg-white px-5 pb-12 pt-5 text-center shadow-[0_2px_12px_rgba(0,0,0,0.08)] [backface-visibility:hidden]"
               style={{ transform: "rotateY(180deg)" }}
             >
-              {options.showImages && <CardFaceImage src={image} target={card.target} size="back" />}
+              {options.showImages && <CardFaceImage src={image} size="back" />}
 
-              <p className={`text-[14px] leading-5 text-[#9B9B9B] ${options.showImages ? "mt-5" : "mt-10"}`}>
+              <p className={`w-full text-center text-[14px] leading-5 text-[#9B9B9B] ${options.showImages ? "mt-4" : "mt-8"}`}>
                 {card.translation || "—"}
-                {card.translation && !card.translation.trim().endsWith(",") ? "," : ""}
               </p>
 
-              <div className="mt-1.5 inline-flex items-center justify-center gap-2 text-[28px] font-medium leading-tight text-[#333]">
-                <SpeakButton text={card.target} size={24} rate={rate} lang={speakLang} className="text-[#64B5F6]" />
-                <span>{card.target}</span>
+              <div className="mt-1.5 w-full">
+                <CenteredWord text={card.target} rate={rate} lang={speakLang} />
               </div>
               {options.showPronunciation && phonetic ? (
-                <p className="mt-1 font-mono text-[13px] tracking-wide text-[#9AA3AD]">{phonetic}</p>
+                <p className="mt-1 w-full text-center font-mono text-[13px] tracking-wide text-[#9AA3AD]">{phonetic}</p>
               ) : null}
 
-              <div className="mx-auto my-4 h-px w-full max-w-[280px] bg-[#E8ECF0]" />
+              <div className="mx-auto my-3 h-px w-full max-w-[280px] bg-[#E8ECF0]" />
 
               <div className="min-h-0 flex-1 overflow-y-auto">
                 {card.example && <ExampleLine example={card.example} target={card.target} rate={rate} lang={speakLang} />}
-                {showExampleTranslation && card.example_translation && (
-                  <p className="mt-2 px-8 text-left text-[13px] text-[#9B9B9B]">{card.example_translation}</p>
+                {showExampleTranslation && exampleTranslation && (
+                  <p className="mt-2 px-7 text-left text-[14px] leading-5 text-[#8A8A8A]">{exampleTranslation}</p>
                 )}
               </div>
 
               <CardIcons
                 cardId={card.id}
                 onDefinition={() => setDetailOpen(true)}
-                onTranslation={() => setShowExampleTranslation((value) => !value)}
+                onTranslation={() => { void toggleExampleTranslation(); }}
               />
             </div>
           </div>
@@ -429,7 +496,7 @@ export function LearningSession({ initialCards, initialStreak }: { initialCards:
         </div>
       </div>
 
-      <div className="mt-auto flex items-center justify-between px-2 pb-3 pt-4">
+      <div className="flex shrink-0 items-center justify-between px-2 pb-2 pt-2">
         <button
           type="button"
           aria-label={language === "tr" ? "Seçenekler" : "Options"}
@@ -466,7 +533,12 @@ export function LearningSession({ initialCards, initialStreak }: { initialCards:
       </div>
 
       {message && <p role="alert" className="pb-2 text-center text-sm text-red-600">{message}</p>}
-      <WordDetailModal open={detailOpen} onClose={() => setDetailOpen(false)} word={detailWord} />
+      <WordDetailModal
+        open={detailOpen}
+        onClose={() => setDetailOpen(false)}
+        word={detailWord}
+        prefetched={card ? dictByTarget[card.target] : null}
+      />
       <LearnOptionsModal
         open={optionsOpen}
         onClose={() => setOptionsOpen(false)}

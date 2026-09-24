@@ -1,12 +1,11 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronDown, ChevronUp, Download, MoreVertical, Pencil, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
 import { SpeakButton } from "@/components/speak-button";
-import { cardImageFallback, cardImageUrl } from "@/lib/card-image";
+import { CardThumb } from "@/components/use-card-image";
 import { useLanguage } from "@/components/language-provider";
 import { t } from "@/lib/i18n";
 
@@ -88,14 +87,7 @@ export function MyCardsPanel({ initialCards, onCardsChange }: { initialCards: Ca
                   <div className={`w-full rounded-full ${batteryColor(card.state)} ${batteryFill(card.state)}`} />
                 </div>
                 <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-full bg-sky-50">
-                  <Image
-                    src={card.image_url || cardImageUrl(card.target, 240)}
-                    alt={card.target}
-                    fill
-                    sizes="40px"
-                    className="object-cover"
-                    onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = cardImageFallback(card.target, 240); }}
-                  />
+                  <CardThumb target={card.target} stored={card.image_url} />
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1">
@@ -106,7 +98,7 @@ export function MyCardsPanel({ initialCards, onCardsChange }: { initialCards: Ca
                   {card.example && (
                     <div className="mt-0.5 flex items-start gap-1">
                       <SpeakButton text={card.example} size={14} className="mt-0.5" label="Play example" />
-                      <p className="line-clamp-1 text-[11px] leading-4 text-muted">{card.example}</p>
+                      <p className="line-clamp-2 text-[13px] leading-5 text-[#666]">{card.example}</p>
                     </div>
                   )}
                 </div>
