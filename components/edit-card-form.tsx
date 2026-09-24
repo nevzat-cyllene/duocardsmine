@@ -1,9 +1,10 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CardEditorLayout } from "@/components/card-editor-layout";
 import { useLanguage } from "@/components/language-provider";
+import { cardImageUrl } from "@/lib/card-image";
 import { t } from "@/lib/i18n";
 import type { EnrichedWord } from "@/lib/ai/schemas";
 
@@ -28,7 +29,7 @@ function splitUsage(note: string | null) {
 
 export function EditCardForm({ card }: { card: Card }) {
   const router = useRouter();
-  const { language } = useLanguage();
+  const { language, nativeLanguage, targetLanguage } = useLanguage();
   const [form, setForm] = useState({
     target: card.target,
     translation: card.translation || "",
@@ -37,27 +38,49 @@ export function EditCardForm({ card }: { card: Card }) {
     example_translation: card.example_translation || "",
   });
   const [enriched, setEnriched] = useState<EnrichedWord | null>(null);
+  const [lookingUp, setLookingUp] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
-  useEffect(() => {
+  // No auto-update on typing — only when user taps the language icon
+  async function lookup() {
     const value = form.target.trim();
-    if (value.length < 2) return;
-    const timer = window.setTimeout(async () => {
-      try {
-        const response = await fetch("/api/ai/card-enrich", {
+    if (value.length < 2 || lookingUp) return;
+    setLookingUp(true);
+    setError("");
+    try {
+      const [translateRes, enrichRes] = await Promise.all([
+        fetch("/api/translate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text: value, from: targetLanguage || "en", to: nativeLanguage || "tr" }),
+        }),
+        fetch("/api/ai/card-enrich", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ target: value }),
-        });
-        const data = await response.json();
-        if (response.ok) setEnriched(data);
-      } catch {
-        /* keep saved card data */
+        }),
+      ]);
+      const translateData = await translateRes.json();
+      const enrichData = await enrichRes.json();
+      if (enrichRes.ok) {
+        setEnriched(enrichData);
+        setForm((current) => ({
+          ...current,
+          translation: enrichData.translation || translateData.translation || current.translation,
+          definition: enrichData.definition || current.definition,
+          example: enrichData.examples?.[0]?.english || current.example,
+          example_translation: enrichData.examples?.[0]?.turkish || current.example_translation,
+        }));
+      } else if (translateData.translation) {
+        setForm((current) => ({ ...current, translation: translateData.translation }));
       }
-    }, 500);
-    return () => window.clearTimeout(timer);
-  }, [form.target]);
+    } catch {
+      setError(language === "tr" ? "Anlam alınamadı." : "Could not look up meaning.");
+    } finally {
+      setLookingUp(false);
+    }
+  }
 
   const usage = useMemo(() => splitUsage(card.usage_note), [card.usage_note]);
   const chips = useMemo(() => {
@@ -82,6 +105,8 @@ export function EditCardForm({ card }: { card: Card }) {
     const payload = {
       ...form,
       definition: enriched?.definition || form.definition,
+      phonetic: enriched?.phonetic || undefined,
+      image_url: cardImageUrl(form.target.trim()),
     };
     const response = await fetch(`/api/cards/${card.id}`, {
       method: "PATCH",
@@ -98,7 +123,7 @@ export function EditCardForm({ card }: { card: Card }) {
   }
 
   const titleWord = form.target.trim() || card.target;
-  const meaningTr = enriched?.definitionTurkish || usage.tr || card.definition || `${titleWord} kelimesinin anlamı henüz eklenmedi.`;
+  const meaningTr = enriched?.definitionTurkish || usage.tr || card.definition || "";
   const meaningEn = enriched?.definition || card.definition || usage.en || "";
   const part = enriched?.partOfSpeech || card.part_of_speech || "—";
   const commonUseTr = enriched?.usageNoteTurkish || usage.tr || "";
@@ -112,19 +137,22 @@ export function EditCardForm({ card }: { card: Card }) {
       onTargetChange={(value) => setForm((current) => ({ ...current, target: value }))}
       onTranslationChange={(value) => setForm((current) => ({ ...current, translation: value }))}
       onExampleChange={(value) => setForm((current) => ({ ...current, example: value }))}
+      onLookupTarget={() => void lookup()}
+      onLookupNative={() => void lookup()}
+      lookingUp={lookingUp}
       exampleChips={chips}
       selectedExample={form.example}
       onChooseExample={chooseExample}
       saving={saving}
       error={error}
       onSubmit={submit}
-      imageUrl={card.image_url}
+      imageUrl={form.target.trim() ? cardImageUrl(form.target.trim(), 256) : card.image_url}
       meaningTr={meaningTr}
       meaningEn={meaningEn}
       partOfSpeech={part}
       commonUseTr={commonUseTr || "—"}
       commonUseEn={commonUseEn || "—"}
-      showDictionary
+      showDictionary={Boolean(enriched || card.definition || card.usage_note)}
       submitLabel={saving ? t(language, "saving") : t(language, "save")}
       targetLabel={t(language, "english")}
       nativeLabel={t(language, "turkish")}

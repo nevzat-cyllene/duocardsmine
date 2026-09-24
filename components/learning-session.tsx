@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { PointerEvent, useMemo, useState } from "react";
+import { PointerEvent, useEffect, useMemo, useState } from "react";
 import { BookOpen, Check, ChevronLeft, Flame, Keyboard, Languages, MessageCircle, Mic, Pencil, Plus, Settings } from "lucide-react";
 import { SpeakButton } from "@/components/speak-button";
 import { WordDetailModal } from "@/components/word-detail-modal";
@@ -46,6 +46,32 @@ function ExampleLine({ example, target, rate }: { example: string; target: strin
   );
 }
 
+function usePhonetic(word: string, stored: string | null) {
+  const [ipa, setIpa] = useState(stored || "");
+  useEffect(() => {
+    setIpa(stored || "");
+    if (stored) return;
+    const clean = word.trim();
+    if (clean.length < 2) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const token = clean.split(/\s+/)[0];
+        const response = await fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(token)}`);
+        if (!response.ok) return;
+        const data = await response.json() as Array<{ phonetic?: string; phonetics?: Array<{ text?: string }> }>;
+        const entry = data?.[0];
+        const text = entry?.phonetic || entry?.phonetics?.find((item) => item.text)?.text || "";
+        if (!cancelled && text) setIpa(text);
+      } catch {
+        /* optional */
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [word, stored]);
+  return ipa;
+}
+
 export function LearningSession({ initialCards }: { initialCards: Card[] }) {
   const { language } = useLanguage();
   const [cards, setCards] = useState(initialCards);
@@ -53,13 +79,16 @@ export function LearningSession({ initialCards }: { initialCards: Card[] }) {
   const [flipped, setFlipped] = useState(false);
   const [dragX, setDragX] = useState(0);
   const [dragging, setDragging] = useState(false);
+  const [exiting, setExiting] = useState<"left" | "right" | null>(null);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
   const [showExampleTranslation, setShowExampleTranslation] = useState(false);
   const [slowAudio, setSlowAudio] = useState(false);
   const [detailOpen, setDetailOpen] = useState(false);
   const card = cards[index];
+  const nextCard = cards[index + 1] || null;
   const rate = slowAudio ? 0.65 : 0.92;
+  const phonetic = usePhonetic(card?.target || "", card?.phonetic || null);
 
   const detailWord = useMemo(() => {
     if (!card) return null;
@@ -78,43 +107,49 @@ export function LearningSession({ initialCards }: { initialCards: Card[] }) {
   }
 
   async function review(result: "correct" | "again") {
-    if (!card || saving) return;
+    if (!card || saving || exiting) return;
     setSaving(true);
     setMessage("");
     const reviewedId = card.id;
-    const reviewedIndex = index;
-    setDragX(result === "correct" ? window.innerWidth + 500 : -(window.innerWidth + 500));
+    const direction = result === "correct" ? "right" : "left";
+    setExiting(direction);
+    setDragX(result === "correct" ? window.innerWidth + 420 : -(window.innerWidth + 420));
+
     const responsePromise = fetch("/api/reviews", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ cardId: reviewedId, result, direction: "target_to_native" }),
     });
-    await new Promise((resolve) => window.setTimeout(resolve, 260));
+
+    // Advance to next card as soon as exit animation finishes — no white gap
+    await new Promise((resolve) => window.setTimeout(resolve, 220));
+    const nextCards = cards.filter((item) => item.id !== reviewedId);
+    setCards(nextCards);
+    setIndex(0);
+    setFlipped(false);
+    setDragX(0);
+    setExiting(null);
+    setDetailOpen(false);
+    setShowExampleTranslation(false);
+
     try {
       const response = await responsePromise;
       if (!response.ok) throw new Error();
-      const nextCards = cards.filter((item) => item.id !== reviewedId);
-      setCards(nextCards);
-      setIndex(Math.min(reviewedIndex, Math.max(0, nextCards.length - 1)));
-      setFlipped(false);
-      setDragX(0);
-      setDetailOpen(false);
-      setShowExampleTranslation(false);
     } catch {
-      setDragX(0);
-      setMessage("İlerleme kaydedilemedi. Tekrar dene.");
+      setMessage(t(language, "progressSaveFail"));
     } finally {
       setSaving(false);
     }
   }
 
   function pointerDown(event: PointerEvent<HTMLDivElement>) {
+    if (exiting) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     setDragging(true);
   }
 
   function pointerMove(event: PointerEvent<HTMLDivElement>) {
-    if (dragging) setDragX((value) => value + event.movementX);
+    if (dragging && !exiting) setDragX((value) => value + event.movementX);
   }
 
   function pointerUp() {
@@ -137,11 +172,12 @@ export function LearningSession({ initialCards }: { initialCards: Card[] }) {
   }
 
   const image = card.image_url || cardImageUrl(card.target);
+  const nextImage = nextCard ? (nextCard.image_url || cardImageUrl(nextCard.target)) : null;
 
   return (
     <div className="mx-auto max-w-md space-y-2">
       <header className="flex items-center justify-between px-1 pt-1">
-        <Link href="/" aria-label="Geri" className="text-[#333]"><ChevronLeft size={28} strokeWidth={1.8} /></Link>
+        <Link href="/" aria-label={t(language, "back")} className="text-[#333]"><ChevronLeft size={28} strokeWidth={1.8} /></Link>
         <div className="flex items-center gap-1 rounded-full bg-[#FFF3E0] px-2.5 py-1 text-[#FF6600]">
           <Flame size={22} fill="currentColor" />
           <span className="text-[15px] font-bold">26</span>
@@ -149,64 +185,81 @@ export function LearningSession({ initialCards }: { initialCards: Card[] }) {
       </header>
 
       <div className="relative px-1 pt-3 [perspective:1400px]">
-        <div className="pointer-events-none absolute inset-x-6 top-5 h-[560px] rotate-[3deg] rounded-[20px] border border-border/60 bg-white shadow-sm" />
-        <div className="pointer-events-none absolute inset-x-3 top-3 h-[560px] -rotate-[2deg] rounded-[20px] border border-border/60 bg-white shadow-sm" />
+        {/* Next card peek — prevents white flash after swipe */}
+        {nextCard && nextImage && (
+          <div className="pointer-events-none absolute inset-x-2 top-4 z-0 min-h-[560px] scale-[0.97] rounded-[20px] border border-border/40 bg-white px-5 pb-8 pt-6 opacity-90 shadow-sm">
+            <div className="relative mx-auto h-36 w-full max-w-[200px] overflow-hidden rounded-[16px] bg-[#F0F7FA]">
+              <Image src={nextImage} alt="" fill sizes="200px" className="object-cover" />
+            </div>
+            <p className="mt-8 text-center text-[26px] font-medium text-[#333]">{nextCard.target}</p>
+          </div>
+        )}
 
         <div
           onPointerDown={pointerDown}
           onPointerMove={pointerMove}
           onPointerUp={pointerUp}
           onPointerCancel={pointerUp}
-          onClick={() => { if (Math.abs(dragX) < 10) setFlipped((value) => !value); }}
-          style={{ transform: `translateX(${dragX}px) rotate(${dragX / 18}deg)`, transition: dragging ? "none" : "transform .28s ease" }}
-          className="relative z-10 min-h-[560px] cursor-grab select-none touch-pan-y active:cursor-grabbing"
+          onClick={() => { if (Math.abs(dragX) < 10 && !exiting) setFlipped((value) => !value); }}
+          style={{
+            transform: `translateX(${dragX}px) rotate(${dragX / 18}deg)`,
+            transition: dragging ? "none" : "transform .22s ease-out",
+            zIndex: 10,
+          }}
+          className="relative min-h-[560px] cursor-grab select-none touch-pan-y active:cursor-grabbing"
         >
           <div
             className="relative min-h-[560px] w-full [transform-style:preserve-3d]"
             style={{ transform: flipped ? "rotateY(180deg)" : "rotateY(0deg)", transition: "transform 520ms cubic-bezier(.2,.75,.25,1)" }}
           >
-            {/* FRONT: image + English word only */}
-            <div className="absolute inset-0 flex flex-col items-center rounded-[20px] border border-border/50 bg-white px-5 pb-8 pt-6 text-center shadow-card [backface-visibility:hidden]">
-              <div className="relative mx-auto h-52 w-full max-w-[280px] overflow-hidden rounded-[18px] bg-[#F0F7FA]">
+            {/* FRONT: compact image + word + IPA (Anki-style recognition: don't give away meaning with huge picture) */}
+            <div className="absolute inset-0 flex flex-col items-center rounded-[20px] border border-border/50 bg-white px-5 pb-8 pt-8 text-center shadow-card [backface-visibility:hidden]">
+              <div className="relative mx-auto h-36 w-full max-w-[200px] overflow-hidden rounded-[16px] bg-[#F0F7FA]">
                 <Image
                   src={image}
-                  alt={card.target}
+                  alt=""
                   fill
                   priority
-                  sizes="(max-width: 640px) 90vw, 400px"
+                  sizes="200px"
                   className="object-cover"
                   onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = cardImageFallback(card.target); }}
                 />
               </div>
               <div className="mt-10 flex flex-1 flex-col items-center justify-start">
-                <div className="inline-flex items-center justify-center gap-2.5 text-[30px] font-medium text-[#333]">
-                  <SpeakButton text={card.target} size={28} rate={rate} className="text-[#75b2e7]" />
+                <div className="inline-flex items-center justify-center gap-2.5 text-[28px] font-medium text-[#333]">
+                  <SpeakButton text={card.target} size={26} rate={rate} className="text-[#75b2e7]" />
                   <span>{card.target}</span>
                 </div>
+                {phonetic ? (
+                  <p className="mt-2 font-mono text-[15px] tracking-wide text-[#888]">{phonetic}</p>
+                ) : null}
               </div>
             </div>
 
-            {/* BACK: DuoCards screenshot layout */}
+            {/* BACK: larger image + translation + word + IPA + example */}
             <div
               className="absolute inset-0 flex flex-col rounded-[20px] border border-border/50 bg-white px-5 pb-16 pt-5 text-center shadow-card [backface-visibility:hidden]"
               style={{ transform: "rotateY(180deg)" }}
             >
-              <div className="relative mx-auto h-48 w-full max-w-[280px] overflow-hidden rounded-[18px] bg-[#F0F7FA]">
+              <div className="relative mx-auto h-52 w-full max-w-[280px] overflow-hidden rounded-[18px] bg-[#F0F7FA]">
                 <Image
                   src={image}
                   alt=""
                   fill
-                  sizes="(max-width: 640px) 90vw, 400px"
+                  sizes="280px"
                   className="object-cover"
                   onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = cardImageFallback(card.target); }}
                 />
               </div>
               <div className="mt-4 flex flex-1 flex-col">
                 <p className="text-[14px] text-[#888]">{card.translation || "—"}</p>
-                <div className="mt-1 inline-flex items-center justify-center gap-2 text-[28px] font-medium text-[#333]">
-                  <SpeakButton text={card.target} size={26} rate={rate} className="text-[#75b2e7]" />
+                <div className="mt-1 inline-flex items-center justify-center gap-2 text-[26px] font-medium text-[#333]">
+                  <SpeakButton text={card.target} size={24} rate={rate} className="text-[#75b2e7]" />
                   <span>{card.target}</span>
                 </div>
+                {phonetic ? (
+                  <p className="mt-1 font-mono text-[14px] tracking-wide text-[#888]">{phonetic}</p>
+                ) : null}
                 <div className="my-4 h-px bg-[#E8ECF0]" />
                 {card.example && <ExampleLine example={card.example} target={card.target} rate={rate} />}
                 {showExampleTranslation && card.example_translation && (
@@ -222,8 +275,12 @@ export function LearningSession({ initialCards }: { initialCards: Card[] }) {
           </div>
         </div>
 
-        <div className="pointer-events-none absolute -left-1 top-20 z-20 rounded-xl bg-red-500 px-3 py-2 text-xs font-bold text-white" style={{ opacity: dragX < -35 ? Math.min(1, Math.abs(dragX) / 100) : 0 }}>TEKRAR ET</div>
-        <div className="pointer-events-none absolute -right-1 top-20 z-20 rounded-xl bg-green-500 px-3 py-2 text-xs font-bold text-white" style={{ opacity: dragX > 35 ? Math.min(1, dragX / 100) : 0 }}>ÖĞRENDİM</div>
+        <div className="pointer-events-none absolute -left-1 top-20 z-20 rounded-xl bg-red-500 px-3 py-2 text-xs font-bold text-white" style={{ opacity: dragX < -35 ? Math.min(1, Math.abs(dragX) / 100) : 0 }}>
+          {t(language, "studyAgain")}
+        </div>
+        <div className="pointer-events-none absolute -right-1 top-20 z-20 rounded-xl bg-green-500 px-3 py-2 text-xs font-bold text-white" style={{ opacity: dragX > 35 ? Math.min(1, dragX / 100) : 0 }}>
+          {t(language, "gotIt")}
+        </div>
       </div>
 
       <div className="flex items-center justify-between px-4 pt-3">
@@ -234,7 +291,7 @@ export function LearningSession({ initialCards }: { initialCards: Card[] }) {
           <button type="button" aria-label="Yazma modu" onClick={() => setFlipped(true)}><Keyboard size={24} strokeWidth={1.6} /></button>
           <button type="button" aria-label="Dinle" onClick={() => speak()}><Mic size={24} strokeWidth={1.6} /></button>
         </div>
-        <Link href="/cards/new" aria-label="Yeni kart" className="flex h-11 w-11 items-center justify-center rounded-full bg-white text-[#555] shadow-soft">
+        <Link href="/cards/new" aria-label={t(language, "addWord")} className="flex h-11 w-11 items-center justify-center rounded-full bg-white text-[#555] shadow-soft">
           <Plus size={26} strokeWidth={1.8} />
         </Link>
       </div>

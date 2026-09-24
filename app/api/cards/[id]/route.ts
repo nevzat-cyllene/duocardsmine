@@ -7,8 +7,23 @@ async function currentUser() { const supabase = await createClient(); const { da
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params; const { supabase, user } = await currentUser(); if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  const body = await request.json() as Record<string, unknown>; const allowed = { target: body.target, translation: body.translation, definition: body.definition, example: body.example, example_translation: body.example_translation, notes: body.notes };
-  const { error } = await supabase.from("cards").update(allowed).eq("id", id).eq("user_id", user.id); if (error) return NextResponse.json({ error: "Card could not be updated." }, { status: 400 }); return NextResponse.json({ ok: true });
+  const body = await request.json() as Record<string, unknown>;
+  const allowed = {
+    target: body.target,
+    translation: body.translation,
+    definition: body.definition,
+    example: body.example,
+    example_translation: body.example_translation,
+    notes: body.notes,
+    phonetic: body.phonetic,
+    image_url: body.image_url,
+    part_of_speech: body.part_of_speech,
+    usage_note: body.usage_note,
+  };
+  const cleaned = Object.fromEntries(Object.entries(allowed).filter(([, value]) => value !== undefined));
+  const { error } = await supabase.from("cards").update(cleaned).eq("id", id).eq("user_id", user.id);
+  if (error) return NextResponse.json({ error: "Card could not be updated." }, { status: 400 });
+  return NextResponse.json({ ok: true });
 }
 
 export async function DELETE(_request: Request, { params }: { params: Promise<{ id: string }> }) {

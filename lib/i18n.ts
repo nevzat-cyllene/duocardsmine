@@ -58,6 +58,9 @@ const messages = {
   askIntro: { tr: "Kartların hakkında her şeyi sor — anlam, örnek veya dilbilgisi.", en: "Ask me anything about your cards — meanings, examples, or grammar." },
   micSoon: { tr: "Mikrofon skoru yakında — şimdilik sesli tekrarla.", en: "Microphone scoring coming soon — practice with TTS for now." },
   translateHint: { tr: "Gerekirse eğitmenden çeviri iste — pratik için İngilizce devam eder.", en: "Ask the tutor to translate if needed — reply continues in English for practice." },
+  studyAgain: { tr: "TEKRAR ET", en: "STUDY AGAIN" },
+  gotIt: { tr: "ÖĞRENDİM", en: "GOT IT" },
+  progressSaveFail: { tr: "İlerleme kaydedilemedi. Tekrar dene.", en: "Progress could not be saved. Try again." },
 } as const;
 
 export type MessageKey = keyof typeof messages;

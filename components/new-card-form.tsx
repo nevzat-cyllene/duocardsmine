@@ -160,6 +160,26 @@ export function NewCardForm() {
       }}
       onTranslationChange={(value) => { translationEdited.current = true; setTranslation(value); }}
       onExampleChange={setSentence}
+      onLookupTarget={() => {
+        translationEdited.current = false;
+        const value = target.trim();
+        if (value.length < 2) return;
+        void (async () => {
+          try {
+            const response = await fetch("/api/ai/card-enrich", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ target: value }),
+            });
+            const data = await response.json();
+            if (!response.ok) return;
+            setEnriched(data);
+            setSelectedExample(0);
+            setSentence(data.examples?.[0]?.english || "");
+            if (data.translation) setTranslation(data.translation);
+          } catch { /* keep current */ }
+        })();
+      }}
       exampleChips={chips}
       selectedExample={chips[selectedExample]}
       onChooseExample={chooseExample}
