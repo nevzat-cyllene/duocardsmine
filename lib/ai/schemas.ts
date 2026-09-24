@@ -11,6 +11,8 @@ export type EnrichedWord = {
   usageNote: string;
   usageNoteTurkish: string;
   cefrLevel: string;
+  /** Short concrete visual scene for an educational flashcard illustration (no text). */
+  imageScene: string;
 };
 
 export function normalizeEnrichedWord(value: unknown, target: string): EnrichedWord {
@@ -29,5 +31,6 @@ export function normalizeEnrichedWord(value: unknown, target: string): EnrichedW
     usageNote: String(item.usageNote || ""),
     usageNoteTurkish: String(item.usageNoteTurkish || ""),
     cefrLevel: String(item.cefrLevel || "B1"),
+    imageScene: String(item.imageScene || item.image_scene || "").trim(),
   };
 }

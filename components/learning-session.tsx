@@ -208,7 +208,11 @@ export function LearningSession({
   const rate = options.slowAudio ? 0.65 : 0.92;
   const speakLang = accentToLang(options.accent);
   const phonetic = usePhonetic(card?.target || "", card?.phonetic || null, options.showPronunciation);
-  const image = useCardImage(card?.target || "", card?.image_url);
+  const image = useCardImage(
+    card?.target || "",
+    card?.image_url,
+    card ? dictByTarget[card.target]?.imageScene : undefined,
+  );
 
   useEffect(() => {
     setShowExampleTranslation(false);

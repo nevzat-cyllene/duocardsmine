@@ -16,6 +16,7 @@ export type EnrichedPayload = {
   usageNote?: string;
   synonyms?: string[];
   examples?: Array<{ english?: string }>;
+  imageScene?: string;
 };
 
 export function WordDetailModal({

@@ -42,7 +42,7 @@ export function NewCardForm() {
   const enrichId = useRef(0);
   const duplicateCheckId = useRef(0);
   const sessionRef = useRef<Promise<Session | null> | null>(null);
-  const previewImage = useCardImage(target.trim());
+  const previewImage = useCardImage(target.trim(), null, enriched?.imageScene);
 
   function session() {
     if (!sessionRef.current) {
@@ -191,7 +191,7 @@ export function NewCardForm() {
       const exampleTranslation = match?.turkish || null;
       let imageUrl: string | null = null;
       if (trimmed && !isLongPhrase(trimmed)) {
-        imageUrl = await resolveCardImage(trimmed);
+        imageUrl = await resolveCardImage(trimmed, enriched?.imageScene);
         if (imageUrl === GENERIC_CARD_IMAGE) imageUrl = null;
       } else {
         imageUrl = cardImageUrl(trimmed);

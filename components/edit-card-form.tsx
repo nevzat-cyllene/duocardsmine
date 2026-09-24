@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { CardEditorLayout } from "@/components/card-editor-layout";
 import { useCardImage } from "@/components/use-card-image";
 import { useLanguage } from "@/components/language-provider";
-import { GENERIC_CARD_IMAGE, isGeneratedImage, isLongPhrase, resolveCardImage } from "@/lib/card-image";
+import { GENERIC_CARD_IMAGE, isAiIllustration, isGenericCardImage, isJunkImage, isLongPhrase, resolveCardImage } from "@/lib/card-image";
 import { clearLearnCache } from "@/lib/learn-cache";
 import { t } from "@/lib/i18n";
 import type { EnrichedWord } from "@/lib/ai/schemas";
@@ -30,8 +30,8 @@ function splitUsage(note: string | null) {
 }
 
 function isRealImage(url: string | null | undefined) {
-  if (!url || url === GENERIC_CARD_IMAGE) return false;
-  return !isGeneratedImage(url);
+  if (!url || isGenericCardImage(url) || isJunkImage(url)) return false;
+  return isAiIllustration(url) || /^https?:\/\//i.test(url);
 }
 
 export function EditCardForm({ card }: { card: Card }) {
@@ -50,7 +50,7 @@ export function EditCardForm({ card }: { card: Card }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const enrichInFlight = useRef(false);
-  const previewImage = useCardImage(form.target.trim() || card.target, card.image_url);
+  const previewImage = useCardImage(form.target.trim() || card.target, card.image_url, enriched?.imageScene);
 
   async function enrichTarget(options: { fillTranslation: boolean }) {
     const value = form.target.trim();
@@ -130,8 +130,8 @@ export function EditCardForm({ card }: { card: Card }) {
     setError("");
     const target = form.target.trim();
     let imageUrl = isRealImage(card.image_url) ? card.image_url : null;
-    if (!imageUrl && target && !isLongPhrase(target)) {
-      imageUrl = await resolveCardImage(target);
+    if ((!imageUrl || enriched?.imageScene) && target && !isLongPhrase(target)) {
+      imageUrl = await resolveCardImage(target, enriched?.imageScene);
       if (imageUrl === GENERIC_CARD_IMAGE) imageUrl = null;
     }
     const payload = {

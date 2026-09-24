@@ -4,37 +4,48 @@ import { useEffect, useState } from "react";
 import {
   cardImageFallback,
   cardImageUrl,
-  isGeneratedImage,
   isGenericCardImage,
+  isJunkImage,
   resolveCardImage,
 } from "@/lib/card-image";
 
-export function useCardImage(target: string, stored?: string | null) {
-  const safeStored = stored && !isGeneratedImage(stored) && !isGenericCardImage(stored) ? stored : "";
-  const [src, setSrc] = useState(safeStored || cardImageUrl(target));
+export function useCardImage(target: string, stored?: string | null, scene?: string | null) {
+  const safeStored = stored && !isJunkImage(stored) && !isGenericCardImage(stored) ? stored : "";
+  const [src, setSrc] = useState(safeStored || cardImageUrl(target, 512, scene || undefined));
 
   useEffect(() => {
     if (!target.trim()) {
       setSrc(cardImageFallback());
       return;
     }
-    if (safeStored) {
+    // Prefer a previously saved illustration (AI or otherwise), unless we have a fresher scene hint.
+    if (safeStored && !scene) {
       setSrc(safeStored);
       return;
     }
     let cancelled = false;
-    setSrc(cardImageUrl(target));
-    void resolveCardImage(target).then((url) => {
+    setSrc(cardImageUrl(target, 512, scene || undefined));
+    void resolveCardImage(target, scene || undefined).then((url) => {
       if (!cancelled) setSrc(url);
     });
     return () => { cancelled = true; };
-  }, [target, safeStored]);
+  }, [target, safeStored, scene]);
 
   return src || cardImageFallback();
 }
 
-export function CardThumb({ target, stored, className }: { target: string; stored?: string | null; className?: string }) {
-  const src = useCardImage(target, stored);
+export function CardThumb({
+  target,
+  stored,
+  scene,
+  className,
+}: {
+  target: string;
+  stored?: string | null;
+  scene?: string | null;
+  className?: string;
+}) {
+  const src = useCardImage(target, stored, scene);
   return (
     <img
       src={src}
