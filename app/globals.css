@@ -49,7 +49,7 @@ button, input, textarea { font: inherit; }
   .app-card { @apply rounded-[16px] border border-border bg-surface shadow-soft; }
   .duo-card { @apply rounded-[16px] bg-white shadow-soft; }
   .duo-btn {
-    @apply inline-flex h-14 w-full items-center justify-center rounded-full bg-accent text-base font-bold uppercase tracking-wide text-white shadow-md transition active:scale-[.98] disabled:opacity-50;
+    @apply inline-flex h-14 w-full items-center justify-center rounded-full bg-accent text-center text-base font-bold uppercase tracking-wide text-white no-underline shadow-md transition active:scale-[.98] disabled:opacity-50;
   }
   .tap-target { @apply inline-flex min-h-11 items-center justify-center rounded-2xl px-4 transition active:scale-[.98]; }
   .speak-btn {

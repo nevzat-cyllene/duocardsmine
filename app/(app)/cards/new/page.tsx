@@ -4,10 +4,10 @@ import { NewCardForm } from "@/components/new-card-form";
 
 export default function NewCardPage() {
   return (
-    <div className="mx-auto max-w-xl space-y-2 bg-[#F5F8FA] px-1 pb-6">
-      <header className="-mx-1 flex items-center justify-between px-1 py-2">
-        <Link href="/" aria-label="Kapat" className="text-muted"><ChevronLeft size={28} /></Link>
-        <h1 className="text-lg font-bold tracking-wide">KELİME EKLE</h1>
+    <div className="min-h-screen bg-[#F5F8FA] -mx-3 px-0 pb-6 sm:-mx-4">
+      <header className="flex items-center justify-between bg-transparent px-4 py-3">
+        <Link href="/" aria-label="Kapat" className="text-[#9AA3AD]"><ChevronLeft size={28} /></Link>
+        <h1 className="text-[16px] font-bold tracking-wide text-[#333]">KELİME EKLE</h1>
         <span className="w-7" />
       </header>
       <NewCardForm />

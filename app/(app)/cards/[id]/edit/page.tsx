@@ -22,8 +22,8 @@ export default async function EditCardPage({ params }: { params: Promise<{ id: s
   };
 
   return (
-    <div className="mx-auto max-w-xl space-y-2 bg-[#F5F8FA] px-1 pb-6">
-      <Link href={`/cards/${id}`} className="inline-flex items-center gap-1 px-1 py-2 text-sm text-muted">
+    <div className="min-h-screen bg-[#F5F8FA] -mx-3 px-0 pb-6 sm:-mx-4">
+      <Link href={`/cards/${id}`} className="inline-flex items-center gap-1 px-4 py-3 text-sm text-muted">
         <ChevronLeft size={18} /> Geri
       </Link>
       <EditCardForm card={normalized} />
