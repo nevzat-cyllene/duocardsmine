@@ -209,7 +209,6 @@ export function LearningSession({
   const speakLang = accentToLang(options.accent);
   const phonetic = usePhonetic(card?.target || "", card?.phonetic || null, options.showPronunciation);
   const image = useCardImage(card?.target || "", card?.image_url);
-  const remaining = cards.length;
 
   useEffect(() => {
     setShowExampleTranslation(false);
@@ -423,30 +422,14 @@ export function LearningSession({
         <Link href="/" aria-label={t(language, "back")} className="flex h-10 w-10 items-center justify-start text-[#333]">
           <ChevronLeft size={30} strokeWidth={1.6} />
         </Link>
-        <div className="flex items-center gap-3">
-          <div
-            className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-[14px] font-bold ${
-              streakDays > 0 ? "bg-[#FFE0B2] text-[#E65100]" : "bg-[#ECEFF1] text-[#90A4AE]"
-            }`}
-            title={language === "tr" ? "Günlük streak" : "Daily streak"}
-          >
-            <span aria-hidden>{streakDays > 0 ? "🔥" : "🧊"}</span>
-            <span>{streakDays}</span>
-          </div>
-          <div className="flex flex-col items-center" title={language === "tr" ? "Bugünkü ateş" : "Today's fires"}>
-            <span className="mb-0.5 text-[10px] leading-none tracking-tight text-[#9AA3AD]">
-              {todayFires}/{DAILY_FIRE_GOAL}
-            </span>
-            <div className="flex h-9 w-8 items-center justify-center rounded-b-[18px] rounded-t-[10px] bg-[#E8ECF0] text-[15px] font-semibold text-[#555]">
-              {remaining}
-            </div>
-            <div className="mt-1 h-[3px] w-8 overflow-hidden rounded-full bg-[#D5DCE4]">
-              <div
-                className="h-full rounded-full bg-[#FF9800] transition-all"
-                style={{ width: `${Math.min(100, (todayFires / DAILY_FIRE_GOAL) * 100)}%` }}
-              />
-            </div>
-          </div>
+        <div
+          className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-[15px] font-bold ${
+            streakDays > 0 ? "bg-[#FFE0B2] text-[#E65100]" : "bg-[#ECEFF1] text-[#90A4AE]"
+          }`}
+          title={language === "tr" ? "Günlük streak" : "Daily streak"}
+        >
+          <span aria-hidden>{streakDays > 0 ? "🔥" : "🧊"}</span>
+          <span>{streakDays}</span>
         </div>
       </header>
 
