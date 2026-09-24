@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronDown, ChevronUp, Download, MoreVertical, Pencil, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
 import { SpeakButton } from "@/components/speak-button";
 import { CardThumb } from "@/components/use-card-image";
 import { useLanguage } from "@/components/language-provider";
+import { clearLearnCache } from "@/lib/learn-cache";
 import { t } from "@/lib/i18n";
 
 type Card = { id: string; target: string; translation: string | null; example: string | null; image_url: string | null; created_at: string; state: string };
@@ -30,12 +31,26 @@ export function MyCardsPanel({ initialCards, onCardsChange }: { initialCards: Ca
   const [query, setQuery] = useState("");
   const [cards, setCards] = useState(initialCards);
   const [menu, setMenu] = useState<string | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   useEffect(() => { setCards(initialCards); }, [initialCards]);
   const visible = useMemo(() => cards.filter((card) => `${card.target} ${card.translation || ""} ${card.example || ""}`.toLocaleLowerCase().includes(query.toLocaleLowerCase())), [cards, query]);
+
+  // Close the row menu when tapping anywhere else
+  useEffect(() => {
+    if (!menu) return;
+    function onDoc(event: PointerEvent) {
+      const node = event.target as Node;
+      const opened = listRef.current?.querySelector(`[data-menu-for="${menu}"]`);
+      if (opened && !opened.contains(node)) setMenu(null);
+    }
+    document.addEventListener("pointerdown", onDoc);
+    return () => document.removeEventListener("pointerdown", onDoc);
+  }, [menu]);
 
   function commit(next: Card[]) {
     setCards(next);
     onCardsChange?.(next);
+    clearLearnCache();
   }
 
   async function reset(id: string) {
@@ -80,46 +95,61 @@ export function MyCardsPanel({ initialCards, onCardsChange }: { initialCards: Ca
             </button>
           </div>
 
-          <div className="mt-1.5 overflow-hidden rounded-[14px] bg-white shadow-soft">
-            {visible.length ? visible.map((card) => (
-              <div key={card.id} className="relative flex items-center gap-2 border-b border-border/70 px-2.5 py-1.5 last:border-0">
-                <div className={`mr-0.5 flex h-8 w-1.5 flex-col justify-end overflow-hidden rounded-full bg-slate-100`}>
-                  <div className={`w-full rounded-full ${batteryColor(card.state)} ${batteryFill(card.state)}`} />
-                </div>
-                <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-full bg-sky-50">
-                  <CardThumb target={card.target} stored={card.image_url} />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1">
-                    <SpeakButton text={card.target} size={16} />
-                    <p className="truncate text-[15px] font-bold leading-5 text-[#222]">{card.target}</p>
+          {/* No overflow-hidden here: the row menu must be able to float over neighbouring rows. */}
+          <div ref={listRef} className="mt-1.5 rounded-[14px] bg-white shadow-soft">
+            {visible.length ? visible.map((card, rowIndex) => {
+              const isFirst = rowIndex === 0;
+              const isLast = rowIndex === visible.length - 1;
+              return (
+                <div
+                  key={card.id}
+                  data-menu-for={card.id}
+                  className={`relative flex items-center gap-2 border-b border-border/70 px-2.5 py-2 last:border-0 ${isFirst ? "rounded-t-[14px]" : ""} ${isLast ? "rounded-b-[14px]" : ""} ${menu === card.id ? "z-20" : ""}`}
+                >
+                  <div className="mr-0.5 flex h-8 w-1.5 flex-col justify-end overflow-hidden rounded-full bg-slate-100">
+                    <div className={`w-full rounded-full ${batteryColor(card.state)} ${batteryFill(card.state)}`} />
                   </div>
-                  <p className="truncate pl-5 text-[14px] font-medium leading-5 text-[#333]">{card.translation || "—"}</p>
-                  {card.example && (
-                    <div className="mt-0.5 flex items-start gap-1">
-                      <SpeakButton text={card.example} size={14} className="mt-0.5" label="Play example" />
-                      <p className="line-clamp-2 text-[12px] leading-4 text-[#888]">{card.example}</p>
+                  <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-full bg-sky-50">
+                    <CardThumb target={card.target} stored={card.image_url} />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1">
+                      <SpeakButton text={card.target} size={16} />
+                      <p className="truncate text-[15px] font-bold leading-5 text-[#222]">{card.target}</p>
+                    </div>
+                    <p className="truncate pl-5 text-[14px] font-medium leading-5 text-[#333]">{card.translation || "—"}</p>
+                    {card.example && (
+                      <div className="mt-0.5 flex items-center gap-1">
+                        <SpeakButton text={card.example} size={14} label="Play example" />
+                        <p className="min-w-0 truncate text-[14px] leading-5 text-[#9E9E9E]">{card.example}</p>
+                      </div>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="Card actions"
+                    aria-expanded={menu === card.id}
+                    onClick={() => setMenu(menu === card.id ? null : card.id)}
+                    className="flex h-9 w-9 shrink-0 items-center justify-center self-center rounded-full text-[#757575] transition active:bg-slate-100"
+                  >
+                    <MoreVertical size={20} />
+                  </button>
+                  {menu === card.id && (
+                    <div className="absolute right-9 top-9 z-30 w-40 overflow-hidden rounded-xl border border-border bg-white p-1 shadow-[0_8px_24px_rgba(0,0,0,0.14)]">
+                      <Link href={`/cards/${card.id}/edit`} onClick={() => setMenu(null)} className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-[14px] text-[#333] hover:bg-background">
+                        <Pencil size={16} /> {t(language, "edit")}
+                      </Link>
+                      <button type="button" onClick={() => reset(card.id)} className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-[14px] text-[#333] hover:bg-background">
+                        <RotateCcw size={16} /> {t(language, "refresh")}
+                      </button>
+                      <button type="button" onClick={() => remove(card.id)} className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-[14px] text-red-600 hover:bg-red-50">
+                        <Trash2 size={16} /> {t(language, "delete")}
+                      </button>
                     </div>
                   )}
                 </div>
-                <button type="button" aria-label="Card actions" onClick={() => setMenu(menu === card.id ? null : card.id)} className="self-center text-muted">
-                  <MoreVertical size={18} />
-                </button>
-                {menu === card.id && (
-                  <div className="absolute right-8 top-8 z-10 w-36 overflow-hidden rounded-xl border border-border bg-white p-1 shadow-lg">
-                    <Link href={`/cards/${card.id}/edit`} onClick={() => setMenu(null)} className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm hover:bg-background">
-                      <Pencil size={15} /> {t(language, "edit")}
-                    </Link>
-                    <button type="button" onClick={() => reset(card.id)} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-background">
-                      <RotateCcw size={15} /> {t(language, "refresh")}
-                    </button>
-                    <button type="button" onClick={() => remove(card.id)} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-red-600 hover:bg-red-50">
-                      <Trash2 size={15} /> {t(language, "delete")}
-                    </button>
-                  </div>
-                )}
-              </div>
-            )) : <p className="p-6 text-center text-sm text-muted">{t(language, "noCards")}</p>}
+              );
+            }) : <p className="p-6 text-center text-sm text-muted">{t(language, "noCards")}</p>}
           </div>
         </>
       )}

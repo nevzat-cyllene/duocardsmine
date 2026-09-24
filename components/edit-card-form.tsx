@@ -6,6 +6,7 @@ import { CardEditorLayout } from "@/components/card-editor-layout";
 import { useCardImage } from "@/components/use-card-image";
 import { useLanguage } from "@/components/language-provider";
 import { GENERIC_CARD_IMAGE, isGeneratedImage, isLongPhrase, resolveCardImage } from "@/lib/card-image";
+import { clearLearnCache } from "@/lib/learn-cache";
 import { t } from "@/lib/i18n";
 import type { EnrichedWord } from "@/lib/ai/schemas";
 
@@ -51,7 +52,7 @@ export function EditCardForm({ card }: { card: Card }) {
   const enrichInFlight = useRef(false);
   const previewImage = useCardImage(form.target.trim() || card.target, card.image_url);
 
-  async function enrichTarget(options: { fillTranslation: boolean; fillExampleIfEmpty: boolean }) {
+  async function enrichTarget(options: { fillTranslation: boolean }) {
     const value = form.target.trim();
     if (value.length < 2 || enrichInFlight.current) return;
     enrichInFlight.current = true;
@@ -83,12 +84,7 @@ export function EditCardForm({ card }: { card: Card }) {
             ? enrichData.translation || translateData?.translation || current.translation
             : current.translation || enrichData.translation || translateData?.translation || "",
           definition: enrichData.definition || current.definition,
-          example: options.fillExampleIfEmpty && !current.example.trim()
-            ? enrichData.examples?.[0]?.english || current.example
-            : current.example,
-          example_translation: options.fillExampleIfEmpty && !current.example_translation.trim()
-            ? enrichData.examples?.[0]?.turkish || current.example_translation
-            : current.example_translation,
+          // The usage example is never auto-filled — only a tapped chip or typing changes it.
         }));
       } else if (options.fillTranslation && translateData?.translation) {
         setForm((current) => ({ ...current, translation: current.translation || translateData.translation }));
@@ -103,13 +99,13 @@ export function EditCardForm({ card }: { card: Card }) {
   }
 
   function lookup() {
-    void enrichTarget({ fillTranslation: true, fillExampleIfEmpty: true });
+    void enrichTarget({ fillTranslation: true });
   }
 
   function onExampleFocus() {
     const fromAi = enriched?.examples?.filter((item) => item.english).length || 0;
     if (fromAi >= 3 || enrichInFlight.current) return;
-    void enrichTarget({ fillTranslation: false, fillExampleIfEmpty: false });
+    void enrichTarget({ fillTranslation: false });
   }
 
   const usage = useMemo(() => splitUsage(card.usage_note), [card.usage_note]);
@@ -154,6 +150,7 @@ export function EditCardForm({ card }: { card: Card }) {
       setSaving(false);
       return;
     }
+    clearLearnCache();
     router.push(`/cards/${card.id}`);
     router.refresh();
   }

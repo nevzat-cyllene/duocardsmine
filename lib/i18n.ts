@@ -62,6 +62,12 @@ const messages = {
   gotIt: { tr: "ÖĞRENDİM", en: "GOT IT" },
   progressSaveFail: { tr: "İlerleme kaydedilemedi. Tekrar dene.", en: "Progress could not be saved. Try again." },
   correctIs: { tr: "Doğru cevap:", en: "Correct answer:" },
+  duplicatedCard: { tr: "Bu kart zaten var.", en: "Duplicated card." },
+  editOriginal: { tr: "orijinali düzenle", en: "edit original" },
+  useBrackets: { tr: "köşeli parantez kullan", en: "use brackets" },
+  resetProgress: { tr: "ilerlemeyi sıfırla", en: "reset progress" },
+  loadingExamples: { tr: "Örnekler hazırlanıyor…", en: "Loading examples…" },
+  close: { tr: "Kapat", en: "Close" },
 } as const;
 
 export type MessageKey = keyof typeof messages;

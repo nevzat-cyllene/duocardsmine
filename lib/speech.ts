@@ -61,7 +61,13 @@ export function listEnglishVoices(accent?: Accent) {
   return [...voices].sort((a, b) => scoreVoice(b, accent) - scoreVoice(a, accent));
 }
 
-export function speakText(value: string, options?: { lang?: string; rate?: number; force?: boolean }) {
+/** Text inside [square brackets] is a disambiguation note — never spoken. */
+export function spokenText(value: string) {
+  return value.replace(/\[[^\]]*\]/g, " ").replace(/\s+/g, " ").trim();
+}
+
+export function speakText(rawValue: string, options?: { lang?: string; rate?: number; force?: boolean }) {
+  const value = spokenText(rawValue || "");
   if (!value || typeof window === "undefined" || !("speechSynthesis" in window)) return;
   const settings = readLearnOptions();
   if (!settings.sound && !options?.force) return;

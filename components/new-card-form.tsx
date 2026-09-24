@@ -2,17 +2,29 @@
 
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/browser";
 import { useLanguage } from "@/components/language-provider";
 import { CardEditorLayout } from "@/components/card-editor-layout";
+import { useCardImage } from "@/components/use-card-image";
 import { cardImageUrl, GENERIC_CARD_IMAGE, isLongPhrase, resolveCardImage } from "@/lib/card-image";
+import { clearLearnCache } from "@/lib/learn-cache";
 import { t } from "@/lib/i18n";
 import type { EnrichedWord } from "@/lib/ai/schemas";
-import { useCardImage } from "@/components/use-card-image";
 
-function normalize(value: string) {
-  return value.normalize("NFKC").trim().toLocaleLowerCase("en-US").replace(/[.,!?;:]+$/g, "").replace(/\s+/g, " ");
+/** Empty [] brackets are ignored; text inside brackets makes the card unique ("bank [river]"). */
+export function normalizeTarget(value: string) {
+  return value
+    .normalize("NFKC")
+    .replace(/\[\s*\]/g, "")
+    .trim()
+    .toLocaleLowerCase("en-US")
+    .replace(/[.,!?;:]+$/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
 }
+
+type Session = { supabase: SupabaseClient; userId: string };
 
 export function NewCardForm() {
   const router = useRouter();
@@ -22,12 +34,63 @@ export function NewCardForm() {
   const translationEdited = useRef(false);
   const [sentence, setSentence] = useState("");
   const [enriched, setEnriched] = useState<EnrichedWord | null>(null);
-  const [selectedExample, setSelectedExample] = useState(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [duplicateId, setDuplicateId] = useState<string | null>(null);
+  const [duplicateBusy, setDuplicateBusy] = useState(false);
   const translateId = useRef(0);
   const enrichId = useRef(0);
+  const duplicateCheckId = useRef(0);
+  const sessionRef = useRef<Promise<Session | null> | null>(null);
   const previewImage = useCardImage(target.trim());
+
+  function session() {
+    if (!sessionRef.current) {
+      sessionRef.current = (async () => {
+        try {
+          const supabase = await createClient();
+          const { data: { user } } = await supabase.auth.getUser();
+          if (!user) return null;
+          return { supabase, userId: user.id };
+        } catch {
+          return null;
+        }
+      })();
+    }
+    return sessionRef.current;
+  }
+
+  async function findDuplicate(value: string): Promise<string | null> {
+    const normalized = normalizeTarget(value);
+    if (!normalized) return null;
+    const current = await session();
+    if (!current) return null;
+    const { data } = await current.supabase
+      .from("cards")
+      .select("id")
+      .eq("user_id", current.userId)
+      .eq("normalized_target", normalized)
+      .is("deck_id", null)
+      .limit(1)
+      .maybeSingle();
+    return data?.id || null;
+  }
+
+  // Live duplicate detection (DuoCards "Duplicated card.")
+  useEffect(() => {
+    const value = target.trim();
+    const id = ++duplicateCheckId.current;
+    if (value.length < 1) {
+      setDuplicateId(null);
+      return;
+    }
+    const timer = window.setTimeout(async () => {
+      const found = await findDuplicate(value);
+      if (id === duplicateCheckId.current) setDuplicateId(found);
+    }, 250);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [target]);
 
   // Instant translation (silent) — no "preparing" UI
   useEffect(() => {
@@ -54,7 +117,7 @@ export function NewCardForm() {
     return () => window.clearTimeout(timer);
   }, [target, nativeLanguage, targetLanguage]);
 
-  // Silent enrich for examples + dictionary (no status text)
+  // Silent enrich for example chips + dictionary. The example field stays empty until the user picks one.
   useEffect(() => {
     const value = target.trim();
     if (value.length < 2) {
@@ -74,8 +137,6 @@ export function NewCardForm() {
         if (id !== enrichId.current) return;
         if (!response.ok) throw new Error(data.error || "Enrich failed");
         setEnriched(data);
-        setSelectedExample(0);
-        setSentence(data.examples?.[0]?.english || "");
         if (!translationEdited.current && data.translation) setTranslation(data.translation);
       } catch {
         /* keep instant translation; dictionary appears when ready */
@@ -85,9 +146,30 @@ export function NewCardForm() {
   }, [target]);
 
   function chooseExample(english: string) {
-    const index = enriched?.examples.findIndex((item) => item.english === english) ?? 0;
-    setSelectedExample(Math.max(0, index));
     setSentence(english);
+  }
+
+  function editOriginal() {
+    if (duplicateId) router.push(`/cards/${duplicateId}/edit`);
+  }
+
+  async function resetProgress() {
+    if (!duplicateId || duplicateBusy) return;
+    setDuplicateBusy(true);
+    try {
+      const response = await fetch(`/api/cards/${duplicateId}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "reset" }),
+      });
+      if (!response.ok) throw new Error();
+      clearLearnCache();
+      router.push("/learn");
+      router.refresh();
+    } catch {
+      setError(language === "tr" ? "İlerleme sıfırlanamadı." : "Progress could not be reset.");
+      setDuplicateBusy(false);
+    }
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -95,15 +177,18 @@ export function NewCardForm() {
     setError("");
     setSaving(true);
     try {
-      const supabase = await createClient();
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) throw new Error(language === "tr" ? "Kart eklemek için giriş yapmalısın." : "Sign in before adding a card.");
-      const normalizedTarget = normalize(target);
-      const { data: existing } = await supabase.from("cards").select("id").eq("user_id", user.id).eq("normalized_target", normalizedTarget).is("deck_id", null).maybeSingle();
-      if (existing) throw new Error(language === "tr" ? "Bu kelime zaten kartlarında bulunuyor." : "This word is already in your cards.");
-      const match = enriched?.examples[selectedExample];
-      const exampleTranslation = match?.english === sentence ? match.turkish : null;
+      const current = await session();
+      if (!current) throw new Error(language === "tr" ? "Kart eklemek için giriş yapmalısın." : "Sign in before adding a card.");
+      const { supabase, userId } = current;
       const trimmed = target.trim();
+      const normalizedTarget = normalizeTarget(trimmed);
+      const existing = await findDuplicate(trimmed);
+      if (existing) {
+        setDuplicateId(existing);
+        throw new Error(language === "tr" ? "Bu kelime zaten kartlarında bulunuyor." : "This word is already in your cards.");
+      }
+      const match = enriched?.examples.find((item) => item.english === sentence.trim());
+      const exampleTranslation = match?.turkish || null;
       let imageUrl: string | null = null;
       if (trimmed && !isLongPhrase(trimmed)) {
         imageUrl = await resolveCardImage(trimmed);
@@ -112,7 +197,7 @@ export function NewCardForm() {
         imageUrl = cardImageUrl(trimmed);
       }
       const cardPayload = {
-        user_id: user.id,
+        user_id: userId,
         target: trimmed,
         normalized_target: normalizedTarget,
         translation: translation.trim() || null,
@@ -135,11 +220,12 @@ export function NewCardForm() {
         cardError = legacyInsert.error;
       }
       if (cardError || !card) throw cardError ?? new Error(language === "tr" ? "Kart oluşturulamadı." : "Card could not be created.");
-      const { error: progressError } = await supabase.from("card_progress").insert({ card_id: card.id, user_id: user.id, state: "NEW", review_box: 0 });
+      const { error: progressError } = await supabase.from("card_progress").insert({ card_id: card.id, user_id: userId, state: "NEW", review_box: 0 });
       if (progressError) {
         await supabase.from("cards").delete().eq("id", card.id);
         throw progressError;
       }
+      clearLearnCache();
       router.push("/learn");
       router.refresh();
     } catch (caught) {
@@ -183,16 +269,15 @@ export function NewCardForm() {
             const data = await response.json();
             if (!response.ok) return;
             setEnriched(data);
-            setSelectedExample(0);
-            setSentence(data.examples?.[0]?.english || "");
             if (data.translation) setTranslation(data.translation);
           } catch { /* keep current */ }
         })();
       }}
       exampleChips={chips}
-      selectedExample={chips[selectedExample]}
+      selectedExample={sentence}
       onChooseExample={chooseExample}
       saving={saving}
+      duplicate={duplicateId ? { onEditOriginal: editOriginal, onResetProgress: () => void resetProgress(), busy: duplicateBusy } : null}
       error={error}
       onSubmit={submit}
       imageUrl={target.trim().length >= 2 ? previewImage : null}

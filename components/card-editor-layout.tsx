@@ -1,9 +1,10 @@
 "use client";
 
-import Image from "next/image";
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { Folder, ImagePlus, Languages } from "lucide-react";
 import { SpeakButton } from "@/components/speak-button";
+import { useLanguage } from "@/components/language-provider";
+import { t } from "@/lib/i18n";
 
 export type DefinitionLang = "tr" | "en";
 
@@ -12,6 +13,12 @@ const DEF_LANG_KEY = "wordnest-def-lang";
 export type DictionaryExample = {
   english: string;
   turkish?: string;
+};
+
+export type DuplicateActions = {
+  onEditOriginal: () => void;
+  onResetProgress: () => void;
+  busy?: boolean;
 };
 
 type CardEditorLayoutProps = {
@@ -30,6 +37,8 @@ type CardEditorLayoutProps = {
   selectedExample?: string;
   onChooseExample: (english: string) => void;
   saving?: boolean;
+  saveDisabled?: boolean;
+  duplicate?: DuplicateActions | null;
   error?: string;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   imageUrl?: string | null;
@@ -64,6 +73,8 @@ export function CardEditorLayout({
   selectedExample,
   onChooseExample,
   saving,
+  saveDisabled,
+  duplicate,
   error,
   onSubmit,
   imageUrl,
@@ -81,16 +92,40 @@ export function CardEditorLayout({
   nativeLabel = "Turkish",
   examplePlaceholder = "Example of usage (English)",
 }: CardEditorLayoutProps) {
+  const { language } = useLanguage();
   const [defLang, setDefLang] = useState<DefinitionLang>("tr");
+  const targetRef = useRef<HTMLInputElement>(null);
+  const exampleRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     const stored = window.localStorage.getItem(DEF_LANG_KEY);
     if (stored === "tr" || stored === "en") setDefLang(stored);
   }, []);
 
+  // Auto-grow the example field with its content (single line when empty, like DuoCards)
+  useEffect(() => {
+    const el = exampleRef.current;
+    if (!el) return;
+    el.style.height = "0px";
+    el.style.height = `${Math.max(28, el.scrollHeight)}px`;
+  }, [example]);
+
   function chooseLang(lang: DefinitionLang) {
     setDefLang(lang);
     window.localStorage.setItem(DEF_LANG_KEY, lang);
+  }
+
+  function useBrackets() {
+    const base = target.replace(/\s*\[[^\]]*\]\s*$/, "").trimEnd();
+    const next = `${base} []`;
+    onTargetChange(next);
+    window.requestAnimationFrame(() => {
+      const el = targetRef.current;
+      if (!el) return;
+      el.focus();
+      const caret = next.length - 1;
+      el.setSelectionRange(caret, caret);
+    });
   }
 
   const titleWord = target.trim() || "…";
@@ -110,87 +145,114 @@ export function CardEditorLayout({
   const commonUse = tr ? (commonUseTr || commonUseEn) : (commonUseEn || commonUseTr);
   const visibleSynonyms = synonyms.filter(Boolean).slice(0, 8);
   const visibleExamples = dictionaryExamples.filter((item) => item.english).slice(0, 3);
+  const disabled = Boolean(saving || !target.trim() || saveDisabled || duplicate);
 
   return (
-    <form onSubmit={onSubmit} className="mx-auto max-w-[400px] space-y-4 px-5 pb-10 font-[Roboto,system-ui,sans-serif]">
-      <div className="relative flex items-start justify-center pt-2">
-        <span className="absolute left-0 top-2 text-[#C8D0D8]" aria-hidden>
-          <Folder size={26} strokeWidth={1.45} />
-        </span>
-        <div className="relative flex h-[76px] w-[76px] items-center justify-center">
+    <form onSubmit={onSubmit} className="mx-auto max-w-[420px] space-y-2.5 px-3 pb-10 font-[Roboto,system-ui,sans-serif]">
+      <div className="relative flex items-center justify-center pb-1 pt-1">
+        <button
+          type="button"
+          aria-label="Deck"
+          className="absolute left-0 top-1/2 flex h-9 w-10 -translate-y-1/2 items-center justify-center rounded-[8px] bg-white text-[#9AA3AD] shadow-[0_1px_2px_rgba(0,0,0,0.06)]"
+        >
+          <Folder size={18} strokeWidth={1.7} />
+        </button>
+        <div className="relative flex h-[128px] w-[128px] items-center justify-center">
           {imageUrl ? (
-            <div className="relative h-[60px] w-[60px] overflow-hidden rounded-[14px] bg-[#EEF2F6]">
-              <Image src={imageUrl} alt="" fill sizes="60px" className="object-cover" />
-            </div>
+            <img src={imageUrl} alt="" className="h-[124px] w-[124px] object-contain" />
           ) : (
-            <div className="flex h-[60px] w-[60px] items-center justify-center text-[#C8D0D8]">
-              <ImagePlus size={34} strokeWidth={1.35} />
+            <div className="flex h-[124px] w-[124px] items-center justify-center text-[#C8D0D8]">
+              <ImagePlus size={40} strokeWidth={1.3} />
             </div>
           )}
-          <span className="absolute -bottom-0.5 -right-0.5 flex h-7 w-7 items-center justify-center rounded-full bg-[#00AEEF] text-[18px] font-light leading-none text-white shadow-md">+</span>
         </div>
       </div>
 
-      <label className="block">
-        <span className="text-[12px] font-medium text-[#00AEEF]">{targetLabel}</span>
-        <div className="mt-0.5 flex items-end gap-2 border-b-2 border-[#00AEEF] pb-2">
-          <input
-            required
-            autoFocus
-            value={target}
-            onChange={(event) => onTargetChange(event.target.value)}
-            placeholder="seize"
-            className="min-w-0 flex-1 bg-transparent text-[20px] font-medium leading-snug text-[#212121] outline-none placeholder:text-[#B0B8C1]"
-          />
-          <button
-            type="button"
-            aria-label="Lookup word"
-            disabled={lookingUp || !target.trim()}
-            onClick={() => onLookupTarget?.()}
-            className="mb-0.5 text-[#00AEEF] transition active:scale-90 disabled:opacity-40"
-          >
-            <Languages size={20} />
-          </button>
-        </div>
-      </label>
+      <div className="rounded-[6px] border-b-2 border-[#00AEEF] bg-white px-4 pb-1.5 pt-2 shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
+        <label className="block">
+          <span className="text-[12px] font-normal text-[#00AEEF]">{targetLabel}</span>
+          <div className="mt-0.5 flex items-center gap-2">
+            <input
+              ref={targetRef}
+              required
+              autoFocus
+              value={target}
+              onChange={(event) => onTargetChange(event.target.value)}
+              placeholder="seize"
+              className="min-w-0 flex-1 bg-transparent py-1 text-[18px] font-normal leading-6 text-[#212121] outline-none placeholder:text-[#B0B8C1]"
+            />
+            <button
+              type="button"
+              aria-label="Lookup word"
+              disabled={lookingUp || !target.trim()}
+              onClick={() => onLookupTarget?.()}
+              className="text-[#00AEEF] transition active:scale-90 disabled:opacity-40"
+            >
+              <Languages size={24} strokeWidth={1.9} />
+            </button>
+          </div>
+        </label>
+      </div>
 
-      <label className="block">
-        <span className="text-[12px] font-medium text-[#9AA3AD]">{nativeLabel}</span>
-        <div className="mt-0.5 flex items-end gap-2 border-b border-[#D5DCE4] pb-2">
-          <input
-            value={translation}
-            onChange={(event) => onTranslationChange(event.target.value)}
-            className="min-w-0 flex-1 bg-transparent text-[18px] font-normal leading-snug text-[#212121] outline-none"
-          />
-          <button
-            type="button"
-            aria-label="Lookup translation"
-            disabled={lookingUp || !target.trim()}
-            onClick={() => (onLookupNative || onLookupTarget)?.()}
-            className="mb-0.5 text-[#00AEEF] transition active:scale-90 disabled:opacity-40"
-          >
-            <Languages size={20} />
-          </button>
+      {duplicate && (
+        <div className="py-1 text-center text-[14px] leading-6 text-[#D32F2F]">
+          <p>{t(language, "duplicatedCard")}</p>
+          <p className="mt-0.5">
+            <button type="button" disabled={duplicate.busy} onClick={duplicate.onEditOriginal} className="underline underline-offset-2">
+              {t(language, "editOriginal")}
+            </button>
+            {" |"}
+            <button type="button" disabled={duplicate.busy} onClick={useBrackets} className="underline underline-offset-2">
+              {t(language, "useBrackets")}
+            </button>
+            {"| "}
+            <button type="button" disabled={duplicate.busy} onClick={duplicate.onResetProgress} className="underline underline-offset-2 disabled:opacity-60">
+              {t(language, "resetProgress")}
+            </button>
+          </p>
         </div>
-      </label>
+      )}
 
-      <label className="block">
+      <div className="rounded-[6px] bg-white px-4 pb-2 pt-2 shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
+        <label className="block">
+          <span className="text-[12px] font-normal text-[#9AA3AD]">{nativeLabel}</span>
+          <div className="mt-0.5 flex items-center gap-2">
+            <input
+              value={translation}
+              onChange={(event) => onTranslationChange(event.target.value)}
+              className="min-w-0 flex-1 bg-transparent py-1 text-[18px] font-normal leading-6 text-[#212121] outline-none"
+            />
+            <button
+              type="button"
+              aria-label="Lookup translation"
+              disabled={lookingUp || !target.trim()}
+              onClick={() => (onLookupNative || onLookupTarget)?.()}
+              className="text-[#C5CDD5] transition active:scale-90 disabled:opacity-60"
+            >
+              <Languages size={24} strokeWidth={1.9} />
+            </button>
+          </div>
+        </label>
+      </div>
+
+      <div className="mt-2 rounded-[6px] bg-white px-4 py-3 shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
         <textarea
+          ref={exampleRef}
           value={example}
           onChange={(event) => onExampleChange(event.target.value)}
           onFocus={() => onExampleFocus?.()}
           placeholder={examplePlaceholder}
-          rows={2}
-          className="w-full resize-none border-0 border-b border-[#D5DCE4] bg-transparent pb-2 text-[14px] leading-5 text-[#333] outline-none placeholder:text-[#9AA3AD]"
+          rows={1}
+          className="block w-full resize-none overflow-hidden border-0 bg-transparent text-[17px] leading-7 text-[#333] outline-none placeholder:text-[#9AA3AD]"
         />
-      </label>
+      </div>
 
       {examplesLoading && exampleChips.length === 0 && (
-        <p className="text-[12px] text-[#9AA3AD]">{tr ? "Örnekler hazırlanıyor…" : "Loading examples…"}</p>
+        <p className="px-1 text-[12px] text-[#9AA3AD]">{t(language, "loadingExamples")}</p>
       )}
 
       {exampleChips.length > 0 && (
-        <div className="space-y-2">
+        <div className="-mt-1 space-y-1.5">
           {exampleChips.map((chip) => {
             const selected = selectedExample === chip || example === chip;
             return (
@@ -198,10 +260,8 @@ export function CardEditorLayout({
                 type="button"
                 key={chip}
                 onClick={() => onChooseExample(chip)}
-                className={`block w-full rounded-[10px] border px-3.5 py-2.5 text-left text-[13px] leading-[1.35] transition ${
-                  selected
-                    ? "border-[#66BB6A] bg-[#E8F5E9] text-[#2E7D32]"
-                    : "border-[#A5D6A7] bg-white text-[#388E3C]"
+                className={`block w-full rounded-[8px] px-3 py-1.5 text-left text-[14px] leading-[1.3] text-[#4CAF50] shadow-[0_1px_2px_rgba(0,0,0,0.06)] transition active:scale-[.99] ${
+                  selected ? "bg-[#E8F5E9]" : "bg-white"
                 }`}
               >
                 {chip}
@@ -215,8 +275,8 @@ export function CardEditorLayout({
 
       <button
         type="submit"
-        disabled={saving || !target.trim()}
-        className="mt-1 flex h-[48px] w-full items-center justify-center rounded-full bg-[#00AEEF] text-[15px] font-bold uppercase tracking-wide text-white shadow-[0_4px_12px_rgba(0,174,239,0.35)] disabled:opacity-50"
+        disabled={disabled}
+        className="mx-auto mt-3 flex h-[52px] w-[80%] items-center justify-center rounded-full bg-[#00AEEF] text-[16px] font-bold uppercase tracking-wide text-white shadow-[0_4px_12px_rgba(0,174,239,0.35)] transition active:scale-[.98] disabled:bg-[#7FD8F7] disabled:shadow-none"
       >
         {submitLabel}
       </button>

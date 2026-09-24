@@ -2,7 +2,9 @@ import { createClient } from "@/lib/supabase/server";
 import { getSupabaseConfig } from "@/lib/supabase/config";
 import { DashboardView } from "@/components/dashboard-view";
 import { AutoImportDuo } from "@/components/auto-import-duo";
-import { computeStreakStats, DAILY_FIRE_GOAL } from "@/lib/streak";
+import { LearnQueuePrefetch } from "@/components/learn-queue-prefetch";
+import { buildLearnQueue, fetchLearnSources } from "@/lib/learn-queue";
+import { DAILY_FIRE_GOAL } from "@/lib/streak";
 
 export const dynamic = "force-dynamic";
 
@@ -14,45 +16,26 @@ export default async function DashboardPage() {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return <DashboardView cards={[]} streakStats={emptyStreak} />;
 
-  let { data: cards } = await supabase
-    .from("cards")
-    .select("id,target,translation,example,image_url,created_at")
-    .eq("user_id", user.id)
-    .order("created_at", { ascending: false })
-    .limit(2000);
-  if (!cards) {
-    const fallback = await supabase
-      .from("cards")
-      .select("id,target,translation,example,created_at")
-      .eq("user_id", user.id)
-      .order("created_at", { ascending: false })
-      .limit(2000);
-    cards = (fallback.data || []).map((card) => ({ ...card, image_url: null }));
-  }
+  // One round of parallel queries feeds both the dashboard list and the learn queue cache.
+  const { cards, progress, reviewTimestamps } = await fetchLearnSources(supabase, user.id);
+  const learnPayload = buildLearnQueue(cards, progress, reviewTimestamps);
+  const stateById = new Map(progress.map((item) => [item.card_id, item.state]));
 
-  const ids = (cards || []).map((card) => card.id);
-  const { data: progress } = ids.length
-    ? await supabase.from("card_progress").select("card_id,state").eq("user_id", user.id)
-    : { data: [] };
-  const stateById = new Map((progress || []).map((item) => [item.card_id, item.state]));
-
-  const since = new Date();
-  since.setDate(since.getDate() - 90);
-  const { data: reviews } = await supabase
-    .from("reviews")
-    .select("created_at")
-    .eq("user_id", user.id)
-    .gte("created_at", since.toISOString())
-    .limit(5000);
-  const streakStats = computeStreakStats((reviews || []).map((row) => row.created_at));
+  const dashboardCards = cards.map((card) => ({
+    id: card.id,
+    target: card.target,
+    translation: card.translation,
+    example: card.example,
+    image_url: card.image_url ?? null,
+    created_at: card.created_at,
+    state: stateById.get(card.id) || "NEW",
+  }));
 
   return (
     <>
       <AutoImportDuo />
-      <DashboardView
-        cards={(cards || []).map((card) => ({ ...card, state: stateById.get(card.id) || "NEW" }))}
-        streakStats={streakStats}
-      />
+      <LearnQueuePrefetch payload={learnPayload} />
+      <DashboardView cards={dashboardCards} streakStats={learnPayload.streakStats} />
     </>
   );
 }

@@ -8,7 +8,7 @@ import { WordDetailModal, type EnrichedPayload } from "@/components/word-detail-
 import { LearnOptionsModal } from "@/components/learn-options-modal";
 import { useCardImage } from "@/components/use-card-image";
 import { useLanguage } from "@/components/language-provider";
-import { speakText } from "@/lib/speech";
+import { speakText, spokenText } from "@/lib/speech";
 import { highlightTarget } from "@/lib/highlight";
 import { cardImageFallback } from "@/lib/card-image";
 import {
@@ -18,21 +18,11 @@ import {
   readLearnOptions,
 } from "@/lib/learn-options";
 import { DAILY_FIRE_GOAL, type StreakStats } from "@/lib/streak";
+import { updateLearnCacheQueue } from "@/lib/learn-cache";
+import type { LearnCard } from "@/lib/learn-types";
 import { t } from "@/lib/i18n";
 
-type Card = {
-  id: string;
-  target: string;
-  translation: string | null;
-  definition: string | null;
-  example: string | null;
-  example_translation: string | null;
-  phonetic: string | null;
-  image_url: string | null;
-  synonyms: string[] | null;
-  usage_note: string | null;
-  progress: { state: string; review_box: number; due_at: string | null } | null;
-};
+type Card = LearnCard;
 
 type UndoEntry = { card: Card; result: "correct" | "again" };
 
@@ -50,18 +40,23 @@ function matchesFilter(card: Card, filter: CardFilter) {
 }
 
 function ExampleLine({ example, target, rate, lang }: { example: string; target: string; rate: number; lang: string }) {
-  const parts = highlightTarget(example, target);
+  const parts = highlightTarget(example, spokenText(target));
   return (
-    <div className="flex items-start gap-2.5 px-1 text-left text-[15px] leading-[1.45] text-[#4A4A4A]">
-      <SpeakButton text={example} size={20} className="mt-0.5 shrink-0 text-[#64B5F6]" label="Cümleyi dinle" rate={rate} lang={lang} />
-      <p className="min-w-0">
-        {parts.map((part, index) => (
-          <span key={`${part.text}-${index}`} className={part.highlight ? "font-bold text-[#E08A3C]" : undefined}>
-            {part.text}
-          </span>
-        ))}
-      </p>
-    </div>
+    <p className="px-2 text-center text-[15px] leading-[1.55] text-[#4A4A4A]">
+      <SpeakButton
+        text={example}
+        size={20}
+        className="mr-1.5 inline-flex !p-0 align-[-4px] text-[#64B5F6]"
+        label="Cümleyi dinle"
+        rate={rate}
+        lang={lang}
+      />
+      {parts.map((part, index) => (
+        <span key={`${part.text}-${index}`} className={part.highlight ? "font-bold text-[#E08A3C]" : undefined}>
+          {part.text}
+        </span>
+      ))}
+    </p>
   );
 }
 
@@ -121,7 +116,15 @@ function CenteredWord({ text, rate, lang }: { text: string; rate: number; lang: 
   );
 }
 
-export function LearningSession({ initialCards, initialStreak }: { initialCards: Card[]; initialStreak: StreakStats }) {
+export function LearningSession({
+  initialCards,
+  initialStreak,
+  onInteract,
+}: {
+  initialCards: Card[];
+  initialStreak: StreakStats;
+  onInteract?: () => void;
+}) {
   const { language } = useLanguage();
   const [options, setOptions] = useState<LearnOptions>(defaultSafeOptions);
   const [allCards, setAllCards] = useState(initialCards);
@@ -130,7 +133,6 @@ export function LearningSession({ initialCards, initialStreak }: { initialCards:
   const [dragX, setDragX] = useState(0);
   const [dragging, setDragging] = useState(false);
   const [exiting, setExiting] = useState<"left" | "right" | null>(null);
-  const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
   const [showExampleTranslation, setShowExampleTranslation] = useState(false);
   const [detailOpen, setDetailOpen] = useState(false);
@@ -148,6 +150,8 @@ export function LearningSession({ initialCards, initialStreak }: { initialCards:
     samples: [] as Array<{ t: number; x: number }>,
   });
   const fetchedDict = useRef(new Set<string>());
+  const spokenFor = useRef<string | null>(null);
+  const hydratedQueue = useRef(false);
 
   useEffect(() => {
     setOptions(readLearnOptions());
@@ -163,7 +167,17 @@ export function LearningSession({ initialCards, initialStreak }: { initialCards:
   useEffect(() => {
     setAllCards(initialCards);
     setIndex(0);
+    setFlipped(false);
   }, [initialCards]);
+
+  // Keep the client cache in sync so coming back to /learn shows the true remaining queue.
+  useEffect(() => {
+    if (!hydratedQueue.current) {
+      hydratedQueue.current = true;
+      return;
+    }
+    updateLearnCacheQueue(allCards);
+  }, [allCards]);
 
   useEffect(() => {
     setTodayFires(initialStreak.todayFires);
@@ -203,6 +217,14 @@ export function LearningSession({ initialCards, initialStreak }: { initialCards:
     setShowExampleTranslation(false);
     setExampleTranslation(card?.example_translation || "");
   }, [card?.id, card?.example_translation]);
+
+  // DuoCards behaviour: the word is read aloud the moment the card is flipped — once per card.
+  useEffect(() => {
+    if (!flipped || !card) return;
+    if (spokenFor.current === card.id) return;
+    spokenFor.current = card.id;
+    speakText(card.target, { rate, lang: speakLang });
+  }, [flipped, card, rate, speakLang]);
 
   useEffect(() => {
     const target = card?.target;
@@ -271,6 +293,7 @@ export function LearningSession({ initialCards, initialStreak }: { initialCards:
   async function undo() {
     const last = undoStack[undoStack.length - 1];
     if (!last) return;
+    onInteract?.();
     setUndoStack((stack) => stack.slice(0, -1));
     setAllCards((items) => {
       if (items.some((item) => item.id === last.card.id)) return items;
@@ -292,19 +315,24 @@ export function LearningSession({ initialCards, initialStreak }: { initialCards:
   }
 
   async function review(result: "correct" | "again") {
-    if (!card || saving || exiting) return;
-    setSaving(true);
+    if (!card || exiting) return;
+    onInteract?.();
     setMessage("");
     const reviewed = card;
     const reviewedId = card.id;
     setExiting(result === "correct" ? "right" : "left");
     setDragX(result === "correct" ? window.innerWidth + 80 : -(window.innerWidth + 80));
 
-    const responsePromise = fetch("/api/reviews", {
+    // Fire-and-forget: the next card never waits for the network.
+    void fetch("/api/reviews", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ cardId: reviewedId, result, direction: "target_to_native" }),
-    });
+    })
+      .then((response) => {
+        if (!response.ok) throw new Error();
+      })
+      .catch(() => setMessage(t(language, "progressSaveFail")));
 
     await new Promise((resolve) => window.setTimeout(resolve, 160));
     setUndoStack((stack) => [...stack.slice(-19), { card: reviewed, result }]);
@@ -316,15 +344,6 @@ export function LearningSession({ initialCards, initialStreak }: { initialCards:
     setExiting(null);
     setDetailOpen(false);
     setShowExampleTranslation(false);
-
-    try {
-      const response = await responsePromise;
-      if (!response.ok) throw new Error();
-    } catch {
-      setMessage(t(language, "progressSaveFail"));
-    } finally {
-      setSaving(false);
-    }
   }
 
   function recentVelocity() {
@@ -453,7 +472,12 @@ export function LearningSession({ initialCards, initialStreak }: { initialCards:
           onPointerMove={pointerMove}
           onPointerUp={pointerUp}
           onPointerCancel={pointerUp}
-          onClick={() => { if (Math.abs(dragX) < 8 && !exiting) setFlipped((value) => !value); }}
+          onClick={() => {
+            if (Math.abs(dragX) < 8 && !exiting) {
+              onInteract?.();
+              setFlipped((value) => !value);
+            }
+          }}
           style={{
             transform: `translateX(${dragX}px) rotate(${dragX / 28}deg)`,
             opacity: exiting ? 0 : 1,
@@ -463,7 +487,7 @@ export function LearningSession({ initialCards, initialStreak }: { initialCards:
         >
           <div
             className="relative h-full w-full [transform-style:preserve-3d]"
-            style={{ transform: flipped ? "rotateY(180deg)" : "rotateY(0deg)", transition: "transform 520ms cubic-bezier(.2,.75,.25,1)" }}
+            style={{ transform: flipped ? "rotateY(180deg)" : "rotateY(0deg)", transition: "transform 360ms cubic-bezier(.2,.75,.25,1)" }}
           >
             <div className="absolute inset-0 flex flex-col items-center rounded-[18px] bg-white px-6 pb-6 pt-7 text-center shadow-[0_2px_12px_rgba(0,0,0,0.08)] [backface-visibility:hidden]">
               {options.showImages && <CardFaceImage src={image} size="front" />}
@@ -497,7 +521,7 @@ export function LearningSession({ initialCards, initialStreak }: { initialCards:
               <div className="min-h-0 overflow-y-auto">
                 {card.example && <ExampleLine example={card.example} target={card.target} rate={rate} lang={speakLang} />}
                 {showExampleTranslation && exampleTranslation && (
-                  <p className="mt-2 px-7 text-left text-[14px] leading-5 text-[#8A8A8A]">{exampleTranslation}</p>
+                  <p className="mt-2 px-3 text-center text-[14px] leading-5 text-[#8A8A8A]">{exampleTranslation}</p>
                 )}
               </div>
 

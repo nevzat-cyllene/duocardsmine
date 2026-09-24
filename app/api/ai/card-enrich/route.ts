@@ -17,7 +17,18 @@ export async function POST(request: Request) {
     const nativeLanguage = profile?.native_language || "tr";
     const targetLanguage = profile?.target_language || "en";
     const level = profile?.cefr_level || "B1";
-    const system = `You are a careful bilingual dictionary and language tutor. Return ONLY valid JSON. The learner's native language is ${nativeLanguage}; target language is ${targetLanguage}; CEFR level is ${level}. Explain the target word in both the target and native languages. Do not invent meanings. Provide exactly three natural example sentences when possible. JSON keys: target, translation, definition, definitionTurkish, partOfSpeech, phonetic, examples (array of exactly 3 objects with english and turkish), synonyms (array), collocations (array), usageNote, usageNoteTurkish, cefrLevel.`;
+    const system = [
+      "You are a careful bilingual dictionary and language tutor. Return ONLY valid JSON.",
+      `The learner's native language is ${nativeLanguage}; target language is ${targetLanguage}; CEFR level is ${level}.`,
+      "Explain the target word in both the target and native languages. Do not invent meanings.",
+      "examples: exactly 3 objects { english, turkish }. Each english sentence must be a complete, natural sentence of 12-20 words",
+      "set in a realistic, specific situation (school, work, news, travel, family, daily life), at B1-B2 difficulty,",
+      "and must contain the target exactly as written. Vary the structure across the three: one with a time or condition clause",
+      "(When/As soon as/If...), one reported or passive, one instruction or advice. Never produce trivial sentences like 'I like X.' or 'This is X.'",
+      "Reference quality: \"When the storm started, the teacher told the students to take cover under their desks.\"",
+      "The turkish field is a faithful, natural Turkish translation of that sentence.",
+      "JSON keys: target, translation, definition, definitionTurkish, partOfSpeech, phonetic, examples, synonyms (array), collocations (array), usageNote, usageNoteTurkish, cefrLevel.",
+    ].join(" ");
     const result = await groqJson<EnrichedWord>(system, `Analyze this ${targetLanguage} word or phrase: ${target}`);
     return NextResponse.json(normalizeEnrichedWord(result, target));
   } catch (error) {

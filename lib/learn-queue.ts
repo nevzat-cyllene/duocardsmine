@@ -1,0 +1,95 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { computeStreakStats, DAILY_FIRE_GOAL } from "@/lib/streak";
+import type { LearnCard, LearnProgress, LearnQueuePayload } from "@/lib/learn-types";
+
+export const LEARN_QUEUE_SIZE = 20;
+export const LEARN_CARD_FIELDS = "id,target,translation,definition,example,example_translation,phonetic,image_url,synonyms,usage_note,created_at";
+const LEGACY_CARD_FIELDS = "id,target,translation,definition,example,example_translation,phonetic,created_at";
+
+export type RawCard = {
+  id: string;
+  target: string;
+  translation: string | null;
+  definition: string | null;
+  example: string | null;
+  example_translation: string | null;
+  phonetic: string | null;
+  image_url?: string | null;
+  synonyms?: unknown;
+  usage_note?: string | null;
+  created_at: string;
+};
+
+export type RawProgress = { card_id: string; state: string; review_box: number | null; due_at: string | null };
+
+/** Pure: cards due now (NEW or due_at passed), newest first, capped to the session size. */
+export function buildLearnQueue(
+  cards: RawCard[],
+  progress: RawProgress[],
+  reviewTimestamps: string[],
+  now = new Date(),
+): LearnQueuePayload {
+  const progressById = new Map(progress.map((item) => [item.card_id, item]));
+  const nowMs = now.getTime();
+  const queue: LearnCard[] = cards
+    .filter((card) => {
+      const item = progressById.get(card.id);
+      if (!item || item.state === "NEW") return true;
+      if (item.due_at && new Date(item.due_at).getTime() <= nowMs) return true;
+      return false;
+    })
+    .slice(0, LEARN_QUEUE_SIZE)
+    .map((card) => {
+      const item = progressById.get(card.id);
+      const cardProgress: LearnProgress = item
+        ? { state: item.state, review_box: item.review_box || 0, due_at: item.due_at }
+        : { state: "NEW", review_box: 0, due_at: null };
+      return {
+        id: card.id,
+        target: card.target,
+        translation: card.translation,
+        definition: card.definition,
+        example: card.example,
+        example_translation: card.example_translation,
+        phonetic: card.phonetic,
+        image_url: card.image_url ?? null,
+        synonyms: Array.isArray(card.synonyms) ? card.synonyms.map(String) : [],
+        usage_note: card.usage_note ?? null,
+        progress: cardProgress,
+      };
+    });
+
+  return {
+    queue,
+    streakStats: computeStreakStats(reviewTimestamps, DAILY_FIRE_GOAL, now),
+    fetchedAt: nowMs,
+  };
+}
+
+export async function fetchLearnSources(supabase: SupabaseClient, userId: string) {
+  const since = new Date();
+  since.setDate(since.getDate() - 90);
+
+  const [cardsRes, progressRes, reviewsRes] = await Promise.all([
+    supabase.from("cards").select(LEARN_CARD_FIELDS).eq("user_id", userId).order("created_at", { ascending: false }).limit(2000),
+    supabase.from("card_progress").select("card_id,state,review_box,due_at").eq("user_id", userId),
+    supabase.from("reviews").select("created_at").eq("user_id", userId).gte("created_at", since.toISOString()).limit(5000),
+  ]);
+
+  let cards = (cardsRes.data || []) as RawCard[];
+  if (cardsRes.error) {
+    const legacy = await supabase.from("cards").select(LEGACY_CARD_FIELDS).eq("user_id", userId).order("created_at", { ascending: false }).limit(2000);
+    cards = ((legacy.data || []) as RawCard[]).map((card) => ({ ...card, image_url: null, synonyms: [], usage_note: null }));
+  }
+
+  return {
+    cards,
+    progress: (progressRes.data || []) as RawProgress[],
+    reviewTimestamps: ((reviewsRes.data || []) as Array<{ created_at: string }>).map((row) => row.created_at),
+  };
+}
+
+export async function loadLearnQueue(supabase: SupabaseClient, userId: string): Promise<LearnQueuePayload> {
+  const { cards, progress, reviewTimestamps } = await fetchLearnSources(supabase, userId);
+  return buildLearnQueue(cards, progress, reviewTimestamps);
+}

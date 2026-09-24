@@ -1,0 +1,23 @@
+import type { StreakStats } from "@/lib/streak";
+
+export type LearnProgress = { state: string; review_box: number; due_at: string | null };
+
+export type LearnCard = {
+  id: string;
+  target: string;
+  translation: string | null;
+  definition: string | null;
+  example: string | null;
+  example_translation: string | null;
+  phonetic: string | null;
+  image_url: string | null;
+  synonyms: string[] | null;
+  usage_note: string | null;
+  progress: LearnProgress | null;
+};
+
+export type LearnQueuePayload = {
+  queue: LearnCard[];
+  streakStats: StreakStats;
+  fetchedAt: number;
+};
