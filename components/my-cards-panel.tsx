@@ -92,13 +92,13 @@ export function MyCardsPanel({ initialCards, onCardsChange }: { initialCards: Ca
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1">
                     <SpeakButton text={card.target} size={16} />
-                    <p className="truncate text-[14px] font-bold leading-5">{card.target}</p>
+                    <p className="truncate text-[15px] font-bold leading-5 text-[#222]">{card.target}</p>
                   </div>
-                  <p className="truncate pl-5 text-[12px] leading-4 text-[#555]">{card.translation || "—"}</p>
+                  <p className="truncate pl-5 text-[14px] font-medium leading-5 text-[#333]">{card.translation || "—"}</p>
                   {card.example && (
                     <div className="mt-0.5 flex items-start gap-1">
                       <SpeakButton text={card.example} size={14} className="mt-0.5" label="Play example" />
-                      <p className="line-clamp-2 text-[13px] leading-5 text-[#666]">{card.example}</p>
+                      <p className="line-clamp-2 text-[12px] leading-4 text-[#888]">{card.example}</p>
                     </div>
                   )}
                 </div>

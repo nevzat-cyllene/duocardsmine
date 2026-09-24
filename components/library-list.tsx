@@ -45,8 +45,8 @@ export function LibraryList({ cards }: { cards: Card[] }) {
               <SpeakButton text={card.target} size={16} stopPropagation />
               <p className="truncate text-[15px] font-bold text-[#333]">{card.target}</p>
             </div>
-            <p className="truncate pl-5 text-[13px] text-[#666]">{card.translation || "—"}</p>
-            {card.example && <p className="mt-0.5 line-clamp-2 pl-5 text-[13px] leading-5 text-[#666]">{card.example}</p>}
+            <p className="truncate pl-5 text-[14px] font-medium text-[#333]">{card.translation || "—"}</p>
+            {card.example && <p className="mt-0.5 line-clamp-2 pl-5 text-[12px] leading-4 text-[#888]">{card.example}</p>}
           </div>
         </Link>
       ))}

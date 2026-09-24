@@ -140,7 +140,13 @@ export function LearningSession({ initialCards, initialStreak }: { initialCards:
   const [streakDays, setStreakDays] = useState(initialStreak.streakDays);
   const [dictByTarget, setDictByTarget] = useState<Record<string, EnrichedPayload>>({});
   const [exampleTranslation, setExampleTranslation] = useState("");
-  const dragRef = useRef({ x: 0, startX: 0, startT: 0, lastT: 0 });
+  const dragRef = useRef({
+    x: 0,
+    startX: 0,
+    startT: 0,
+    lastT: 0,
+    samples: [] as Array<{ t: number; x: number }>,
+  });
   const fetchedDict = useRef(new Set<string>());
 
   useEffect(() => {
@@ -300,7 +306,7 @@ export function LearningSession({ initialCards, initialStreak }: { initialCards:
       body: JSON.stringify({ cardId: reviewedId, result, direction: "target_to_native" }),
     });
 
-    await new Promise((resolve) => window.setTimeout(resolve, 280));
+    await new Promise((resolve) => window.setTimeout(resolve, 160));
     setUndoStack((stack) => [...stack.slice(-19), { card: reviewed, result }]);
     setAllCards((items) => items.filter((item) => item.id !== reviewedId));
     bumpFire();
@@ -321,19 +327,42 @@ export function LearningSession({ initialCards, initialStreak }: { initialCards:
     }
   }
 
+  function recentVelocity() {
+    const samples = dragRef.current.samples;
+    if (samples.length < 2) return 0;
+    const latest = samples[samples.length - 1];
+    const windowMs = 80;
+    let earliest = samples[0];
+    for (let i = samples.length - 2; i >= 0; i -= 1) {
+      if (latest.t - samples[i].t > windowMs) break;
+      earliest = samples[i];
+    }
+    const dt = Math.max(16, latest.t - earliest.t);
+    return (latest.x - earliest.x) / dt;
+  }
+
   function pointerDown(event: PointerEvent<HTMLDivElement>) {
     if (exiting) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     const now = performance.now();
-    dragRef.current = { x: 0, startX: event.clientX, startT: now, lastT: now };
+    dragRef.current = {
+      x: 0,
+      startX: event.clientX,
+      startT: now,
+      lastT: now,
+      samples: [{ t: now, x: 0 }],
+    };
     setDragging(true);
   }
 
   function pointerMove(event: PointerEvent<HTMLDivElement>) {
     if (!dragging || exiting) return;
     const x = event.clientX - dragRef.current.startX;
+    const now = performance.now();
     dragRef.current.x = x;
-    dragRef.current.lastT = performance.now();
+    dragRef.current.lastT = now;
+    dragRef.current.samples.push({ t: now, x });
+    if (dragRef.current.samples.length > 12) dragRef.current.samples.shift();
     setDragX(x);
   }
 
@@ -341,11 +370,10 @@ export function LearningSession({ initialCards, initialStreak }: { initialCards:
     if (!dragging) return;
     setDragging(false);
     const dx = dragRef.current.x;
-    const dt = Math.max(16, dragRef.current.lastT - dragRef.current.startT);
-    const velocity = dx / dt;
-    const flick = Math.abs(velocity) > 0.55 && Math.abs(dx) > 28;
-    if (dx > 88 || (flick && velocity > 0)) void review("correct");
-    else if (dx < -88 || (flick && velocity < 0)) void review("again");
+    const velocity = recentVelocity();
+    const flick = Math.abs(velocity) > 0.32 && Math.abs(dx) > 16;
+    if (dx > 55 || (flick && velocity > 0)) void review("correct");
+    else if (dx < -55 || (flick && velocity < 0)) void review("again");
     else setDragX(0);
   }
 
@@ -413,7 +441,7 @@ export function LearningSession({ initialCards, initialStreak }: { initialCards:
         {nextCard && (
           <div
             className="pointer-events-none absolute inset-x-1 top-1 bottom-0 z-0 flex flex-col items-center rounded-[18px] bg-white px-5 pt-6 opacity-95 shadow-sm"
-            style={{ transform: `scale(${exiting ? 1 : 0.97 + lift * 0.03})`, transition: dragging ? "none" : "transform 280ms cubic-bezier(.2,.8,.2,1)" }}
+            style={{ transform: `scale(${exiting ? 1 : 0.97 + lift * 0.03})`, transition: dragging ? "none" : "transform 160ms cubic-bezier(.2,.9,.3,1)" }}
           >
             {options.showImages && nextImage && <CardFaceImage src={nextImage} size="front" />}
             <p className="mt-8 w-full text-center text-[22px] font-medium text-[#333]">{nextCard.target}</p>
@@ -429,9 +457,9 @@ export function LearningSession({ initialCards, initialStreak }: { initialCards:
           style={{
             transform: `translateX(${dragX}px) rotate(${dragX / 28}deg)`,
             opacity: exiting ? 0 : 1,
-            transition: dragging ? "none" : "transform 280ms cubic-bezier(.2,.8,.2,1), opacity 280ms cubic-bezier(.2,.8,.2,1)",
+            transition: dragging ? "none" : "transform 160ms cubic-bezier(.2,.9,.3,1), opacity 160ms cubic-bezier(.2,.9,.3,1)",
           }}
-          className="relative z-10 h-full cursor-grab select-none touch-pan-y active:cursor-grabbing"
+          className="relative z-10 h-full cursor-grab select-none touch-none active:cursor-grabbing"
         >
           <div
             className="relative h-full w-full [transform-style:preserve-3d]"
@@ -448,7 +476,7 @@ export function LearningSession({ initialCards, initialStreak }: { initialCards:
             </div>
 
             <div
-              className="absolute inset-0 flex flex-col rounded-[18px] bg-white px-5 pb-12 pt-5 text-center shadow-[0_2px_12px_rgba(0,0,0,0.08)] [backface-visibility:hidden]"
+              className="absolute inset-0 flex flex-col rounded-[18px] bg-white px-5 pb-5 pt-5 text-center shadow-[0_2px_12px_rgba(0,0,0,0.08)] [backface-visibility:hidden]"
               style={{ transform: "rotateY(180deg)" }}
             >
               {options.showImages && <CardFaceImage src={image} size="back" />}
@@ -466,7 +494,7 @@ export function LearningSession({ initialCards, initialStreak }: { initialCards:
 
               <div className="mx-auto my-3 h-px w-full max-w-[280px] bg-[#E8ECF0]" />
 
-              <div className="min-h-0 flex-1 overflow-y-auto">
+              <div className="min-h-0 overflow-y-auto">
                 {card.example && <ExampleLine example={card.example} target={card.target} rate={rate} lang={speakLang} />}
                 {showExampleTranslation && exampleTranslation && (
                   <p className="mt-2 px-7 text-left text-[14px] leading-5 text-[#8A8A8A]">{exampleTranslation}</p>
@@ -484,13 +512,13 @@ export function LearningSession({ initialCards, initialStreak }: { initialCards:
 
         <div
           className="pointer-events-none absolute -left-1 top-24 z-20 rounded-xl bg-red-500 px-3 py-2 text-xs font-bold text-white"
-          style={{ opacity: dragX < -35 ? Math.min(1, Math.abs(dragX) / 100) : 0 }}
+          style={{ opacity: dragX < -20 ? Math.min(1, Math.abs(dragX) / 70) : 0 }}
         >
           {t(language, "studyAgain")}
         </div>
         <div
           className="pointer-events-none absolute -right-1 top-24 z-20 rounded-xl bg-green-500 px-3 py-2 text-xs font-bold text-white"
-          style={{ opacity: dragX > 35 ? Math.min(1, dragX / 100) : 0 }}
+          style={{ opacity: dragX > 20 ? Math.min(1, dragX / 70) : 0 }}
         >
           {t(language, "gotIt")}
         </div>
@@ -563,7 +591,7 @@ function defaultSafeOptions(): LearnOptions {
 
 function CardIcons({ cardId, onDefinition, onTranslation }: { cardId: string; onDefinition: () => void; onTranslation: () => void }) {
   return (
-    <div className="absolute bottom-4 left-0 right-0 flex items-center justify-center gap-10 text-[#64B5F6]">
+    <div className="mt-3 flex shrink-0 items-center justify-center gap-10 pt-2 text-[#64B5F6]">
       <button type="button" aria-label="Sözlük" onClick={(event) => { event.stopPropagation(); onDefinition(); }} className="transition active:scale-85">
         <BookOpen size={23} strokeWidth={1.65} />
       </button>

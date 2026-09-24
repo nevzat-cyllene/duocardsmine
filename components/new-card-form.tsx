@@ -5,9 +5,10 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/browser";
 import { useLanguage } from "@/components/language-provider";
 import { CardEditorLayout } from "@/components/card-editor-layout";
-import { cardImageUrl } from "@/lib/card-image";
+import { cardImageUrl, GENERIC_CARD_IMAGE, isLongPhrase, resolveCardImage } from "@/lib/card-image";
 import { t } from "@/lib/i18n";
 import type { EnrichedWord } from "@/lib/ai/schemas";
+import { useCardImage } from "@/components/use-card-image";
 
 function normalize(value: string) {
   return value.normalize("NFKC").trim().toLocaleLowerCase("en-US").replace(/[.,!?;:]+$/g, "").replace(/\s+/g, " ");
@@ -26,6 +27,7 @@ export function NewCardForm() {
   const [error, setError] = useState("");
   const translateId = useRef(0);
   const enrichId = useRef(0);
+  const previewImage = useCardImage(target.trim());
 
   // Instant translation (silent) — no "preparing" UI
   useEffect(() => {
@@ -101,10 +103,17 @@ export function NewCardForm() {
       if (existing) throw new Error(language === "tr" ? "Bu kelime zaten kartlarında bulunuyor." : "This word is already in your cards.");
       const match = enriched?.examples[selectedExample];
       const exampleTranslation = match?.english === sentence ? match.turkish : null;
-      const imageUrl = cardImageUrl(target.trim());
+      const trimmed = target.trim();
+      let imageUrl: string | null = null;
+      if (trimmed && !isLongPhrase(trimmed)) {
+        imageUrl = await resolveCardImage(trimmed);
+        if (imageUrl === GENERIC_CARD_IMAGE) imageUrl = null;
+      } else {
+        imageUrl = cardImageUrl(trimmed);
+      }
       const cardPayload = {
         user_id: user.id,
-        target: target.trim(),
+        target: trimmed,
         normalized_target: normalizedTarget,
         translation: translation.trim() || null,
         definition: enriched?.definition || null,
@@ -186,7 +195,7 @@ export function NewCardForm() {
       saving={saving}
       error={error}
       onSubmit={submit}
-      imageUrl={target.trim().length >= 2 ? cardImageUrl(target.trim(), 256) : null}
+      imageUrl={target.trim().length >= 2 ? previewImage : null}
       meaningTr={enriched?.definitionTurkish || ""}
       meaningEn={enriched?.definition || ""}
       partOfSpeech={enriched?.partOfSpeech || "—"}

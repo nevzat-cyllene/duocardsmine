@@ -1,10 +1,11 @@
 "use client";
 
-import { FormEvent, useMemo, useState } from "react";
+import { FormEvent, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CardEditorLayout } from "@/components/card-editor-layout";
+import { useCardImage } from "@/components/use-card-image";
 import { useLanguage } from "@/components/language-provider";
-import { cardImageUrl } from "@/lib/card-image";
+import { GENERIC_CARD_IMAGE, isGeneratedImage, isLongPhrase, resolveCardImage } from "@/lib/card-image";
 import { t } from "@/lib/i18n";
 import type { EnrichedWord } from "@/lib/ai/schemas";
 
@@ -27,6 +28,11 @@ function splitUsage(note: string | null) {
   return { en: parts[0] || "", tr: parts[1] || parts[0] || "" };
 }
 
+function isRealImage(url: string | null | undefined) {
+  if (!url || url === GENERIC_CARD_IMAGE) return false;
+  return !isGeneratedImage(url);
+}
+
 export function EditCardForm({ card }: { card: Card }) {
   const router = useRouter();
   const { language, nativeLanguage, targetLanguage } = useLanguage();
@@ -39,55 +45,79 @@ export function EditCardForm({ card }: { card: Card }) {
   });
   const [enriched, setEnriched] = useState<EnrichedWord | null>(null);
   const [lookingUp, setLookingUp] = useState(false);
+  const [examplesLoading, setExamplesLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const enrichInFlight = useRef(false);
+  const previewImage = useCardImage(form.target.trim() || card.target, card.image_url);
 
-  // No auto-update on typing — only when user taps the language icon
-  async function lookup() {
+  async function enrichTarget(options: { fillTranslation: boolean; fillExampleIfEmpty: boolean }) {
     const value = form.target.trim();
-    if (value.length < 2 || lookingUp) return;
+    if (value.length < 2 || enrichInFlight.current) return;
+    enrichInFlight.current = true;
     setLookingUp(true);
+    setExamplesLoading(true);
     setError("");
     try {
       const [translateRes, enrichRes] = await Promise.all([
-        fetch("/api/translate", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text: value, from: targetLanguage || "en", to: nativeLanguage || "tr" }),
-        }),
+        options.fillTranslation
+          ? fetch("/api/translate", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ text: value, from: targetLanguage || "en", to: nativeLanguage || "tr" }),
+            })
+          : Promise.resolve(null),
         fetch("/api/ai/card-enrich", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ target: value }),
         }),
       ]);
-      const translateData = await translateRes.json();
+      const translateData = translateRes ? await translateRes.json() : null;
       const enrichData = await enrichRes.json();
       if (enrichRes.ok) {
         setEnriched(enrichData);
         setForm((current) => ({
           ...current,
-          translation: enrichData.translation || translateData.translation || current.translation,
+          translation: options.fillTranslation
+            ? enrichData.translation || translateData?.translation || current.translation
+            : current.translation || enrichData.translation || translateData?.translation || "",
           definition: enrichData.definition || current.definition,
-          example: enrichData.examples?.[0]?.english || current.example,
-          example_translation: enrichData.examples?.[0]?.turkish || current.example_translation,
+          example: options.fillExampleIfEmpty && !current.example.trim()
+            ? enrichData.examples?.[0]?.english || current.example
+            : current.example,
+          example_translation: options.fillExampleIfEmpty && !current.example_translation.trim()
+            ? enrichData.examples?.[0]?.turkish || current.example_translation
+            : current.example_translation,
         }));
-      } else if (translateData.translation) {
-        setForm((current) => ({ ...current, translation: translateData.translation }));
+      } else if (options.fillTranslation && translateData?.translation) {
+        setForm((current) => ({ ...current, translation: current.translation || translateData.translation }));
       }
     } catch {
       setError(language === "tr" ? "Anlam alınamadı." : "Could not look up meaning.");
     } finally {
+      enrichInFlight.current = false;
       setLookingUp(false);
+      setExamplesLoading(false);
     }
+  }
+
+  function lookup() {
+    void enrichTarget({ fillTranslation: true, fillExampleIfEmpty: true });
+  }
+
+  function onExampleFocus() {
+    const fromAi = enriched?.examples?.filter((item) => item.english).length || 0;
+    if (fromAi >= 3 || enrichInFlight.current) return;
+    void enrichTarget({ fillTranslation: false, fillExampleIfEmpty: false });
   }
 
   const usage = useMemo(() => splitUsage(card.usage_note), [card.usage_note]);
   const chips = useMemo(() => {
     const fromAi = enriched?.examples?.map((item) => item.english).filter(Boolean) || [];
     if (fromAi.length) return fromAi.slice(0, 3);
-    return form.example ? [form.example] : [];
-  }, [enriched, form.example]);
+    return [];
+  }, [enriched]);
 
   function chooseExample(english: string) {
     const match = enriched?.examples?.find((item) => item.english === english);
@@ -102,11 +132,17 @@ export function EditCardForm({ card }: { card: Card }) {
     event.preventDefault();
     setSaving(true);
     setError("");
+    const target = form.target.trim();
+    let imageUrl = isRealImage(card.image_url) ? card.image_url : null;
+    if (!imageUrl && target && !isLongPhrase(target)) {
+      imageUrl = await resolveCardImage(target);
+      if (imageUrl === GENERIC_CARD_IMAGE) imageUrl = null;
+    }
     const payload = {
       ...form,
       definition: enriched?.definition || form.definition,
       phonetic: enriched?.phonetic || undefined,
-      image_url: cardImageUrl(form.target.trim()),
+      image_url: imageUrl || card.image_url || null,
     };
     const response = await fetch(`/api/cards/${card.id}`, {
       method: "PATCH",
@@ -122,7 +158,6 @@ export function EditCardForm({ card }: { card: Card }) {
     router.refresh();
   }
 
-  const titleWord = form.target.trim() || card.target;
   const meaningTr = enriched?.definitionTurkish || usage.tr || card.definition || "";
   const meaningEn = enriched?.definition || card.definition || usage.en || "";
   const part = enriched?.partOfSpeech || card.part_of_speech || "—";
@@ -137,6 +172,8 @@ export function EditCardForm({ card }: { card: Card }) {
       onTargetChange={(value) => setForm((current) => ({ ...current, target: value }))}
       onTranslationChange={(value) => setForm((current) => ({ ...current, translation: value }))}
       onExampleChange={(value) => setForm((current) => ({ ...current, example: value }))}
+      onExampleFocus={onExampleFocus}
+      examplesLoading={examplesLoading}
       onLookupTarget={() => void lookup()}
       onLookupNative={() => void lookup()}
       lookingUp={lookingUp}
@@ -146,7 +183,7 @@ export function EditCardForm({ card }: { card: Card }) {
       saving={saving}
       error={error}
       onSubmit={submit}
-      imageUrl={form.target.trim() ? cardImageUrl(form.target.trim(), 256) : card.image_url}
+      imageUrl={form.target.trim() ? previewImage : card.image_url}
       meaningTr={meaningTr}
       meaningEn={meaningEn}
       partOfSpeech={part}

@@ -12,7 +12,12 @@ export function isGeneratedImage(url: string | null | undefined) {
   return /pollinations\.ai|loremflickr\.com/i.test(url);
 }
 
-/** Immediate URL. Sentences use the bundled illustration; short words resolve later. */
+export function isGenericCardImage(url: string | null | undefined) {
+  if (!url) return true;
+  return url === GENERIC_CARD_IMAGE || url.endsWith("/icons/generic-word.svg");
+}
+
+/** Immediate placeholder. Sentences and unresolved words show the bundled art. */
 export function cardImageUrl(target: string, _size = 768) {
   void _size;
   if (!target.trim() || isLongPhrase(target)) return GENERIC_CARD_IMAGE;
@@ -70,36 +75,97 @@ function writeCache(key: string, url: string) {
   }
 }
 
-async function wikiThumb(query: string) {
-  const url = `https://en.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(query)}&gsrlimit=1&prop=pageimages&piprop=thumbnail&pithumbsize=320&format=json&origin=*`;
+async function wikiSearchThumb(query: string) {
+  const url = `https://en.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(query)}&gsrlimit=3&prop=pageimages&piprop=thumbnail&pithumbsize=320&format=json&origin=*`;
   const response = await fetch(url);
   if (!response.ok) return "";
   const data = await response.json() as {
-    query?: { pages?: Record<string, { thumbnail?: { source?: string } }> };
+    query?: { pages?: Record<string, { thumbnail?: { source?: string }; index?: number }> };
   };
   const pages = data.query?.pages;
   if (!pages) return "";
-  return Object.values(pages).find((page) => page.thumbnail?.source)?.thumbnail?.source || "";
+  return Object.values(pages)
+    .sort((a, b) => (a.index || 99) - (b.index || 99))
+    .find((page) => page.thumbnail?.source)?.thumbnail?.source || "";
 }
 
-/** Short words: a real Wikipedia thumbnail. Sentences: bundled illustration. */
+async function wikiTitleThumb(title: string) {
+  const url = `https://en.wikipedia.org/w/api.php?action=query&titles=${encodeURIComponent(title)}&prop=pageimages&piprop=thumbnail&pithumbsize=320&format=json&origin=*`;
+  const response = await fetch(url);
+  if (!response.ok) return "";
+  const data = await response.json() as {
+    query?: { pages?: Record<string, { thumbnail?: { source?: string }; missing?: string }> };
+  };
+  const pages = data.query?.pages;
+  if (!pages) return "";
+  return Object.values(pages).find((page) => !page.missing && page.thumbnail?.source)?.thumbnail?.source || "";
+}
+
+async function commonsThumb(query: string) {
+  const url = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(query)}&gsrnamespace=6&gsrlimit=5&prop=imageinfo&iiprop=url&iiurlwidth=320&format=json&origin=*`;
+  const response = await fetch(url);
+  if (!response.ok) return "";
+  const data = await response.json() as {
+    query?: { pages?: Record<string, { imageinfo?: Array<{ thumburl?: string; url?: string }> }> };
+  };
+  const pages = data.query?.pages;
+  if (!pages) return "";
+  for (const page of Object.values(pages)) {
+    const info = page.imageinfo?.[0];
+    const src = info?.thumburl || info?.url || "";
+    if (src && /\.(jpe?g|png|webp)/i.test(src)) return src;
+  }
+  return "";
+}
+
+function queryVariants(key: string) {
+  const words = key.split(/\s+/).filter(Boolean);
+  const variants: string[] = [];
+  const push = (value: string) => {
+    const clean = value.trim();
+    if (clean && !variants.includes(clean)) variants.push(clean);
+  };
+  push(key);
+  push(words.slice(0, 2).join(" "));
+  push(words[0] || "");
+  if (words.length === 1) {
+    push(`${words[0]} language`);
+  }
+  return variants.filter(Boolean);
+}
+
+/** Short words: Wikipedia / Commons thumbnail. Sentences: bundled illustration. */
 export function resolveCardImage(target: string) {
   const key = cacheKey(target);
   if (!key || isLongPhrase(target)) return Promise.resolve(GENERIC_CARD_IMAGE);
   const cached = readCache(key);
-  if (cached) {
+  if (cached && cached !== GENERIC_CARD_IMAGE) {
     memory.set(key, cached);
     return Promise.resolve(cached);
   }
   return withLimit(async () => {
     const again = readCache(key);
-    if (again) return again;
+    if (again && again !== GENERIC_CARD_IMAGE) return again;
     try {
-      const query = key.split(/\s+/).slice(0, 3).join(" ");
-      const thumb = await wikiThumb(query);
-      const result = thumb || GENERIC_CARD_IMAGE;
-      writeCache(key, result);
-      return result;
+      for (const query of queryVariants(key)) {
+        const titleHit = await wikiTitleThumb(query);
+        if (titleHit) {
+          writeCache(key, titleHit);
+          return titleHit;
+        }
+        const searchHit = await wikiSearchThumb(query);
+        if (searchHit) {
+          writeCache(key, searchHit);
+          return searchHit;
+        }
+        const commonsHit = await commonsThumb(query);
+        if (commonsHit) {
+          writeCache(key, commonsHit);
+          return commonsHit;
+        }
+      }
+      writeCache(key, GENERIC_CARD_IMAGE);
+      return GENERIC_CARD_IMAGE;
     } catch {
       memory.set(key, GENERIC_CARD_IMAGE);
       return GENERIC_CARD_IMAGE;

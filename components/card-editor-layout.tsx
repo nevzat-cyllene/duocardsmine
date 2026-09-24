@@ -21,6 +21,8 @@ type CardEditorLayoutProps = {
   onTargetChange: (value: string) => void;
   onTranslationChange: (value: string) => void;
   onExampleChange: (value: string) => void;
+  onExampleFocus?: () => void;
+  examplesLoading?: boolean;
   onLookupTarget?: () => void;
   onLookupNative?: () => void;
   lookingUp?: boolean;
@@ -53,6 +55,8 @@ export function CardEditorLayout({
   onTargetChange,
   onTranslationChange,
   onExampleChange,
+  onExampleFocus,
+  examplesLoading,
   onLookupTarget,
   onLookupNative,
   lookingUp,
@@ -174,11 +178,16 @@ export function CardEditorLayout({
         <textarea
           value={example}
           onChange={(event) => onExampleChange(event.target.value)}
+          onFocus={() => onExampleFocus?.()}
           placeholder={examplePlaceholder}
           rows={2}
           className="w-full resize-none border-0 border-b border-[#D5DCE4] bg-transparent pb-2 text-[14px] leading-5 text-[#333] outline-none placeholder:text-[#9AA3AD]"
         />
       </label>
+
+      {examplesLoading && exampleChips.length === 0 && (
+        <p className="text-[12px] text-[#9AA3AD]">{tr ? "Örnekler hazırlanıyor…" : "Loading examples…"}</p>
+      )}
 
       {exampleChips.length > 0 && (
         <div className="space-y-2">

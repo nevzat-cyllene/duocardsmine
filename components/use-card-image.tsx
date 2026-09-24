@@ -1,10 +1,16 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { cardImageFallback, cardImageUrl, isGeneratedImage, resolveCardImage } from "@/lib/card-image";
+import {
+  cardImageFallback,
+  cardImageUrl,
+  isGeneratedImage,
+  isGenericCardImage,
+  resolveCardImage,
+} from "@/lib/card-image";
 
 export function useCardImage(target: string, stored?: string | null) {
-  const safeStored = stored && !isGeneratedImage(stored) ? stored : "";
+  const safeStored = stored && !isGeneratedImage(stored) && !isGenericCardImage(stored) ? stored : "";
   const [src, setSrc] = useState(safeStored || cardImageUrl(target));
 
   useEffect(() => {
