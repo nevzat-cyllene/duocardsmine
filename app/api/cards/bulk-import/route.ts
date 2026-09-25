@@ -57,7 +57,7 @@ export async function POST() {
         example: card.example,
         usage_note: card.usage_note,
         source: card.source || "duo-export",
-        image_url: cardImageUrl(card.target),
+        image_url: null as string | null,
       }));
 
       let { data: created, error } = await supabase.from("cards").insert(payloads).select("id");

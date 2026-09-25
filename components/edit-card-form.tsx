@@ -50,7 +50,7 @@ export function EditCardForm({ card }: { card: Card }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const enrichInFlight = useRef(false);
-  const previewImage = useCardImage(form.target.trim() || card.target, card.image_url, enriched?.imageScene);
+  const previewImage = useCardImage(form.target.trim() || card.target, card.image_url, enriched?.imageScene, enriched?.definition || card.definition);
 
   async function enrichTarget(options: { fillTranslation: boolean }) {
     const value = form.target.trim();
@@ -130,8 +130,8 @@ export function EditCardForm({ card }: { card: Card }) {
     setError("");
     const target = form.target.trim();
     let imageUrl = isRealImage(card.image_url) ? card.image_url : null;
-    if ((!imageUrl || enriched?.imageScene) && target && !isLongPhrase(target)) {
-      imageUrl = await resolveCardImage(target, enriched?.imageScene);
+    if ((!imageUrl || enriched?.imageScene) && target && !isLongPhrase(target) && enriched?.imageScene) {
+      imageUrl = await resolveCardImage(target, enriched.imageScene, enriched.definition);
       if (imageUrl === GENERIC_CARD_IMAGE) imageUrl = null;
     }
     const payload = {

@@ -221,6 +221,7 @@ export function LearningSession({
     card?.target || "",
     card?.image_url,
     card ? dictByTarget[card.target]?.imageScene : undefined,
+    card ? (dictByTarget[card.target]?.definition || card.definition) : undefined,
   );
 
   useEffect(() => {

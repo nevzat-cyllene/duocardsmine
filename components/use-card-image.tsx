@@ -9,7 +9,16 @@ import {
   resolveCardImage,
 } from "@/lib/card-image";
 
-export function useCardImage(target: string, stored?: string | null, scene?: string | null) {
+/**
+ * WordUp-style: wait for a real mnemonic scene from AI before requesting an image.
+ * Bare-word generation is intentionally disabled (it produces nonsense).
+ */
+export function useCardImage(
+  target: string,
+  stored?: string | null,
+  scene?: string | null,
+  meaningHint?: string | null,
+) {
   const safeStored =
     stored &&
     !isJunkImage(stored) &&
@@ -19,7 +28,10 @@ export function useCardImage(target: string, stored?: string | null, scene?: str
       : "";
 
   const [src, setSrc] = useState(() => {
-    if (target.trim()) return cardImageUrl(target, 512, scene || undefined);
+    if (safeStored) return safeStored;
+    if (target.trim() && scene?.trim()) {
+      return cardImageUrl(target, 512, scene, meaningHint || undefined);
+    }
     return cardImageFallback();
   });
 
@@ -28,15 +40,25 @@ export function useCardImage(target: string, stored?: string | null, scene?: str
       setSrc(cardImageFallback());
       return;
     }
+    // Keep a previously saved good illustration until a fresher scene arrives
+    if (safeStored && !scene?.trim()) {
+      setSrc(safeStored);
+      return;
+    }
+    if (!scene?.trim()) {
+      setSrc(cardImageFallback());
+      return;
+    }
+
     let cancelled = false;
-    setSrc(cardImageUrl(target, 512, scene || undefined));
-    void resolveCardImage(target, scene || undefined).then((url) => {
+    setSrc(cardImageUrl(target, 512, scene, meaningHint || undefined));
+    void resolveCardImage(target, scene, meaningHint || undefined).then((url) => {
       if (!cancelled) setSrc(url);
     });
     return () => {
       cancelled = true;
     };
-  }, [target, safeStored, scene]);
+  }, [target, safeStored, scene, meaningHint]);
 
   return src || cardImageFallback();
 }
@@ -45,14 +67,16 @@ export function CardThumb({
   target,
   stored,
   scene,
+  meaningHint,
   className,
 }: {
   target: string;
   stored?: string | null;
   scene?: string | null;
+  meaningHint?: string | null;
   className?: string;
 }) {
-  const src = useCardImage(target, stored, scene);
+  const src = useCardImage(target, stored, scene, meaningHint);
   return (
     <img
       src={src}

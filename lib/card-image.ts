@@ -1,6 +1,6 @@
 export const GENERIC_CARD_IMAGE = "/icons/generic-word.svg";
 
-const CACHE_PREFIX = "wordnest-img:v7:";
+const CACHE_PREFIX = "wordnest-img:v8:";
 
 export function isLongPhrase(target: string) {
   const text = target.trim();
@@ -30,7 +30,7 @@ export function isAiIllustration(url: string | null | undefined) {
 }
 
 function hasUsableScene(scene?: string | null) {
-  return (scene || "").trim().length >= 8;
+  return (scene || "").replace(/\s+/g, " ").trim().length >= 12;
 }
 
 function cacheKey(target: string) {
@@ -47,11 +47,26 @@ function seedFor(text: string) {
   return hash % 1_000_000;
 }
 
-/** Keep prompts short — long styled prompts make Pollinations 402/500. */
-export function buildIllustrationPrompt(target: string, scene?: string) {
-  const cleanScene = (scene || "").replace(/\s+/g, " ").trim().slice(0, 110);
-  if (cleanScene.length >= 8) return cleanScene;
-  return target.trim().slice(0, 60);
+/**
+ * WordUp-style mnemonic prompt: meaning-locked scene + flashcard art style.
+ * Never send the bare word alone — that produces random unrelated images.
+ */
+export function buildIllustrationPrompt(
+  target: string,
+  scene: string,
+  meaningHint?: string,
+) {
+  const word = target.trim();
+  const cleanScene = scene.replace(/\s+/g, " ").trim().slice(0, 140);
+  const meaning = (meaningHint || "").replace(/\s+/g, " ").trim().slice(0, 80);
+  const meaningBit = meaning ? ` (meaning: ${meaning})` : "";
+  return [
+    `Language-learning flashcard illustration that helps memorize the English word "${word}"${meaningBit}.`,
+    `Draw ONLY this exact mnemonic scene and nothing else: ${cleanScene}.`,
+    "The picture must make THIS word's meaning obvious at a glance; do not depict other senses or unrelated objects.",
+    "Flat vector educational art, soft pastel colors, clean white background, single centered subject, simple and memorable,",
+    "no text, no letters, no numbers, no logos, no watermark, no collage.",
+  ].join(" ");
 }
 
 function publicPollinationsKey() {
@@ -59,13 +74,14 @@ function publicPollinationsKey() {
 }
 
 /**
- * Prefer direct Pollinations URL when a publishable key is available (fast, no proxy timeout).
- * Otherwise same-origin /api/card-image redirect proxy.
+ * Illustration ONLY when we have a concrete AI mnemonic scene.
+ * Without a scene → generic placeholder (never invent a random image from the word alone).
  */
-export function cardImageUrl(target: string, size = 512, scene?: string) {
+export function cardImageUrl(target: string, size = 512, scene?: string, meaningHint?: string) {
   if (!target.trim() || isLongPhrase(target)) return GENERIC_CARD_IMAGE;
+  if (!hasUsableScene(scene)) return GENERIC_CARD_IMAGE;
 
-  const prompt = buildIllustrationPrompt(target, scene);
+  const prompt = buildIllustrationPrompt(target, scene!, meaningHint);
   const key = publicPollinationsKey();
   if (key) {
     const params = new URLSearchParams({
@@ -73,7 +89,7 @@ export function cardImageUrl(target: string, size = 512, scene?: string) {
       height: String(size),
       nologo: "true",
       model: "flux",
-      seed: String(seedFor(`${cacheKey(target)}|${prompt}`)),
+      seed: String(seedFor(`${cacheKey(target)}|${scene}`)),
       key,
     });
     return `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?${params.toString()}`;
@@ -82,9 +98,9 @@ export function cardImageUrl(target: string, size = 512, scene?: string) {
   const params = new URLSearchParams({
     target: target.trim().slice(0, 80),
     size: String(size),
+    scene: scene!.trim().slice(0, 160),
   });
-  const cleanScene = (scene || "").trim().slice(0, 160);
-  if (cleanScene) params.set("scene", cleanScene);
+  if (meaningHint?.trim()) params.set("meaning", meaningHint.trim().slice(0, 80));
   return `/api/card-image?${params.toString()}`;
 }
 
@@ -122,13 +138,12 @@ function writeCache(key: string, url: string) {
 
 function isUsableCachedUrl(url: string) {
   if (!url || url === GENERIC_CARD_IMAGE || isJunkImage(url)) return false;
-  // Old keyless pollinations URLs fail with 402
   if (/pollinations\.ai/i.test(url) && !/[?&]key=/.test(url)) return false;
   return true;
 }
 
-export function resolveCardImage(target: string, scene?: string) {
-  if (!target.trim() || isLongPhrase(target)) {
+export function resolveCardImage(target: string, scene?: string, meaningHint?: string) {
+  if (!target.trim() || isLongPhrase(target) || !hasUsableScene(scene)) {
     return Promise.resolve(GENERIC_CARD_IMAGE);
   }
   const key = memoryKey(target, scene);
@@ -137,7 +152,7 @@ export function resolveCardImage(target: string, scene?: string) {
     memory.set(key, cached);
     return Promise.resolve(cached);
   }
-  const url = cardImageUrl(target, 512, hasUsableScene(scene) ? scene : undefined);
+  const url = cardImageUrl(target, 512, scene, meaningHint);
   writeCache(key, url);
   return Promise.resolve(url);
 }

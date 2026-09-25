@@ -7,7 +7,7 @@ import { createClient } from "@/lib/supabase/browser";
 import { useLanguage } from "@/components/language-provider";
 import { CardEditorLayout } from "@/components/card-editor-layout";
 import { useCardImage } from "@/components/use-card-image";
-import { cardImageUrl, GENERIC_CARD_IMAGE, isLongPhrase, resolveCardImage } from "@/lib/card-image";
+import { GENERIC_CARD_IMAGE, isLongPhrase, resolveCardImage } from "@/lib/card-image";
 import { clearLearnCache } from "@/lib/learn-cache";
 import { t } from "@/lib/i18n";
 import type { EnrichedWord } from "@/lib/ai/schemas";
@@ -43,7 +43,7 @@ export function NewCardForm() {
   const enrichId = useRef(0);
   const duplicateCheckId = useRef(0);
   const sessionRef = useRef<Promise<Session | null> | null>(null);
-  const previewImage = useCardImage(target.trim(), null, enriched?.imageScene);
+  const previewImage = useCardImage(target.trim(), null, enriched?.imageScene, enriched?.definition);
 
   function session() {
     if (!sessionRef.current) {
@@ -233,11 +233,9 @@ export function NewCardForm() {
       const match = enriched?.examples.find((item) => item.english === sentence.trim());
       const exampleTranslation = match?.turkish || null;
       let imageUrl: string | null = null;
-      if (trimmed && !isLongPhrase(trimmed)) {
-        imageUrl = await resolveCardImage(trimmed, enriched?.imageScene);
+      if (trimmed && !isLongPhrase(trimmed) && enriched?.imageScene) {
+        imageUrl = await resolveCardImage(trimmed, enriched.imageScene, enriched.definition);
         if (imageUrl === GENERIC_CARD_IMAGE) imageUrl = null;
-      } else {
-        imageUrl = cardImageUrl(trimmed);
       }
       const cardPayload = {
         user_id: userId,
