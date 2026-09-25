@@ -124,8 +124,8 @@ function speakBrowserFallback(value: string, options?: { lang?: string; rate?: n
   const accent = settings.accent;
   const utterance = new SpeechSynthesisUtterance(value);
   utterance.lang = options?.lang || accentToLang(accent);
-  utterance.rate = options?.rate ?? (settings.slowAudio ? 0.65 : 0.88);
-  utterance.pitch = 0.82;
+  utterance.rate = options?.rate ?? (settings.slowAudio ? 0.65 : 0.92);
+  utterance.pitch = 1;
   const voice = pickVoice(accent);
   if (voice) utterance.voice = voice;
   window.speechSynthesis.speak(utterance);
@@ -162,7 +162,7 @@ function rememberAudioUrl(key: string, url: string) {
 }
 
 /**
- * Premium path: mature male neural TTS from /api/speech (Andrew US / Ryan UK).
+ * Premium path: mature male neural TTS from /api/speech (Guy US / Ryan UK).
  * Fallback: browser voice if API is slow/fails. Cached clips replay instantly.
  */
 export function speakText(rawValue: string, options?: { lang?: string; rate?: number; force?: boolean }) {
@@ -174,7 +174,7 @@ export function speakText(rawValue: string, options?: { lang?: string; rate?: nu
   stopAll();
   const token = ++speakToken;
   const accent = settings.accent;
-  const key = `${accent}|${value}`;
+  const key = `v2|${accent}|${value}`;
 
   const cached = audioUrlCache.get(key);
   if (cached) {

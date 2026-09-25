@@ -42,22 +42,24 @@ function matchesFilter(card: Card, filter: CardFilter) {
 function ExampleLine({ example, target, rate, lang }: { example: string; target: string; rate: number; lang: string }) {
   const parts = highlightTarget(example, spokenText(target));
   return (
-    <div className="flex w-full justify-center px-8">
-      <p className="relative inline-block max-w-full text-center text-[15px] leading-[1.55] text-[#4A4A4A]">
+    <div className="flex w-full justify-center px-4">
+      <div className="flex max-w-full items-start gap-1.5">
         <SpeakButton
           text={example}
-          size={18}
-          className="absolute right-full top-0.5 mr-1.5 !p-0 text-[#64B5F6]"
+          size={16}
+          className="mt-[3px] shrink-0 text-[#64B5F6]"
           label="Cümleyi dinle"
           rate={rate}
           lang={lang}
         />
-        {parts.map((part, index) => (
-          <span key={`${part.text}-${index}`} className={part.highlight ? "font-bold text-[#E08A3C]" : undefined}>
-            {part.text}
-          </span>
-        ))}
-      </p>
+        <p className="min-w-0 text-left text-[15px] leading-[1.55] text-[#4A4A4A]">
+          {parts.map((part, index) => (
+            <span key={`${part.text}-${index}`} className={part.highlight ? "font-bold text-[#E08A3C]" : undefined}>
+              {part.text}
+            </span>
+          ))}
+        </p>
+      </div>
     </div>
   );
 }
@@ -106,13 +108,16 @@ function CenteredWord({ text, rate, lang }: { text: string; rate: number; lang: 
   return (
     <div className="flex w-full justify-center px-8">
       <span className="relative inline-block max-w-full text-center text-[22px] font-medium leading-snug text-[#333]">
-        <SpeakButton
-          text={text}
-          size={20}
-          rate={rate}
-          lang={lang}
-          className="absolute right-full top-1/2 mr-1.5 -translate-y-1/2 !p-0 text-[#64B5F6]"
-        />
+        {/* Wrapper keeps vertical center; scale on :active must not replace translate */}
+        <span className="absolute right-full top-1/2 mr-1.5 -translate-y-1/2">
+          <SpeakButton
+            text={text}
+            size={18}
+            rate={rate}
+            lang={lang}
+            className="text-[#64B5F6]"
+          />
+        </span>
         {text}
       </span>
     </div>

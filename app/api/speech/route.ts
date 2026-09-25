@@ -6,9 +6,9 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
 
-/** Mature charismatic male neural voices (Microsoft Edge Read Aloud). */
+/** Neutral General American / British male neural voices (not regional). */
 const VOICES = {
-  US: "en-US-AndrewNeural",
+  US: "en-US-GuyNeural",
   UK: "en-GB-RyanNeural",
 } as const;
 
@@ -38,8 +38,8 @@ export async function GET(request: Request) {
     tts = new MsEdgeTTS();
     await tts.setMetadata(voice, OUTPUT_FORMAT.AUDIO_24KHZ_96KBITRATE_MONO_MP3);
     const { audioStream } = tts.toStream(text, {
-      rate: "-5%",
-      pitch: "-2Hz",
+      rate: "+0%",
+      pitch: "+0Hz",
     });
     const audio = await streamToBuffer(audioStream);
     tts.close();

@@ -22,39 +22,68 @@ function seedFor(text: string) {
 function shortPrompt(target: string, scene: string) {
   const cleanScene = scene.replace(/\s+/g, " ").trim().slice(0, 110);
   if (cleanScene.length >= 8) return cleanScene;
-  return target.trim().slice(0, 60);
+  return `${target.trim()} simple clear educational illustration`;
+}
+
+function detectImage(buffer: Buffer): string | null {
+  if (buffer.length < 24) return null;
+  if (buffer[0] === 0xff && buffer[1] === 0xd8) return "image/jpeg";
+  if (buffer[0] === 0x89 && buffer[1] === 0x50) return "image/png";
+  if (buffer.toString("utf8", 0, 4) === "RIFF" && buffer.toString("utf8", 8, 12) === "WEBP") return "image/webp";
+  if (buffer.toString("utf8", 0, 5) === "<svg " || buffer.toString("utf8", 0, 4) === "<svg") return "image/svg+xml";
+  return null;
 }
 
 async function fetchPollinations(prompt: string, size: number): Promise<ImagePayload | null> {
-  const key = process.env.POLLINATIONS_API_KEY || process.env.POLLINATIONS_KEY || "";
-  const params = new URLSearchParams({
-    width: String(size),
-    height: String(size),
-    nologo: "true",
-    model: "flux",
-    seed: String(seedFor(prompt)),
-  });
-  if (key) params.set("key", key);
+  const key = (process.env.POLLINATIONS_API_KEY || process.env.POLLINATIONS_KEY || "").trim();
+  if (!key) {
+    console.warn("card-image: POLLINATIONS_API_KEY missing");
+  }
 
   const encoded = encodeURIComponent(prompt);
-  const urls = [
-    `https://gen.pollinations.ai/image/${encoded}?${params.toString()}`,
-    `https://image.pollinations.ai/prompt/${encoded}?${params.toString()}`,
+  // Prefer image.pollinations.ai — gen.* often forbids flux on publishable (pk_) keys.
+  const hosts = [
+    () => {
+      const params = new URLSearchParams({
+        width: String(size),
+        height: String(size),
+        nologo: "true",
+        model: "flux",
+        seed: String(seedFor(prompt)),
+      });
+      if (key) params.set("key", key);
+      return `https://image.pollinations.ai/prompt/${encoded}?${params.toString()}`;
+    },
+    () => {
+      const params = new URLSearchParams({
+        width: String(size),
+        height: String(size),
+        nologo: "true",
+        model: "flux",
+        seed: String(seedFor(prompt)),
+      });
+      if (key) params.set("key", key);
+      return `https://gen.pollinations.ai/image/${encoded}?${params.toString()}`;
+    },
   ];
 
-  for (const url of urls) {
+  for (const build of hosts) {
+    const url = build();
     try {
-      const headers: HeadersInit = { Accept: "image/*" };
+      const headers: HeadersInit = { Accept: "image/*,*/*" };
       if (key) headers.Authorization = `Bearer ${key}`;
-      const response = await fetch(url, { headers, signal: AbortSignal.timeout(25_000) });
-      if (!response.ok) continue;
-      const contentType = response.headers.get("content-type") || "";
-      if (!contentType.includes("image")) continue;
+      const response = await fetch(url, { headers, signal: AbortSignal.timeout(28_000) });
+      if (!response.ok) {
+        const errText = await response.text().catch(() => "");
+        console.warn("card-image pollinations fail", response.status, errText.slice(0, 160));
+        continue;
+      }
       const buffer = Buffer.from(await response.arrayBuffer());
-      if (buffer.length < 800 || buffer[0] !== 0xff) continue;
-      return { buffer, contentType: "image/jpeg" };
-    } catch {
-      /* try next */
+      const detected = detectImage(buffer);
+      if (!detected || detected === "image/svg+xml") continue;
+      return { buffer, contentType: detected };
+    } catch (error) {
+      console.warn("card-image pollinations error", error);
     }
   }
   return null;
@@ -87,19 +116,19 @@ async function fetchWikipediaImage(target: string): Promise<ImagePayload | null>
       if (!src || /\.svg(\?|$)/i.test(src)) continue;
       const image = await fetch(src, { signal: AbortSignal.timeout(10_000) });
       if (!image.ok) continue;
-      const contentType = image.headers.get("content-type") || "image/jpeg";
-      if (!contentType.startsWith("image/")) continue;
       const buffer = Buffer.from(await image.arrayBuffer());
+      const detected = detectImage(buffer) || (image.headers.get("content-type") || "").split(";")[0];
+      if (!detected || !detected.startsWith("image/") || detected.includes("svg")) continue;
       if (buffer.length < 800) continue;
-      return { buffer, contentType };
+      return { buffer, contentType: detected };
     } catch {
-      /* try next title form */
+      /* try next */
     }
   }
   return null;
 }
 
-async function genericSvg() {
+async function genericSvg(): Promise<ImagePayload> {
   try {
     const file = path.join(process.cwd(), "public", "icons", "generic-word.svg");
     const buffer = await readFile(file);
@@ -124,13 +153,13 @@ export async function GET(request: Request) {
     if (!target || isLongPhrase(target)) {
       const fallback = await genericSvg();
       return new NextResponse(new Uint8Array(fallback.buffer), {
-        headers: { "Content-Type": fallback.contentType, "Cache-Control": "public, max-age=86400" },
+        headers: { "Content-Type": fallback.contentType, "Cache-Control": "public, max-age=300" },
       });
     }
 
     const cacheKey = `${target.toLowerCase()}|${scene.toLowerCase()}|${size}`;
     const cached = serverCache.get(cacheKey);
-    if (cached && Date.now() - cached.at < CACHE_TTL_MS) {
+    if (cached && Date.now() - cached.at < CACHE_TTL_MS && !cached.contentType.includes("svg")) {
       return new NextResponse(new Uint8Array(cached.buffer), {
         headers: {
           "Content-Type": cached.contentType,
@@ -165,7 +194,7 @@ export async function GET(request: Request) {
     const fallback = await genericSvg();
     return new NextResponse(new Uint8Array(fallback.buffer), {
       status: 200,
-      headers: { "Content-Type": fallback.contentType, "Cache-Control": "public, max-age=3600" },
+      headers: { "Content-Type": fallback.contentType, "Cache-Control": "public, max-age=120" },
     });
   } catch (error) {
     console.error("card-image error", error);

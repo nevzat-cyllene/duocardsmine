@@ -53,17 +53,13 @@ button, input, textarea { font: inherit; }
   }
   .tap-target { @apply inline-flex min-h-11 items-center justify-center rounded-2xl px-4 transition active:scale-[.98]; }
   .speak-btn {
-    @apply rounded-full p-1.5 text-[hsl(var(--icon-blue))] transition duration-100 ease-out;
+    @apply inline-flex items-center justify-center rounded-full p-0.5 text-[hsl(var(--icon-blue))] transition duration-100 ease-out;
     -webkit-tap-highlight-color: transparent;
-    /* Larger tap target without shifting layout */
-    min-width: 32px;
-    min-height: 32px;
     touch-action: manipulation;
   }
   .speak-btn:active {
-    transform: scale(0.78);
+    transform: scale(0.92);
     color: #0284c7;
-    background: rgba(56, 189, 248, 0.18);
   }
   .example-dotted {
     background-image: linear-gradient(to right, #cbd5e1 33%, rgba(255, 255, 255, 0) 0%);
