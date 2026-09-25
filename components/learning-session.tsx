@@ -63,29 +63,21 @@ function ExampleLine({ example, target, rate, lang }: { example: string; target:
 }
 
 function usePhonetic(word: string, stored: string | null, enabled: boolean) {
-  const [ipa, setIpa] = useState(stored || "");
+  const [ipa, setIpa] = useState("");
   useEffect(() => {
     if (!enabled) {
       setIpa("");
       return;
     }
-    setIpa(stored || "");
-    if (stored) return;
+    // Prefer live dictionary IPA; never keep AI-invented phonetics
+    setIpa("");
     const clean = word.trim();
     if (clean.length < 2) return;
     let cancelled = false;
     void (async () => {
-      try {
-        const token = clean.split(/\s+/)[0];
-        const response = await fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(token)}`);
-        if (!response.ok) return;
-        const data = await response.json() as Array<{ phonetic?: string; phonetics?: Array<{ text?: string }> }>;
-        const entry = data?.[0];
-        const text = entry?.phonetic || entry?.phonetics?.find((item) => item.text)?.text || "";
-        if (!cancelled && text) setIpa(text);
-      } catch {
-        /* optional */
-      }
+      const { fetchPhonetic } = await import("@/lib/phonetic");
+      const text = await fetchPhonetic(clean);
+      if (!cancelled) setIpa(text || "");
     })();
     return () => { cancelled = true; };
   }, [word, stored, enabled]);

@@ -33,10 +33,14 @@ export async function POST(request: Request) {
       "take cover → \"students ducking under wooden desks during a storm safety drill\";",
       "despise → \"a person turning away in disgust from a plate of spoiled food\".",
       "Never put letters, words, logos, or UI in the scene. Never invent an unrelated object.",
+      "phonetic: ALWAYS return an empty string \"\". IPA is filled by a real dictionary lookup — never invent pronunciation.",
       "JSON keys: target, translation, definition, definitionTurkish, partOfSpeech, phonetic, examples, synonyms (array), collocations (array), usageNote, usageNoteTurkish, cefrLevel, imageScene.",
     ].join(" ");
-    const result = await groqJson<EnrichedWord>(system, `Analyze this ${targetLanguage} word or phrase: ${target}`);
-    return NextResponse.json(normalizeEnrichedWord(result, target));
+    const result = normalizeEnrichedWord(await groqJson<EnrichedWord>(system, `Analyze this ${targetLanguage} word or phrase: ${target}`), target);
+    // Real US IPA from Free Dictionary — overwrite any model hallucination
+    const { fetchPhonetic } = await import("@/lib/phonetic");
+    const phonetic = await fetchPhonetic(target);
+    return NextResponse.json({ ...result, phonetic });
   } catch (error) {
     console.error("card-enrich error", error);
     return NextResponse.json({ error: "AI kelime açıklamasını oluşturamadı. Groq ayarlarını ve bağlantıyı kontrol et." }, { status: 502 });
