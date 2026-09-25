@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
 import { buildIllustrationPrompt, isLongPhrase } from "@/lib/card-image";
 import { readFile } from "fs/promises";
 import path from "path";
@@ -75,13 +74,9 @@ async function fetchPollinations(prompt: string, size: number, key: string): Pro
  */
 export async function GET(request: Request) {
   try {
-    const supabase = await createClient();
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-
     const { searchParams } = new URL(request.url);
     const target = (searchParams.get("target") || "").trim().slice(0, 80);
-    const scene = (searchParams.get("scene") || "").trim().slice(0, 160);
+    const scene = (searchParams.get("scene") || "").trim().slice(0, 160) || `${target} everyday meaning`;
     const meaning = (searchParams.get("meaning") || "").trim().slice(0, 80);
     const size = Math.min(512, Math.max(128, Number(searchParams.get("size") || 384) || 384));
 

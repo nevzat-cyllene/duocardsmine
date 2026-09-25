@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { PointerEvent, type ReactNode, SyntheticEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { PointerEvent, SyntheticEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BookOpen, Check, ChevronLeft, Keyboard, Languages, MessageCircle, Mic, Pencil, Plus, Settings } from "lucide-react";
 import { SpeakButton } from "@/components/speak-button";
 import { WordDetailModal, type EnrichedPayload } from "@/components/word-detail-modal";
@@ -104,14 +104,17 @@ function CardFaceImage({ src, size }: { src: string; size: "front" | "back" }) {
   );
 }
 
-/** Clean paper stack: two smaller sheets peek only at the top. No rotation, no side “line”. */
-function DeckWell({ children }: { children: ReactNode }) {
+function PeekCard({ card, rotate, showImage }: { card: Card; rotate: number; showImage: boolean }) {
+  const image = useCardImage(card.target, card.image_url, card.definition || undefined);
   return (
-    <div className="relative min-h-0 flex-1 px-1 pt-2">
-      <div aria-hidden className="pointer-events-none absolute left-[20%] right-[20%] top-0 h-2.5 rounded-t-[18px] bg-white ring-1 ring-[#E6EBF0]" />
-      <div aria-hidden className="pointer-events-none absolute left-[11%] right-[11%] top-[7px] h-2.5 rounded-t-[18px] bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)] ring-1 ring-[#E6EBF0]" />
-      <div className="relative z-10 mt-[14px] h-[calc(100%-14px)]">
-        {children}
+    <div
+      aria-hidden
+      className="pointer-events-none absolute inset-[10px] overflow-hidden rounded-[24px] border border-[#E2E7ED] bg-white shadow-[0_4px_16px_rgba(38,50,56,0.08)]"
+      style={{ transform: `rotate(${rotate}deg)`, transformOrigin: "50% 70%" }}
+    >
+      <div className="flex h-full flex-col items-center justify-center px-6">
+        {showImage ? <CardFaceImage src={image} size="front" /> : <div className="h-10" />}
+        <p className="mt-8 text-center text-[22px] font-medium leading-snug text-[#333]">{card.target}</p>
       </div>
     </div>
   );
@@ -227,7 +230,9 @@ export function LearningSession({
   const rate = options.slowAudio ? 0.65 : 0.92;
   const speakLang = accentToLang(options.accent);
   const phonetic = usePhonetic(card?.target || "", card?.phonetic || null, options.showPronunciation);
-  const imageScene = card ? (dictByTarget[card.target]?.imageScene || "") : "";
+  const imageScene = card
+    ? (dictByTarget[card.target]?.imageScene || card.definition || "")
+    : "";
   const image = useCardImage(
     card?.target || "",
     card?.image_url,
@@ -480,7 +485,13 @@ export function LearningSession({
         </div>
       </header>
 
-      <DeckWell>
+      <div className="relative min-h-0 flex-1 overflow-hidden">
+        {cards[index + 2] && (
+          <PeekCard card={cards[index + 2]} rotate={-8} showImage={options.showImages} />
+        )}
+        {cards[index + 1] && (
+          <PeekCard card={cards[index + 1]} rotate={7} showImage={options.showImages} />
+        )}
         <div
           key={card.id}
           onPointerDown={pointerDown}
@@ -503,7 +514,7 @@ export function LearningSession({
             opacity: exiting ? 0 : 1,
             transition: dragging ? "none" : "transform 160ms cubic-bezier(.2,.9,.3,1), opacity 160ms cubic-bezier(.2,.9,.3,1)",
           }}
-          className="relative z-10 h-full cursor-grab select-none touch-none active:cursor-grabbing"
+          className="absolute inset-[10px] z-10 cursor-grab select-none touch-none active:cursor-grabbing"
         >
           <div
             className="relative h-full w-full [transform-style:preserve-3d]"
@@ -585,7 +596,7 @@ export function LearningSession({
         >
           {t(language, "gotIt")}
         </div>
-      </DeckWell>
+      </div>
 
       <div className="flex shrink-0 items-center justify-between px-2 pb-2 pt-2">
         <button

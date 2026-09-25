@@ -5,13 +5,11 @@ let cachedAccent: Accent | null = null;
 let sharedAudio: HTMLAudioElement | null = null;
 let currentAudio: HTMLAudioElement | null = null;
 let speakToken = 0;
-let unlocked = false;
 
 const audioUrlCache = new Map<string, string>();
 const inflight = new Map<string, Promise<string | null>>();
 const MAX_AUDIO_CACHE = 80;
-const PERSISTENT_CACHE = "wordnest-neural-speech-v2";
-const SPEECH_VERSION = "v8-andrew-stream";
+const SPEECH_VERSION = "v9-andrew";
 
 function normLang(lang: string) {
   return (lang || "").toLowerCase().replace(/_/g, "-");
@@ -36,7 +34,6 @@ function scoreVoice(voice: SpeechSynthesisVoice, accent: Accent) {
     if (lang.startsWith("en-us")) score += 100;
     else if (lang === "en") score += 20;
     else if (isUkLocale(lang) || lang.startsWith("en-au")) score -= 120;
-    if (/\b(ryan|daniel|george|oliver|hazel|libby|sonia|serena)\b/.test(name)) score -= 80;
   } else {
     if (isUkLocale(lang)) score += 100;
     else if (lang === "en") score += 20;
@@ -101,19 +98,6 @@ function ensureVoicesLoaded() {
 
 if (typeof window !== "undefined") ensureVoicesLoaded();
 
-export function clearSpeechVoiceCache() {
-  cachedVoice = undefined;
-  cachedAccent = null;
-}
-
-export function listEnglishVoices(accent?: Accent) {
-  if (typeof window === "undefined" || !("speechSynthesis" in window)) return [];
-  ensureVoicesLoaded();
-  const voices = window.speechSynthesis.getVoices().filter((voice) => normLang(voice.lang).startsWith("en"));
-  if (!accent) return voices;
-  return [...voices].sort((a, b) => scoreVoice(b, accent) - scoreVoice(a, accent));
-}
-
 export function spokenText(value: string) {
   return value.replace(/\[[^\]]*\]/g, " ").replace(/\s+/g, " ").trim();
 }
@@ -127,20 +111,24 @@ function getSharedAudio() {
   return sharedAudio;
 }
 
-/** Call from the first tap so later autoplay (flip) is allowed. */
 export function unlockSpeech() {
-  if (typeof window === "undefined" || unlocked) return;
+  if (typeof window === "undefined") return;
+  if ("speechSynthesis" in window) {
+    window.speechSynthesis.cancel();
+    try { window.speechSynthesis.resume(); } catch { /* ignore */ }
+  }
   const audio = getSharedAudio();
   if (!audio) return;
-  unlocked = true;
   const prev = audio.src;
+  audio.muted = true;
   audio.src = "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
   void audio.play().then(() => {
     audio.pause();
+    audio.muted = false;
     audio.currentTime = 0;
     if (prev) audio.src = prev;
   }).catch(() => {
-    unlocked = false;
+    audio.muted = false;
   });
 }
 
@@ -167,11 +155,15 @@ function speakBrowserFallback(value: string, options?: { lang?: string; rate?: n
   window.speechSynthesis.speak(utterance);
 }
 
-function playSrc(src: string, token: number, value: string, options?: { lang?: string; rate?: number }) {
+function playBlob(url: string, token: number, value: string, options?: { lang?: string; rate?: number }) {
   const audio = getSharedAudio();
-  if (!audio) return;
+  if (!audio) {
+    speakBrowserFallback(value, options);
+    return;
+  }
+  audio.muted = false;
   audio.pause();
-  audio.src = src;
+  audio.src = url;
   currentAudio = audio;
   audio.onended = () => {
     if (currentAudio === audio) currentAudio = null;
@@ -179,18 +171,15 @@ function playSrc(src: string, token: number, value: string, options?: { lang?: s
   audio.onerror = () => {
     if (token === speakToken) speakBrowserFallback(value, options);
   };
-  const start = audio.play();
-  if (start) {
-    start.catch(() => {
-      if (token === speakToken) speakBrowserFallback(value, options);
-    });
-  }
+  void audio.play().catch(() => {
+    if (token === speakToken) speakBrowserFallback(value, options);
+  });
 }
 
 function rememberAudioUrl(key: string, url: string) {
-  if (audioUrlCache.has(key)) {
+  if (audioUrlCache.has(key) && audioUrlCache.get(key) !== url) {
     const old = audioUrlCache.get(key);
-    if (old && old !== url) URL.revokeObjectURL(old);
+    if (old) URL.revokeObjectURL(old);
   }
   audioUrlCache.set(key, url);
   while (audioUrlCache.size > MAX_AUDIO_CACHE) {
@@ -215,45 +204,8 @@ function cacheKeyFor(value: string, accent: Accent) {
 }
 
 function speechUrl(value: string, accent: Accent) {
-  const params = new URLSearchParams({
-    text: value,
-    accent,
-    v: SPEECH_VERSION,
-  });
+  const params = new URLSearchParams({ text: value, accent, v: SPEECH_VERSION });
   return `/api/speech?${params.toString()}`;
-}
-
-async function persistentResponse(url: string) {
-  if (typeof window === "undefined" || !("caches" in window)) return null;
-  try {
-    const cache = await window.caches.open(PERSISTENT_CACHE);
-    return await cache.match(url);
-  } catch {
-    return null;
-  }
-}
-
-async function persistResponse(url: string, response: Response) {
-  if (typeof window === "undefined" || !("caches" in window)) return;
-  try {
-    const cache = await window.caches.open(PERSISTENT_CACHE);
-    await cache.put(url, response);
-    const keys = await cache.keys();
-    if (keys.length > MAX_AUDIO_CACHE) {
-      await Promise.all(keys.slice(0, keys.length - MAX_AUDIO_CACHE).map((request) => cache.delete(request)));
-    }
-  } catch {
-    /* private mode */
-  }
-}
-
-async function responseToAudioUrl(response: Response, key: string) {
-  const contentType = response.headers.get("content-type") || "";
-  const blob = await response.blob();
-  if (!contentType.includes("audio") || blob.size < 800) return null;
-  const url = URL.createObjectURL(blob);
-  rememberAudioUrl(key, url);
-  return url;
 }
 
 async function fetchNeuralUrl(value: string, accent: Accent): Promise<string | null> {
@@ -261,21 +213,19 @@ async function fetchNeuralUrl(value: string, accent: Accent): Promise<string | n
   const hit = audioUrlCache.get(key);
   if (hit) return hit;
 
-  const pending = inflight.get(key);
-  if (pending) return pending;
+  const existing = inflight.get(key);
+  if (existing) return existing;
 
   const work = (async () => {
     try {
-      const url = speechUrl(value, accent);
-      const persisted = await persistentResponse(url);
-      if (persisted) return await responseToAudioUrl(persisted, key);
-
-      const response = await fetch(url, { cache: "force-cache" });
+      const response = await fetch(speechUrl(value, accent), { cache: "no-store" });
       if (!response.ok) return null;
-      const copy = response.clone();
-      const audioUrl = await responseToAudioUrl(response, key);
-      if (audioUrl) void persistResponse(url, copy);
-      return audioUrl;
+      const contentType = response.headers.get("content-type") || "";
+      const blob = await response.blob();
+      if (!contentType.includes("audio") || blob.size < 800) return null;
+      const url = URL.createObjectURL(blob);
+      rememberAudioUrl(key, url);
+      return url;
     } catch {
       return null;
     } finally {
@@ -290,8 +240,7 @@ async function fetchNeuralUrl(value: string, accent: Accent): Promise<string | n
 export function prefetchSpeech(rawValue: string, options?: { lang?: string }) {
   const value = spokenText(rawValue || "");
   if (!value || typeof window === "undefined") return Promise.resolve(null);
-  const accent = resolveAccent(options);
-  return fetchNeuralUrl(value, accent);
+  return fetchNeuralUrl(value, resolveAccent(options));
 }
 
 export async function prefetchSpeechQueue(rawValues: string[], options?: { lang?: string }) {
@@ -302,8 +251,8 @@ export async function prefetchSpeechQueue(rawValues: string[], options?: { lang?
 }
 
 /**
- * Andrew/Ryan plays on the same tap. Cached blob = instant.
- * Otherwise the <audio> streams /api/speech while Edge is still synthesizing.
+ * Cached Andrew plays immediately.
+ * Cold tap: browser voice starts on the same click (never silent), Andrew replaces it when the mp3 lands.
  */
 export function speakText(
   rawValue: string,
@@ -319,8 +268,17 @@ export function speakText(
   const accent = resolveAccent(options);
   const key = cacheKeyFor(value, accent);
   const cached = audioUrlCache.get(key);
-  const src = cached || speechUrl(value, accent);
 
-  playSrc(src, token, value, options);
-  if (!cached) void fetchNeuralUrl(value, accent);
+  if (cached) {
+    playBlob(cached, token, value, options);
+    return;
+  }
+
+  speakBrowserFallback(value, { ...options, lang: accentToLang(accent) });
+
+  void fetchNeuralUrl(value, accent).then((url) => {
+    if (token !== speakToken || !url) return;
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    playBlob(url, token, value, options);
+  });
 }

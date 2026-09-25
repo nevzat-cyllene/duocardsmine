@@ -1,6 +1,6 @@
 export const GENERIC_CARD_IMAGE = "/icons/generic-word.svg";
 
-const CACHE_PREFIX = "wordnest-img:v9:";
+const CACHE_PREFIX = "wordnest-img:v10:";
 
 export function isLongPhrase(target: string) {
   const text = target.trim();
@@ -65,13 +65,12 @@ export function buildIllustrationPrompt(
  */
 export function cardImageUrl(target: string, size = 512, scene?: string, meaningHint?: string) {
   if (!target.trim() || isLongPhrase(target)) return GENERIC_CARD_IMAGE;
-  if (!hasUsableScene(scene)) return GENERIC_CARD_IMAGE;
+  const sceneText = hasUsableScene(scene) ? scene!.trim() : `${target.trim()} everyday meaning`;
 
-  // Always same-origin so the server key is used (client bundles often lack NEXT_PUBLIC_*).
   const params = new URLSearchParams({
     target: target.trim().slice(0, 80),
     size: String(size),
-    scene: scene!.trim().slice(0, 160),
+    scene: sceneText.slice(0, 160),
   });
   if (meaningHint?.trim()) params.set("meaning", meaningHint.trim().slice(0, 80));
   return `/api/card-image?${params.toString()}`;
@@ -116,7 +115,7 @@ function isUsableCachedUrl(url: string) {
 }
 
 export function resolveCardImage(target: string, scene?: string, meaningHint?: string) {
-  if (!target.trim() || isLongPhrase(target) || !hasUsableScene(scene)) {
+  if (!target.trim() || isLongPhrase(target)) {
     return Promise.resolve(GENERIC_CARD_IMAGE);
   }
   const key = memoryKey(target, scene);

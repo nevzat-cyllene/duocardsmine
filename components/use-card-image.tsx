@@ -32,9 +32,7 @@ export function useCardImage(
 
   const [src, setSrc] = useState(() => {
     if (safeStored) return safeStored;
-    if (target.trim() && scene?.trim()) {
-      return cardImageUrl(target, 512, scene, meaningHint || undefined);
-    }
+    if (target.trim()) return cardImageUrl(target, 512, scene, meaningHint || undefined);
     return cardImageFallback();
   });
 
@@ -45,16 +43,6 @@ export function useCardImage(
     }
     if (safeStored && !scene?.trim()) {
       setSrc(safeStored);
-      return;
-    }
-    if (!scene?.trim()) {
-      // Keep a prior good image while enrich is still loading the scene.
-      if (safeStored) {
-        setSrc(safeStored);
-        return;
-      }
-      setSrc(cardImageFallback());
-      return;
     }
 
     let cancelled = false;

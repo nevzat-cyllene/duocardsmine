@@ -4,7 +4,14 @@ import { getSupabaseConfig } from "@/lib/supabase/config";
 
 export async function middleware(request: NextRequest) {
   const config = getSupabaseConfig();
-  if (!config || request.nextUrl.pathname === "/login" || request.nextUrl.pathname === "/register" || request.nextUrl.pathname === "/api/config/supabase") return NextResponse.next();
+  const pathname = request.nextUrl.pathname;
+  const publicPath =
+    pathname === "/login" ||
+    pathname === "/register" ||
+    pathname === "/api/config/supabase" ||
+    pathname === "/api/speech" ||
+    pathname === "/api/card-image";
+  if (!config || publicPath) return NextResponse.next();
   const response = NextResponse.next({ request });
   const supabase = createServerClient(config.url, config.key, { cookies: { getAll: () => request.cookies.getAll(), setAll: (cookiesToSet) => { cookiesToSet.forEach(({ name, value, options }) => { request.cookies.set(name, value); response.cookies.set(name, value, options); }); } } });
   const { data: { user } } = await supabase.auth.getUser();

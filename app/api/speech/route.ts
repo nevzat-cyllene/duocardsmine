@@ -1,4 +1,3 @@
-import { Readable } from "stream";
 import { NextResponse } from "next/server";
 import { MsEdgeTTS, OUTPUT_FORMAT } from "msedge-tts";
 
@@ -6,21 +5,26 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
 
-/** Mature charismatic General American / British neural voices. */
 const VOICES = {
   US: "en-US-AndrewNeural",
   UK: "en-GB-RyanNeural",
 } as const;
 
 const audioCache = new Map<string, { bytes: Buffer; at: number }>();
+const pending = new Map<string, Promise<Buffer>>();
 const CACHE_TTL_MS = 1000 * 60 * 60 * 6;
 const MAX_ENTRIES = 80;
 
-type WarmVoice = { voice: string; tts: MsEdgeTTS; at: number };
-let warm: WarmVoice | null = null;
+function streamToBuffer(stream: NodeJS.ReadableStream): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    stream.on("data", (chunk) => chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)));
+    stream.on("end", () => resolve(Buffer.concat(chunks)));
+    stream.on("error", reject);
+  });
+}
 
 function remember(key: string, bytes: Buffer) {
-  if (!bytes.length) return;
   audioCache.set(key, { bytes, at: Date.now() });
   while (audioCache.size > MAX_ENTRIES) {
     const first = audioCache.keys().next().value;
@@ -29,107 +33,66 @@ function remember(key: string, bytes: Buffer) {
   }
 }
 
-async function readyTts(voice: string) {
-  if (warm && warm.voice === voice && Date.now() - warm.at < 90_000) {
-    warm.at = Date.now();
-    return warm.tts;
-  }
-  try { warm?.tts.close(); } catch { /* ignore */ }
+async function synthesize(text: string, voice: string) {
   const tts = new MsEdgeTTS();
-  await tts.setMetadata(voice, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
-  warm = { voice, tts, at: Date.now() };
-  return tts;
+  try {
+    await tts.setMetadata(voice, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
+    const { audioStream } = tts.toStream(text, { rate: "default", pitch: "default" });
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
+    const audio = await Promise.race([
+      streamToBuffer(audioStream),
+      new Promise<Buffer>((_, reject) => {
+        timeoutId = setTimeout(() => reject(new Error("TTS timeout")), 10_000);
+      }),
+    ]).finally(() => {
+      if (timeoutId) clearTimeout(timeoutId);
+    });
+    if (!audio.length) throw new Error("Empty audio");
+    return audio;
+  } finally {
+    try { tts.close(); } catch { /* ignore */ }
+  }
 }
 
-function nodeToWeb(stream: Readable, onComplete: (bytes: Buffer) => void, onFail: () => void) {
-  const chunks: Buffer[] = [];
-  return new ReadableStream<Uint8Array>({
-    start(controller) {
-      stream.on("data", (chunk) => {
-        const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-        chunks.push(buf);
-        controller.enqueue(new Uint8Array(buf));
-      });
-      stream.on("end", () => {
-        onComplete(Buffer.concat(chunks));
-        controller.close();
-      });
-      stream.on("error", (error) => {
-        onFail();
-        controller.error(error);
-      });
-    },
-    cancel() {
-      onFail();
-      stream.destroy();
-    },
-  });
-}
-
-function cachedResponse(bytes: Buffer) {
+function audioResponse(bytes: Buffer, cacheState: "hit" | "miss" | "shared") {
   return new NextResponse(new Uint8Array(bytes), {
     status: 200,
     headers: {
       "Content-Type": "audio/mpeg",
       "Content-Length": String(bytes.length),
       "Cache-Control": "public, max-age=2592000, immutable",
-      "X-Speech-Cache": "hit",
+      "X-Speech-Cache": cacheState,
     },
   });
 }
 
 export async function GET(request: Request) {
-  let usedWarm = true;
   try {
-    const requestUrl = new URL(request.url);
-    const text = (requestUrl.searchParams.get("text") || "").trim().slice(0, 220);
+    const { searchParams } = new URL(request.url);
+    const text = (searchParams.get("text") || "").trim().slice(0, 220);
     if (!text) return NextResponse.json({ error: "Missing text" }, { status: 400 });
 
-    const accent = requestUrl.searchParams.get("accent") === "UK" ? "UK" : "US";
+    const accent = searchParams.get("accent") === "UK" ? "UK" : "US";
     const voice = VOICES[accent];
     const cacheKey = `${accent}|${text}`;
     const cached = audioCache.get(cacheKey);
     if (cached && Date.now() - cached.at < CACHE_TTL_MS) {
-      return cachedResponse(cached.bytes);
+      return audioResponse(cached.bytes, "hit");
     }
 
-    let tts: MsEdgeTTS;
-    try {
-      tts = await readyTts(voice);
-    } catch {
-      usedWarm = false;
-      try { warm?.tts.close(); } catch { /* ignore */ }
-      warm = null;
-      tts = await readyTts(voice);
-    }
+    const existing = pending.get(cacheKey);
+    if (existing) return audioResponse(await existing, "shared");
 
-    const { audioStream } = tts.toStream(text, {
-      rate: "default",
-      pitch: "default",
-    });
-
-    const webStream = nodeToWeb(
-      audioStream,
-      (bytes) => remember(cacheKey, bytes),
-      () => {
-        if (!usedWarm) return;
-        try { warm?.tts.close(); } catch { /* ignore */ }
-        warm = null;
-      },
-    );
-
-    return new NextResponse(webStream, {
-      status: 200,
-      headers: {
-        "Content-Type": "audio/mpeg",
-        "Cache-Control": "public, max-age=2592000, immutable",
-        "X-Speech-Cache": "miss",
-      },
-    });
+    const work = synthesize(text, voice)
+      .then((audio) => {
+        remember(cacheKey, audio);
+        return audio;
+      })
+      .finally(() => pending.delete(cacheKey));
+    pending.set(cacheKey, work);
+    return audioResponse(await work, "miss");
   } catch (error) {
     console.error("speech error", error);
-    try { warm?.tts.close(); } catch { /* ignore */ }
-    warm = null;
     return NextResponse.json({ error: "Speech failed" }, { status: 500 });
   }
 }
