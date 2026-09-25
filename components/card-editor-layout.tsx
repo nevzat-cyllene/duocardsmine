@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useRef, useState } from "react";
-import { Folder, ImagePlus, Languages } from "lucide-react";
+import { Folder, ImagePlus, Languages, Loader2 } from "lucide-react";
 import { SpeakButton } from "@/components/speak-button";
 import { useLanguage } from "@/components/language-provider";
 import { t } from "@/lib/i18n";
@@ -183,20 +183,14 @@ export function CardEditorLayout({
             />
             <button
               type="button"
-              aria-label="Lookup word"
+              aria-label={lookingUp ? "Searching…" : "Lookup word"}
               aria-busy={lookingUp || undefined}
               disabled={!target.trim()}
               onClick={() => onLookupTarget?.()}
-              className="relative flex h-7 w-7 shrink-0 items-center justify-center text-[#00AEEF] transition active:scale-90 disabled:opacity-40"
+              className="relative flex h-8 w-8 shrink-0 items-center justify-center text-[#00AEEF] transition active:scale-90 disabled:opacity-40"
             >
               {lookingUp ? (
-                <>
-                  <span
-                    aria-hidden
-                    className="absolute inset-0 animate-spin rounded-full border-2 border-[#00AEEF]/25 border-t-[#00AEEF]"
-                  />
-                  <Languages size={18} strokeWidth={1.9} className="relative" />
-                </>
+                <Loader2 size={24} strokeWidth={2.2} className="animate-spin" />
               ) : (
                 <Languages size={24} strokeWidth={1.9} />
               )}
@@ -235,12 +229,17 @@ export function CardEditorLayout({
             />
             <button
               type="button"
-              aria-label="Lookup translation"
-              disabled={lookingUp || !target.trim()}
+              aria-label={lookingUp ? "Searching…" : "Lookup translation"}
+              aria-busy={lookingUp || undefined}
+              disabled={!target.trim()}
               onClick={() => (onLookupNative || onLookupTarget)?.()}
-              className="text-[#C5CDD5] transition active:scale-90 disabled:opacity-60"
+              className="relative flex h-8 w-8 shrink-0 items-center justify-center text-[#C5CDD5] transition active:scale-90 disabled:opacity-60"
             >
-              <Languages size={24} strokeWidth={1.9} />
+              {lookingUp ? (
+                <Loader2 size={24} strokeWidth={2.2} className="animate-spin text-[#00AEEF]" />
+              ) : (
+                <Languages size={24} strokeWidth={1.9} />
+              )}
             </button>
           </div>
         </label>

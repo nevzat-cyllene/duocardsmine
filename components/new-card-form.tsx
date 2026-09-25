@@ -38,7 +38,7 @@ export function NewCardForm() {
   const [error, setError] = useState("");
   const [duplicateId, setDuplicateId] = useState<string | null>(null);
   const [duplicateBusy, setDuplicateBusy] = useState(false);
-  const [translating, setTranslating] = useState(false);
+  const [lookingUp, setLookingUp] = useState(false);
   const translateId = useRef(0);
   const enrichId = useRef(0);
   const duplicateCheckId = useRef(0);
@@ -93,21 +93,16 @@ export function NewCardForm() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [target]);
 
-  // Instant translation — spinner on translate icon until the meaning arrives
+  // Instant translation — spinner on the translate icon until the meaning lands
   useEffect(() => {
     const value = target.trim();
     if (value.length < 2) {
       if (!translationEdited.current) setTranslation("");
-      setTranslating(false);
+      setLookingUp(false);
       return;
     }
-    if (translationEdited.current) {
-      setTranslating(false);
-      return;
-    }
-    setTranslating(true);
-    if (!translationEdited.current) setTranslation("");
     const id = ++translateId.current;
+    setLookingUp(true);
     const timer = window.setTimeout(async () => {
       try {
         const response = await fetch("/api/translate", {
@@ -121,9 +116,9 @@ export function NewCardForm() {
       } catch {
         /* enrich may still fill translation */
       } finally {
-        if (id === translateId.current) setTranslating(false);
+        if (id === translateId.current) setLookingUp(false);
       }
-    }, 180);
+    }, 100);
     return () => window.clearTimeout(timer);
   }, [target, nativeLanguage, targetLanguage]);
 
@@ -154,6 +149,44 @@ export function NewCardForm() {
     }, 500);
     return () => window.clearTimeout(timer);
   }, [target]);
+
+  async function lookupTarget() {
+    const value = target.trim();
+    if (value.length < 2) return;
+    translationEdited.current = false;
+    setLookingUp(true);
+    setError("");
+    const translateRequestId = ++translateId.current;
+    const enrichRequestId = ++enrichId.current;
+    try {
+      const [translateRes, enrichRes] = await Promise.all([
+        fetch("/api/translate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text: value, from: targetLanguage || "en", to: nativeLanguage || "tr" }),
+        }),
+        fetch("/api/ai/card-enrich", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ target: value }),
+        }),
+      ]);
+      const translateData = await translateRes.json();
+      const enrichData = await enrichRes.json();
+      if (translateRequestId !== translateId.current) return;
+      if (enrichRes.ok) {
+        if (enrichRequestId === enrichId.current) setEnriched(enrichData);
+        if (enrichData.translation) setTranslation(enrichData.translation);
+        else if (translateData.translation) setTranslation(translateData.translation);
+      } else if (translateData.translation) {
+        setTranslation(translateData.translation);
+      }
+    } catch {
+      /* keep current */
+    } finally {
+      if (translateRequestId === translateId.current) setLookingUp(false);
+    }
+  }
 
   function chooseExample(english: string) {
     setSentence(english);
@@ -265,27 +298,9 @@ export function NewCardForm() {
       }}
       onTranslationChange={(value) => { translationEdited.current = true; setTranslation(value); }}
       onExampleChange={setSentence}
-      onLookupTarget={() => {
-        translationEdited.current = false;
-        const value = target.trim();
-        if (value.length < 2) return;
-        setTranslating(true);
-        void (async () => {
-          try {
-            const response = await fetch("/api/ai/card-enrich", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ target: value }),
-            });
-            const data = await response.json();
-            if (!response.ok) return;
-            setEnriched(data);
-            if (data.translation) setTranslation(data.translation);
-          } catch { /* keep current */ }
-          finally { setTranslating(false); }
-        })();
-      }}
-      lookingUp={translating}
+      onLookupTarget={() => void lookupTarget()}
+      onLookupNative={() => void lookupTarget()}
+      lookingUp={lookingUp}
       exampleChips={chips}
       selectedExample={sentence}
       onChooseExample={chooseExample}
