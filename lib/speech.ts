@@ -9,36 +9,53 @@ let speakToken = 0;
 const audioUrlCache = new Map<string, string>();
 const MAX_AUDIO_CACHE = 40;
 
-/** Prefer mature neural male voices; demote robotic / young / female defaults. */
+function localeMatches(lang: string, accent: Accent) {
+  const value = lang.toLowerCase();
+  if (accent === "US") return value.startsWith("en-us") || value === "en";
+  return value.startsWith("en-gb") || value.startsWith("en-uk");
+}
+
+/** Prefer mature male voices in the REQUESTED accent only — never pick UK for US. */
 function scoreVoice(voice: SpeechSynthesisVoice, accent: Accent) {
   const name = voice.name.toLowerCase();
   const lang = voice.lang.toLowerCase();
   let score = 0;
 
   if (accent === "US") {
-    if (lang.startsWith("en-us")) score += 50;
-    else if (lang.startsWith("en")) score += 10;
+    if (lang.startsWith("en-us")) score += 80;
+    else if (lang === "en") score += 15;
+    else if (lang.startsWith("en-gb") || lang.startsWith("en-uk") || lang.startsWith("en-au")) score -= 200;
+    // UK-named voices must never win for US
+    if (/\b(ryan|daniel|george|thomas|oliver|thomas|hazel|susan|libby|sonia|serena)\b/.test(name)) score -= 150;
   } else {
-    if (lang.startsWith("en-gb")) score += 50;
-    else if (lang.startsWith("en")) score += 10;
+    if (lang.startsWith("en-gb") || lang.startsWith("en-uk")) score += 80;
+    else if (lang === "en") score += 15;
+    else if (lang.startsWith("en-us")) score -= 200;
+    if (/\b(andrew|guy|davis|eric|christopher|tony|steffan)\b/.test(name)) score -= 80;
   }
 
-  const matureMale = [
-    "microsoft andrew", "andrew neural", "andrew online", "andrew",
-    "microsoft brian", "brian neural", "brian online", "brian",
-    "microsoft christopher", "christopher",
-    "microsoft guy", "guy neural", "guy online", "guy",
-    "microsoft eric", "eric",
-    "microsoft ryan", "ryan neural", "ryan",
-    "microsoft davis", "davis",
-    "microsoft tony", "tony",
-    "microsoft george", "george",
-    "microsoft thomas", "thomas",
-    "microsoft roger", "roger",
-    "microsoft steffan", "steffan",
-    "google us english male", "google uk english male",
-    "daniel", "alex",
-  ];
+  const matureMale =
+    accent === "US"
+      ? [
+          "microsoft andrew", "andrew neural", "andrew online", "andrew",
+          "microsoft guy", "guy neural", "guy",
+          "microsoft davis", "davis",
+          "microsoft christopher", "christopher",
+          "microsoft eric", "eric",
+          "microsoft tony", "tony",
+          "microsoft steffan", "steffan",
+          "google us english male",
+          "alex",
+        ]
+      : [
+          "microsoft ryan", "ryan neural", "ryan",
+          "microsoft thomas", "thomas",
+          "microsoft george", "george",
+          "microsoft roger", "roger",
+          "google uk english male",
+          "daniel",
+        ];
+
   for (const hint of matureMale) {
     if (name.includes(hint)) {
       score += 120;
@@ -68,8 +85,19 @@ function scoreVoice(voice: SpeechSynthesisVoice, accent: Accent) {
 function pickVoice(accent: Accent): SpeechSynthesisVoice | null {
   if (typeof window === "undefined" || !("speechSynthesis" in window)) return null;
   if (cachedVoice !== undefined && cachedAccent === accent) return cachedVoice;
-  const voices = window.speechSynthesis.getVoices();
-  if (!voices.length) return null;
+  const voices = window.speechSynthesis.getVoices().filter((voice) => {
+    const lang = voice.lang.toLowerCase();
+    if (!lang.startsWith("en")) return false;
+    // Hard filter: wrong country locale out
+    if (accent === "US" && (lang.startsWith("en-gb") || lang.startsWith("en-uk") || lang.startsWith("en-au"))) return false;
+    if (accent === "UK" && lang.startsWith("en-us")) return false;
+    return true;
+  });
+  if (!voices.length) {
+    cachedVoice = null;
+    cachedAccent = accent;
+    return null;
+  }
   const ranked = [...voices].sort((a, b) => scoreVoice(b, accent) - scoreVoice(a, accent));
   cachedVoice = ranked[0] || null;
   cachedAccent = accent;
@@ -122,12 +150,15 @@ function speakBrowserFallback(value: string, options?: { lang?: string; rate?: n
   ensureVoicesLoaded();
   const settings = readLearnOptions();
   const accent = settings.accent;
+  const voice = pickVoice(accent);
+  // If we can't find a matching-locale voice, stay silent rather than speak UK for US.
+  if (!voice || !localeMatches(voice.lang, accent)) return;
+
   const utterance = new SpeechSynthesisUtterance(value);
   utterance.lang = options?.lang || accentToLang(accent);
   utterance.rate = options?.rate ?? (settings.slowAudio ? 0.65 : 0.92);
   utterance.pitch = 1;
-  const voice = pickVoice(accent);
-  if (voice) utterance.voice = voice;
+  utterance.voice = voice;
   window.speechSynthesis.speak(utterance);
 }
 
@@ -162,8 +193,8 @@ function rememberAudioUrl(key: string, url: string) {
 }
 
 /**
- * Premium path: mature male neural TTS from /api/speech (Guy US / Ryan UK).
- * Fallback: browser voice if API is slow/fails. Cached clips replay instantly.
+ * Premium path: en-US-AndrewNeural (General American) / en-GB-RyanNeural.
+ * No early browser bridge — that was sneaking in UK system voices.
  */
 export function speakText(rawValue: string, options?: { lang?: string; rate?: number; force?: boolean }) {
   const value = spokenText(rawValue || "");
@@ -173,22 +204,20 @@ export function speakText(rawValue: string, options?: { lang?: string; rate?: nu
 
   stopAll();
   const token = ++speakToken;
-  const accent = settings.accent;
-  const key = `v2|${accent}|${value}`;
+  // Prefer explicit lang from caller; default US
+  const accent: Accent =
+    options?.lang?.toLowerCase().startsWith("en-gb") || options?.lang?.toLowerCase().startsWith("en-uk")
+      ? "UK"
+      : settings.accent === "UK" && !options?.lang
+        ? "UK"
+        : "US";
+  const key = `v3-andrew|${accent}|${value}`;
 
   const cached = audioUrlCache.get(key);
   if (cached) {
     playBlobUrl(cached, token, value, options);
     return;
   }
-
-  // Don't leave the user in silence while Edge TTS generates — bridge with browser voice.
-  let usedBridge = false;
-  const bridgeTimer = window.setTimeout(() => {
-    if (token !== speakToken) return;
-    usedBridge = true;
-    speakBrowserFallback(value, options);
-  }, 280);
 
   void (async () => {
     try {
@@ -198,16 +227,12 @@ export function speakText(rawValue: string, options?: { lang?: string; rate?: nu
       if (!response.ok) throw new Error("speech api");
       const blob = await response.blob();
       if (token !== speakToken) return;
-      window.clearTimeout(bridgeTimer);
       const url = URL.createObjectURL(blob);
       rememberAudioUrl(key, url);
-      // Swap to neural when ready (even if bridge already started).
-      if (usedBridge) stopAll();
       if (token !== speakToken) return;
       playBlobUrl(url, token, value, options);
     } catch {
-      window.clearTimeout(bridgeTimer);
-      if (token === speakToken && !usedBridge) speakBrowserFallback(value, options);
+      if (token === speakToken) speakBrowserFallback(value, { ...options, lang: accentToLang(accent) });
     }
   })();
 }

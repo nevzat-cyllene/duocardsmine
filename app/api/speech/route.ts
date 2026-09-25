@@ -6,9 +6,9 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
 
-/** Neutral General American / British male neural voices (not regional). */
+/** Charismatic General American male / British male (Edge neural). */
 const VOICES = {
-  US: "en-US-GuyNeural",
+  US: "en-US-AndrewNeural",
   UK: "en-GB-RyanNeural",
 } as const;
 
