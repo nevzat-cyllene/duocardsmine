@@ -1,16 +1,28 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { MsEdgeTTS, OUTPUT_FORMAT } from "msedge-tts";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 30;
 
-/** Mature male neural voices via StreamElements (Amazon Polly under the hood). */
+/** Mature charismatic male neural voices (Microsoft Edge Read Aloud). */
 const VOICES = {
-  US: "Matthew", // calm adult US male
-  UK: "Brian", // classic mature UK male
+  US: "en-US-AndrewNeural",
+  UK: "en-GB-RyanNeural",
 } as const;
 
+function streamToBuffer(stream: NodeJS.ReadableStream): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    stream.on("data", (chunk) => chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)));
+    stream.on("end", () => resolve(Buffer.concat(chunks)));
+    stream.on("error", reject);
+  });
+}
+
 export async function GET(request: Request) {
+  let tts: MsEdgeTTS | null = null;
   try {
     const supabase = await createClient();
     const { data: { user } } = await supabase.auth.getUser();
@@ -22,18 +34,22 @@ export async function GET(request: Request) {
 
     const accent = searchParams.get("accent") === "UK" ? "UK" : "US";
     const voice = VOICES[accent];
-    const upstream = `https://api.streamelements.com/kappa/v2/speech?voice=${encodeURIComponent(voice)}&text=${encodeURIComponent(text)}`;
-    const response = await fetch(upstream, {
-      headers: { Accept: "audio/mpeg" },
-      cache: "force-cache",
-      next: { revalidate: 60 * 60 * 24 },
+
+    tts = new MsEdgeTTS();
+    await tts.setMetadata(voice, OUTPUT_FORMAT.AUDIO_24KHZ_96KBITRATE_MONO_MP3);
+    const { audioStream } = tts.toStream(text, {
+      rate: "-5%",
+      pitch: "-2Hz",
     });
-    if (!response.ok) {
-      return NextResponse.json({ error: "Speech upstream failed" }, { status: 502 });
+    const audio = await streamToBuffer(audioStream);
+    tts.close();
+    tts = null;
+
+    if (!audio.length) {
+      return NextResponse.json({ error: "Empty audio" }, { status: 502 });
     }
 
-    const audio = await response.arrayBuffer();
-    return new NextResponse(audio, {
+    return new NextResponse(new Uint8Array(audio), {
       status: 200,
       headers: {
         "Content-Type": "audio/mpeg",
@@ -42,6 +58,7 @@ export async function GET(request: Request) {
     });
   } catch (error) {
     console.error("speech error", error);
+    try { tts?.close(); } catch { /* ignore */ }
     return NextResponse.json({ error: "Speech failed" }, { status: 500 });
   }
 }
