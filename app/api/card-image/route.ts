@@ -28,16 +28,16 @@ export async function GET(request: Request) {
     const meaning = (searchParams.get("meaning") || "").trim().slice(0, 80);
     const size = Math.min(768, Math.max(128, Number(searchParams.get("size") || 512) || 512));
 
-    if (!target || isLongPhrase(target) || scene.length < 8) {
-      return NextResponse.redirect(new URL("/icons/generic-word.svg", request.url), 302);
-    }
-
     const key = (
       process.env.POLLINATIONS_API_KEY ||
       process.env.POLLINATIONS_KEY ||
       process.env.NEXT_PUBLIC_POLLINATIONS_API_KEY ||
       ""
     ).trim();
+
+    if (!target || isLongPhrase(target) || scene.length < 8) {
+      return NextResponse.redirect(new URL("/icons/generic-word.svg", request.url), 302);
+    }
 
     const prompt = buildIllustrationPrompt(target, scene, meaning || undefined);
     const params = new URLSearchParams({

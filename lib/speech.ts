@@ -205,9 +205,9 @@ export function speakText(rawValue: string, options?: { lang?: string; rate?: nu
       const response = await fetch(
         `/api/speech?text=${encodeURIComponent(value)}&accent=${encodeURIComponent(accent)}`,
       );
-      if (!response.ok) throw new Error("speech api");
       const contentType = response.headers.get("content-type") || "";
       const blob = await response.blob();
+      if (!response.ok) throw new Error(`speech api ${response.status}`);
       if (token !== speakToken) return;
       if (!contentType.includes("audio") || blob.size < 800) throw new Error("bad audio");
       const url = URL.createObjectURL(blob);

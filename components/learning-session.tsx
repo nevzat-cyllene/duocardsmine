@@ -455,21 +455,16 @@ export function LearningSession({
       </header>
 
       <div className="relative min-h-0 flex-1 px-1 pt-2 [perspective:1400px]">
-        {/* Fanned deck: cards stick out left/right like a loose stack */}
+        {/* Loose stack: two cards peeking out left/right; no middle slab (it read as a stray line) */}
         <div
           aria-hidden
-          className="pointer-events-none absolute inset-x-1 top-6 bottom-1 z-0 rounded-[18px] border border-[#C5CDD6] bg-[#F7F9FB] shadow-[0_8px_18px_rgba(0,0,0,0.08)]"
-          style={{ transform: "rotate(-8deg) translateX(-14px)" }}
+          className="pointer-events-none absolute inset-x-3 top-3 bottom-1 z-0 rounded-[18px] border border-[#C9D1DA] bg-[#F9FAFB] shadow-[0_6px_16px_rgba(0,0,0,0.07)]"
+          style={{ transform: "rotate(-5deg) translateX(-8px)", transformOrigin: "50% 60%" }}
         />
         <div
           aria-hidden
-          className="pointer-events-none absolute inset-x-1 top-4 bottom-0 z-0 rounded-[18px] border border-[#B7C0CA] bg-white shadow-[0_10px_20px_rgba(0,0,0,0.1)]"
-          style={{ transform: "rotate(7deg) translateX(16px)" }}
-        />
-        <div
-          aria-hidden
-          className="pointer-events-none absolute inset-x-2 top-2 bottom-0 z-0 rounded-[18px] border border-[#D0D7DE] bg-white shadow-[0_4px_12px_rgba(0,0,0,0.06)]"
-          style={{ transform: "rotate(-2.4deg)" }}
+          className="pointer-events-none absolute inset-x-3 top-2 bottom-0 z-0 rounded-[18px] border border-[#C0C8D2] bg-white shadow-[0_8px_18px_rgba(0,0,0,0.09)]"
+          style={{ transform: "rotate(4.5deg) translateX(9px)", transformOrigin: "50% 60%" }}
         />
 
         <div
