@@ -12,7 +12,7 @@ export async function groqJson<T>(system: string, user: string): Promise<T> {
       response_format: { type: "json_object" },
       messages: [{ role: "system", content: system }, { role: "user", content: user }],
     }),
-    signal: AbortSignal.timeout(30000),
+    signal: AbortSignal.timeout(45000),
   });
   if (!response.ok) throw new Error(`Groq request failed (${response.status}).`);
   const body = await response.json() as { choices?: Array<{ message?: { content?: string } }> };

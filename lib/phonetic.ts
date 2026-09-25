@@ -47,7 +47,7 @@ export async function fetchPhonetic(word: string): Promise<string> {
   try {
     const response = await fetch(
       `https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(clean)}`,
-      { next: { revalidate: 60 * 60 * 24 } },
+      { signal: AbortSignal.timeout(2500) },
     );
     if (!response.ok) return "";
     const data = (await response.json()) as DictEntry[];

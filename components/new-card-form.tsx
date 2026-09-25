@@ -39,6 +39,7 @@ export function NewCardForm() {
   const [duplicateId, setDuplicateId] = useState<string | null>(null);
   const [duplicateBusy, setDuplicateBusy] = useState(false);
   const [lookingUp, setLookingUp] = useState(false);
+  const [examplesLoading, setExamplesLoading] = useState(false);
   const translateId = useRef(0);
   const enrichId = useRef(0);
   const duplicateCheckId = useRef(0);
@@ -127,9 +128,11 @@ export function NewCardForm() {
     const value = target.trim();
     if (value.length < 2) {
       setEnriched(null);
+      setExamplesLoading(false);
       return;
     }
     const id = ++enrichId.current;
+    setExamplesLoading(true);
     const timer = window.setTimeout(async () => {
       setError("");
       try {
@@ -143,18 +146,32 @@ export function NewCardForm() {
         if (!response.ok) throw new Error(data.error || "Enrich failed");
         setEnriched(data);
         if (!translationEdited.current && data.translation) setTranslation(data.translation);
-      } catch {
-        /* keep instant translation; dictionary appears when ready */
+        if (!Array.isArray(data.examples) || data.examples.length === 0) {
+          setError(language === "tr" ? "Örnek cümleler gelmedi, tekrar dene (çeviri ikonu)." : "No example sentences returned — tap the translate icon again.");
+        }
+      } catch (caught) {
+        if (id === enrichId.current) {
+          setError(
+            caught instanceof Error
+              ? caught.message
+              : language === "tr"
+                ? "Örnek cümleler alınamadı."
+                : "Could not load example sentences.",
+          );
+        }
+      } finally {
+        if (id === enrichId.current) setExamplesLoading(false);
       }
-    }, 500);
+    }, 450);
     return () => window.clearTimeout(timer);
-  }, [target]);
+  }, [target, language]);
 
   async function lookupTarget() {
     const value = target.trim();
     if (value.length < 2) return;
     translationEdited.current = false;
     setLookingUp(true);
+    setExamplesLoading(true);
     setError("");
     const translateRequestId = ++translateId.current;
     const enrichRequestId = ++enrichId.current;
@@ -178,13 +195,18 @@ export function NewCardForm() {
         if (enrichRequestId === enrichId.current) setEnriched(enrichData);
         if (enrichData.translation) setTranslation(enrichData.translation);
         else if (translateData.translation) setTranslation(translateData.translation);
-      } else if (translateData.translation) {
-        setTranslation(translateData.translation);
+        if (!Array.isArray(enrichData.examples) || enrichData.examples.length === 0) {
+          setError(language === "tr" ? "Örnek cümleler gelmedi." : "No example sentences returned.");
+        }
+      } else {
+        if (translateData.translation) setTranslation(translateData.translation);
+        setError(enrichData.error || (language === "tr" ? "Örnek cümleler alınamadı." : "Could not load examples."));
       }
     } catch {
-      /* keep current */
+      setError(language === "tr" ? "Örnek cümleler alınamadı." : "Could not load examples.");
     } finally {
       if (translateRequestId === translateId.current) setLookingUp(false);
+      if (enrichRequestId === enrichId.current) setExamplesLoading(false);
     }
   }
 
@@ -299,6 +321,7 @@ export function NewCardForm() {
       onLookupTarget={() => void lookupTarget()}
       onLookupNative={() => void lookupTarget()}
       lookingUp={lookingUp}
+      examplesLoading={examplesLoading}
       exampleChips={chips}
       selectedExample={sentence}
       onChooseExample={chooseExample}

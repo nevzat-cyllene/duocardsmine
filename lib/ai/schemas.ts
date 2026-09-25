@@ -25,7 +25,13 @@ export function normalizeEnrichedWord(value: unknown, target: string): EnrichedW
     definitionTurkish: String(item.definitionTurkish || ""),
     partOfSpeech: String(item.partOfSpeech || ""),
     phonetic: String(item.phonetic || ""),
-    examples: examples.slice(0, 3).map((example) => { const row = example as Record<string, unknown>; return { english: String(row.english || ""), turkish: String(row.turkish || "") }; }).filter((example) => example.english),
+    examples: examples.slice(0, 3).map((example) => {
+      const row = example as Record<string, unknown>;
+      return {
+        english: String(row.english || row.sentence || row.en || row.example || "").trim(),
+        turkish: String(row.turkish || row.tr || row.translation || "").trim(),
+      };
+    }).filter((example) => example.english),
     synonyms: Array.isArray(item.synonyms) ? item.synonyms.map(String).slice(0, 8) : [],
     collocations: Array.isArray(item.collocations) ? item.collocations.map(String).slice(0, 8) : [],
     usageNote: String(item.usageNote || ""),
