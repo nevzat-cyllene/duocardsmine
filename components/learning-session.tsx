@@ -477,7 +477,8 @@ export function LearningSession({
           onPointerMove={pointerMove}
           onPointerUp={pointerUp}
           onPointerCancel={pointerUp}
-          onClick={() => {
+          onClick={(event) => {
+            if ((event.target as HTMLElement | null)?.closest("button, a, .speak-btn, input, textarea")) return;
             if (Math.abs(dragX) < 8 && !exiting) {
               onInteract?.();
               setFlipped((value) => !value);
