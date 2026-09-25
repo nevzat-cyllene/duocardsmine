@@ -98,6 +98,11 @@ function ensureVoicesLoaded() {
 
 if (typeof window !== "undefined") ensureVoicesLoaded();
 
+export function clearSpeechVoiceCache() {
+  cachedVoice = undefined;
+  cachedAccent = null;
+}
+
 export function spokenText(value: string) {
   return value.replace(/\[[^\]]*\]/g, " ").replace(/\s+/g, " ").trim();
 }

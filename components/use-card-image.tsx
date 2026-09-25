@@ -32,7 +32,7 @@ export function useCardImage(
 
   const [src, setSrc] = useState(() => {
     if (safeStored) return safeStored;
-    if (target.trim()) return cardImageUrl(target, 512, scene, meaningHint || undefined);
+    if (target.trim()) return cardImageUrl(target, 512, scene || undefined, meaningHint || undefined);
     return cardImageFallback();
   });
 
@@ -46,9 +46,9 @@ export function useCardImage(
     }
 
     let cancelled = false;
-    const next = cardImageUrl(target, 512, scene, meaningHint || undefined);
+    const next = cardImageUrl(target, 512, scene || undefined, meaningHint || undefined);
     setSrc(next);
-    void resolveCardImage(target, scene, meaningHint || undefined).then((url) => {
+    void resolveCardImage(target, scene || undefined, meaningHint || undefined).then((url) => {
       if (!cancelled) setSrc(url);
     });
     return () => {
