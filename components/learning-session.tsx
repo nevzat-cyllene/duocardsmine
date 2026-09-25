@@ -8,7 +8,7 @@ import { WordDetailModal, type EnrichedPayload } from "@/components/word-detail-
 import { LearnOptionsModal } from "@/components/learn-options-modal";
 import { useCardImage } from "@/components/use-card-image";
 import { useLanguage } from "@/components/language-provider";
-import { speakText, spokenText } from "@/lib/speech";
+import { speakText, spokenText, prefetchSpeech } from "@/lib/speech";
 import { highlightTarget } from "@/lib/highlight";
 import { cardImageFallback } from "@/lib/card-image";
 import {
@@ -214,18 +214,23 @@ export function LearningSession({
   const rate = options.slowAudio ? 0.65 : 0.92;
   const speakLang = accentToLang(options.accent);
   const phonetic = usePhonetic(card?.target || "", card?.phonetic || null, options.showPronunciation);
-  const imageScene = card
-    ? (dictByTarget[card.target]?.imageScene
-      || dictByTarget[card.target]?.definition
-      || card.definition
-      || "")
-    : "";
+  const imageScene = card ? (dictByTarget[card.target]?.imageScene || "") : "";
   const image = useCardImage(
     card?.target || "",
     card?.image_url,
     imageScene || undefined,
     card ? (dictByTarget[card.target]?.definition || card.definition) : undefined,
   );
+
+  // Warm Edge TTS for this + next cards so flip is instant (Andrew neural, not robot bridge).
+  useEffect(() => {
+    if (!allCards.length) return;
+    const upcoming = allCards.slice(index, index + 4);
+    for (const next of upcoming) {
+      prefetchSpeech(next.target, { lang: speakLang });
+      if (next.example) prefetchSpeech(next.example, { lang: speakLang });
+    }
+  }, [allCards, index, speakLang]);
 
   useEffect(() => {
     setShowExampleTranslation(false);
@@ -240,26 +245,37 @@ export function LearningSession({
     speakText(card.target, { rate, lang: speakLang });
   }, [flipped, card, rate, speakLang]);
 
+  // WordUp-style: enrich gives imageScene (meaning-locked). Prefetch next cards too.
   useEffect(() => {
-    const target = card?.target;
-    if (!target || fetchedDict.current.has(target)) return;
-    fetchedDict.current.add(target);
+    const targets = allCards
+      .slice(index, index + 3)
+      .map((c) => c.target)
+      .filter((t) => t && !fetchedDict.current.has(t));
+    if (!targets.length) return;
     let cancelled = false;
-    void (async () => {
-      try {
-        const response = await fetch("/api/ai/card-enrich", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ target }),
-        });
-        const data = await response.json();
-        if (!cancelled && response.ok) setDictByTarget((current) => ({ ...current, [target]: data }));
-      } catch {
-        /* card fields still fill the dictionary */
-      }
-    })();
+    for (const target of targets) {
+      fetchedDict.current.add(target);
+      void (async () => {
+        try {
+          const response = await fetch("/api/ai/card-enrich", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ target }),
+          });
+          const data = await response.json();
+          if (cancelled) return;
+          if (response.ok) {
+            setDictByTarget((current) => ({ ...current, [target]: data }));
+          } else {
+            fetchedDict.current.delete(target);
+          }
+        } catch {
+          if (!cancelled) fetchedDict.current.delete(target);
+        }
+      })();
+    }
     return () => { cancelled = true; };
-  }, [card?.target]);
+  }, [allCards, index]);
 
   async function toggleExampleTranslation() {
     if (!card) return;
@@ -454,17 +470,17 @@ export function LearningSession({
         </div>
       </header>
 
-      <div className="relative min-h-0 flex-1 px-1 pt-2 [perspective:1400px]">
-        {/* Loose stack: two cards peeking out left/right; no middle slab (it read as a stray line) */}
+      <div className="relative min-h-0 flex-1 overflow-hidden px-2 pt-4 [perspective:1400px]">
+        {/* DuoCards: lightly fanned deck — only top corners peek; sides stay inside overflow */}
         <div
           aria-hidden
-          className="pointer-events-none absolute inset-x-3 top-3 bottom-1 z-0 rounded-[18px] border border-[#C9D1DA] bg-[#F9FAFB] shadow-[0_6px_16px_rgba(0,0,0,0.07)]"
-          style={{ transform: "rotate(-5deg) translateX(-8px)", transformOrigin: "50% 60%" }}
+          className="pointer-events-none absolute inset-x-3 top-3 bottom-0 z-0 rounded-[18px] bg-white shadow-[0_1px_4px_rgba(0,0,0,0.06)] ring-1 ring-[#D7DDE5]"
+          style={{ transform: "rotate(-2.8deg)", transformOrigin: "center bottom" }}
         />
         <div
           aria-hidden
-          className="pointer-events-none absolute inset-x-3 top-2 bottom-0 z-0 rounded-[18px] border border-[#C0C8D2] bg-white shadow-[0_8px_18px_rgba(0,0,0,0.09)]"
-          style={{ transform: "rotate(4.5deg) translateX(9px)", transformOrigin: "50% 60%" }}
+          className="pointer-events-none absolute inset-x-3 top-2 bottom-0 z-0 rounded-[18px] bg-white shadow-[0_2px_6px_rgba(0,0,0,0.07)] ring-1 ring-[#CDD5DF]"
+          style={{ transform: "rotate(2.4deg)", transformOrigin: "center bottom" }}
         />
 
         <div

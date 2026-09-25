@@ -9,9 +9,18 @@ import {
   resolveCardImage,
 } from "@/lib/card-image";
 
+function isUsableStored(url: string | null | undefined) {
+  if (!url || isJunkImage(url) || isGenericCardImage(url)) return false;
+  // Old direct Pollinations links without key → 402; ignore, regenerate via our proxy.
+  if (/pollinations\.ai/i.test(url) && !/[?&]key=/.test(url)) return false;
+  return true;
+}
+
 /**
- * WordUp-style: wait for a real mnemonic scene from AI before requesting an image.
- * Bare-word generation is intentionally disabled (it produces nonsense).
+ * WordUp / DuoCards style:
+ * - Prefer a saved illustration URL (our /api/card-image proxy).
+ * - Else wait for AI mnemonic imageScene, then hit Pollinations through the proxy.
+ * - Never invent an image from the bare word (that produced nonsense).
  */
 export function useCardImage(
   target: string,
@@ -19,13 +28,7 @@ export function useCardImage(
   scene?: string | null,
   meaningHint?: string | null,
 ) {
-  const safeStored =
-    stored &&
-    !isJunkImage(stored) &&
-    !isGenericCardImage(stored) &&
-    !(/pollinations\.ai/i.test(stored) && !/[?&]key=/.test(stored))
-      ? stored
-      : "";
+  const safeStored = isUsableStored(stored) ? stored! : "";
 
   const [src, setSrc] = useState(() => {
     if (safeStored) return safeStored;
@@ -40,18 +43,23 @@ export function useCardImage(
       setSrc(cardImageFallback());
       return;
     }
-    // Keep a previously saved good illustration until a fresher scene arrives
     if (safeStored && !scene?.trim()) {
       setSrc(safeStored);
       return;
     }
     if (!scene?.trim()) {
+      // Keep a prior good image while enrich is still loading the scene.
+      if (safeStored) {
+        setSrc(safeStored);
+        return;
+      }
       setSrc(cardImageFallback());
       return;
     }
 
     let cancelled = false;
-    setSrc(cardImageUrl(target, 512, scene, meaningHint || undefined));
+    const next = cardImageUrl(target, 512, scene, meaningHint || undefined);
+    setSrc(next);
     void resolveCardImage(target, scene, meaningHint || undefined).then((url) => {
       if (!cancelled) setSrc(url);
     });

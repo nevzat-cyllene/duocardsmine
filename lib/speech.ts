@@ -5,9 +5,10 @@ let cachedAccent: Accent | null = null;
 let currentAudio: HTMLAudioElement | null = null;
 let speakToken = 0;
 
-/** In-memory neural audio — same word plays instantly on repeat. */
+/** In-memory neural audio — same word plays instantly on repeat / after prefetch. */
 const audioUrlCache = new Map<string, string>();
-const MAX_AUDIO_CACHE = 40;
+const inflight = new Map<string, Promise<string | null>>();
+const MAX_AUDIO_CACHE = 48;
 
 function normLang(lang: string) {
   return (lang || "").toLowerCase().replace(/_/g, "-");
@@ -23,7 +24,6 @@ function isUkLocale(lang: string) {
   return value.startsWith("en-gb") || value.startsWith("en-uk");
 }
 
-/** Prefer mature male voices for the requested accent; never hard-fail to silence. */
 function scoreVoice(voice: SpeechSynthesisVoice, accent: Accent) {
   const name = voice.name.toLowerCase();
   const lang = normLang(voice.lang);
@@ -80,7 +80,7 @@ function pickVoice(accent: Accent): SpeechSynthesisVoice | null {
     return null;
   }
   const preferred = all.filter((voice) => (accent === "US" ? isUsLocale(voice.lang) : isUkLocale(voice.lang)));
-  const pool = preferred.length ? preferred : all; // never silent — any English > nothing
+  const pool = preferred.length ? preferred : all;
   const ranked = [...pool].sort((a, b) => scoreVoice(b, accent) - scoreVoice(a, accent));
   cachedVoice = ranked[0] || null;
   cachedAccent = accent;
@@ -111,7 +111,6 @@ export function listEnglishVoices(accent?: Accent) {
   return [...voices].sort((a, b) => scoreVoice(b, accent) - scoreVoice(a, accent));
 }
 
-/** Text inside [square brackets] is a disambiguation note — never spoken. */
 export function spokenText(value: string) {
   return value.replace(/\[[^\]]*\]/g, " ").replace(/\s+/g, " ").trim();
 }
@@ -178,9 +177,54 @@ function resolveAccent(options?: { lang?: string }): Accent {
   return settings.accent === "UK" ? "UK" : "US";
 }
 
+function cacheKeyFor(value: string, accent: Accent) {
+  return `v6-andrew|${accent}|${value}`;
+}
+
+async function fetchNeuralUrl(value: string, accent: Accent): Promise<string | null> {
+  const key = cacheKeyFor(value, accent);
+  const hit = audioUrlCache.get(key);
+  if (hit) return hit;
+
+  const pending = inflight.get(key);
+  if (pending) return pending;
+
+  const work = (async () => {
+    try {
+      const response = await fetch(
+        `/api/speech?text=${encodeURIComponent(value)}&accent=${encodeURIComponent(accent)}`,
+      );
+      if (!response.ok) return null;
+      const contentType = response.headers.get("content-type") || "";
+      const blob = await response.blob();
+      if (!contentType.includes("audio") || blob.size < 800) return null;
+      const url = URL.createObjectURL(blob);
+      rememberAudioUrl(key, url);
+      return url;
+    } catch {
+      return null;
+    } finally {
+      inflight.delete(key);
+    }
+  })();
+
+  inflight.set(key, work);
+  return work;
+}
+
+/** Warm Edge TTS so the first tap/flip is instant instead of 2–5s cold. */
+export function prefetchSpeech(rawValue: string, options?: { lang?: string }) {
+  const value = spokenText(rawValue || "");
+  if (!value || typeof window === "undefined") return;
+  const settings = readLearnOptions();
+  if (!settings.sound) return;
+  const accent = resolveAccent(options);
+  void fetchNeuralUrl(value, accent);
+}
+
 /**
  * Premium: Edge Andrew (US) / Ryan (UK).
- * Always falls back to browser English voice — never silent.
+ * Prefetch fills the cache so play is instant; cold miss still waits for neural (not robotic bridge).
  */
 export function speakText(rawValue: string, options?: { lang?: string; rate?: number; force?: boolean }) {
   const value = spokenText(rawValue || "");
@@ -191,33 +235,14 @@ export function speakText(rawValue: string, options?: { lang?: string; rate?: nu
   stopAll();
   const token = ++speakToken;
   const accent = resolveAccent(options);
-  const key = `v5-andrew|${accent}|${value}`;
 
-  const cached = audioUrlCache.get(key);
-  if (cached) {
-    playBlobUrl(cached, token, value, options);
-    return;
-  }
-
-  // Wait for Edge Andrew (mature US). Browser voice only if that request fails — never play it first.
   void (async () => {
-    try {
-      const response = await fetch(
-        `/api/speech?text=${encodeURIComponent(value)}&accent=${encodeURIComponent(accent)}`,
-      );
-      const contentType = response.headers.get("content-type") || "";
-      const blob = await response.blob();
-      if (!response.ok) throw new Error(`speech api ${response.status}`);
-      if (token !== speakToken) return;
-      if (!contentType.includes("audio") || blob.size < 800) throw new Error("bad audio");
-      const url = URL.createObjectURL(blob);
-      rememberAudioUrl(key, url);
-      if (token !== speakToken) return;
+    const url = await fetchNeuralUrl(value, accent);
+    if (token !== speakToken) return;
+    if (url) {
       playBlobUrl(url, token, value, options);
-    } catch {
-      if (token === speakToken) {
-        speakBrowserFallback(value, { ...options, lang: accentToLang(accent) });
-      }
+      return;
     }
+    speakBrowserFallback(value, { ...options, lang: accentToLang(accent) });
   })();
 }
