@@ -41,12 +41,18 @@ export function LibraryList({ cards }: { cards: Card[] }) {
             <CardThumb target={card.target} stored={card.image_url} />
           </div>
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1">
-              <SpeakButton text={card.target} size={16} stopPropagation />
-              <p className="truncate text-[15px] font-bold text-[#333]">{card.target}</p>
+            <div className="grid grid-cols-[20px_minmax(0,1fr)] items-start gap-x-1">
+              <SpeakButton text={card.target} size={16} stopPropagation className="mt-0.5 justify-self-center" />
+              <p className="truncate text-[15px] font-bold leading-5 text-[#333]">{card.target}</p>
+              <span aria-hidden className="h-0" />
+              <p className="truncate text-[14px] font-medium leading-5 text-[#333]">{card.translation || "—"}</p>
+              {card.example ? (
+                <>
+                  <span aria-hidden className="h-0" />
+                  <p className="mt-0.5 line-clamp-3 text-[14px] leading-5 text-[#9E9E9E]">{card.example}</p>
+                </>
+              ) : null}
             </div>
-            <p className="truncate pl-5 text-[14px] font-medium text-[#333]">{card.translation || "—"}</p>
-            {card.example && <p className="mt-0.5 line-clamp-3 pl-5 text-[14px] leading-5 text-[#9E9E9E]">{card.example}</p>}
           </div>
         </Link>
       ))}
