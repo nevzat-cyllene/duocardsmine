@@ -1,6 +1,6 @@
 export const GENERIC_CARD_IMAGE = "/icons/generic-word.svg";
 
-const CACHE_PREFIX = "wordnest-img:v5:";
+const CACHE_PREFIX = "wordnest-img:v6:";
 
 export function isLongPhrase(target: string) {
   const text = target.trim();
@@ -9,10 +9,10 @@ export function isLongPhrase(target: string) {
   return words.length >= 4 || text.length >= 40;
 }
 
-/** Wikipedia / flickr leftovers — never show these. */
+/** Wikipedia / flickr leftovers — never show these directly in <img>. */
 export function isJunkImage(url: string | null | undefined) {
   if (!url) return true;
-  return /loremflickr\.com|upload\.wikimedia\.org|wikipedia\.org|commons\.wikimedia/i.test(url);
+  return /loremflickr\.com|upload\.wikimedia\.org|wikipedia\.org|commons\.wikimedia|thumb\.wikimedia/i.test(url);
 }
 
 /** @deprecated use isJunkImage */
@@ -26,61 +26,44 @@ export function isGenericCardImage(url: string | null | undefined) {
 }
 
 export function isAiIllustration(url: string | null | undefined) {
-  return Boolean(url && /pollinations\.ai/i.test(url));
+  return Boolean(url && (/pollinations\.ai/i.test(url) || /\/api\/card-image\?/i.test(url)));
 }
 
 function hasUsableScene(scene?: string | null) {
-  const clean = (scene || "").trim();
-  return clean.length >= 10;
-}
-
-function seedFor(target: string) {
-  let hash = 0;
-  const key = cacheKey(target);
-  for (let i = 0; i < key.length; i += 1) hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
-  return hash % 1_000_000;
+  return (scene || "").trim().length >= 8;
 }
 
 function cacheKey(target: string) {
   return target.normalize("NFKC").trim().toLocaleLowerCase("en-US");
 }
 
-/**
- * Only draw when we have a concrete AI scene. Never invent a random image from the word alone.
- */
-export function buildIllustrationPrompt(target: string, scene: string) {
-  const word = target.trim();
-  return [
-    "Premium language-learning flashcard illustration, DuoCards style.",
-    `Vocabulary: "${word}".`,
-    `Draw ONLY this exact scene: ${scene.trim()}.`,
-    "Flat vector, soft pastel colors, clean white background, single centered subject,",
-    "literal and obvious meaning, calm educational textbook art,",
-    "absolutely NO text, NO letters, NO numbers, NO watermark, NO logo, NO collage, NO random objects.",
-  ].join(" ");
+function memoryKey(target: string, scene?: string) {
+  return `${cacheKey(target)}|${(scene || "").trim().toLocaleLowerCase("en-US")}`;
 }
 
-export function pollinationsIllustrationUrl(target: string, scene: string, size = 512) {
-  const prompt = buildIllustrationPrompt(target, scene);
-  const params = new URLSearchParams({
-    width: String(size),
-    height: String(size),
-    nologo: "true",
-    enhance: "true",
-    model: "flux",
-    seed: String(seedFor(`${target}|${scene}`)),
-  });
-  return `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?${params.toString()}`;
+/** Keep prompts short — long styled prompts make Pollinations 402/500. */
+export function buildIllustrationPrompt(target: string, scene?: string) {
+  const cleanScene = (scene || "").replace(/\s+/g, " ").trim().slice(0, 110);
+  if (cleanScene.length >= 8) return cleanScene;
+  return target.trim().slice(0, 60);
 }
 
 /**
- * Immediate URL. Without a concrete scene we show the clean generic art —
- * never a random unrelated generation.
+ * Same-origin proxy — handles Pollinations (+ optional API key), Wikipedia exact match, generic SVG.
  */
 export function cardImageUrl(target: string, size = 512, scene?: string) {
   if (!target.trim() || isLongPhrase(target)) return GENERIC_CARD_IMAGE;
-  if (!hasUsableScene(scene)) return GENERIC_CARD_IMAGE;
-  return pollinationsIllustrationUrl(target, scene!, size);
+  const params = new URLSearchParams({
+    target: target.trim().slice(0, 80),
+    size: String(size),
+  });
+  const cleanScene = (scene || "").trim().slice(0, 160);
+  if (cleanScene) params.set("scene", cleanScene);
+  return `/api/card-image?${params.toString()}`;
+}
+
+export function pollinationsIllustrationUrl(target: string, scene: string, size = 512) {
+  return cardImageUrl(target, size, scene);
 }
 
 export function cardImageFallback(_target?: string, _size = 768) {
@@ -90,10 +73,6 @@ export function cardImageFallback(_target?: string, _size = 768) {
 }
 
 const memory = new Map<string, string>();
-
-function memoryKey(target: string, scene?: string) {
-  return `${cacheKey(target)}|${(scene || "").trim().toLocaleLowerCase("en-US")}`;
-}
 
 function readCache(key: string) {
   if (memory.has(key)) return memory.get(key) || "";
@@ -116,20 +95,21 @@ function writeCache(key: string, url: string) {
 }
 
 /**
- * Short words: illustration ONLY when enrich provided a concrete imageScene.
- * Long sentences / missing scene: bundled generic art.
+ * Prefer AI scene when present; otherwise still request an image for short headwords
+ * (proxy falls back to Wikipedia / generic — never invent random unrelated Pollinations chaos).
  */
 export function resolveCardImage(target: string, scene?: string) {
-  if (!target.trim() || isLongPhrase(target) || !hasUsableScene(scene)) {
+  if (!target.trim() || isLongPhrase(target)) {
     return Promise.resolve(GENERIC_CARD_IMAGE);
   }
   const key = memoryKey(target, scene);
   const cached = readCache(key);
-  if (cached && cached !== GENERIC_CARD_IMAGE && !isJunkImage(cached)) {
+  // Ignore old direct pollinations URLs — they often 402 now
+  if (cached && !isJunkImage(cached) && !/pollinations\.ai/i.test(cached) && cached !== GENERIC_CARD_IMAGE) {
     memory.set(key, cached);
     return Promise.resolve(cached);
   }
-  const url = pollinationsIllustrationUrl(target, scene!);
+  const url = cardImageUrl(target, 512, hasUsableScene(scene) ? scene : undefined);
   writeCache(key, url);
   return Promise.resolve(url);
 }

@@ -10,10 +10,19 @@ import {
 } from "@/lib/card-image";
 
 export function useCardImage(target: string, stored?: string | null, scene?: string | null) {
-  const safeStored = stored && !isJunkImage(stored) && !isGenericCardImage(stored) ? stored : "";
+  // Old direct pollinations / wiki URLs often broken — always prefer proxy when we can.
+  const safeStored =
+    stored &&
+    !isJunkImage(stored) &&
+    !isGenericCardImage(stored) &&
+    !/pollinations\.ai/i.test(stored)
+      ? stored
+      : "";
+
   const [src, setSrc] = useState(() => {
-    if (safeStored) return safeStored;
-    return cardImageUrl(target, 512, scene || undefined);
+    if (safeStored && /\/api\/card-image\?/i.test(safeStored)) return safeStored;
+    if (target.trim()) return cardImageUrl(target, 512, scene || undefined);
+    return cardImageFallback();
   });
 
   useEffect(() => {
@@ -21,22 +30,15 @@ export function useCardImage(target: string, stored?: string | null, scene?: str
       setSrc(cardImageFallback());
       return;
     }
-    // Saved good illustration, and no fresher scene yet → keep it
-    if (safeStored && !scene) {
-      setSrc(safeStored);
-      return;
-    }
-    // No scene yet → clean generic only (never random AI chaos)
-    if (!scene?.trim()) {
-      setSrc(safeStored || cardImageFallback());
-      return;
-    }
     let cancelled = false;
-    setSrc(cardImageUrl(target, 512, scene));
-    void resolveCardImage(target, scene).then((url) => {
+    const next = cardImageUrl(target, 512, scene || undefined);
+    setSrc(safeStored && !scene ? safeStored : next);
+    void resolveCardImage(target, scene || undefined).then((url) => {
       if (!cancelled) setSrc(url);
     });
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, [target, safeStored, scene]);
 
   return src || cardImageFallback();

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { PointerEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { PointerEvent, SyntheticEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BookOpen, Check, ChevronLeft, Keyboard, Languages, MessageCircle, Mic, Pencil, Plus, Settings } from "lucide-react";
 import { SpeakButton } from "@/components/speak-button";
 import { WordDetailModal, type EnrichedPayload } from "@/components/word-detail-modal";
@@ -490,7 +490,9 @@ export function LearningSession({
             style={{ transform: flipped ? "rotateY(180deg)" : "rotateY(0deg)", transition: "transform 360ms cubic-bezier(.2,.75,.25,1)" }}
           >
             {/* Front: top-anchored, no flex centering — avoids the high→low jump when image/phonetic settle */}
-            <div className="absolute inset-0 flex flex-col items-center rounded-[18px] border border-[#E8ECF0] bg-white px-6 pb-8 pt-12 text-center shadow-[0_2px_12px_rgba(0,0,0,0.08)] [backface-visibility:hidden]">
+            <div
+              className={`absolute inset-0 flex flex-col items-center rounded-[18px] border border-[#E8ECF0] bg-white px-6 pb-8 pt-12 text-center shadow-[0_2px_12px_rgba(0,0,0,0.08)] [backface-visibility:hidden] ${flipped ? "pointer-events-none" : ""}`}
+            >
               {options.showImages ? (
                 <div className="shrink-0">
                   <CardFaceImage src={image} size="front" />
@@ -508,7 +510,7 @@ export function LearningSession({
             </div>
 
             <div
-              className="absolute inset-0 flex flex-col rounded-[18px] border border-[#E8ECF0] bg-white px-5 pb-5 pt-8 text-center shadow-[0_2px_12px_rgba(0,0,0,0.08)] [backface-visibility:hidden]"
+              className={`absolute inset-0 flex flex-col rounded-[18px] border border-[#E8ECF0] bg-white px-5 pb-5 pt-8 text-center shadow-[0_2px_12px_rgba(0,0,0,0.08)] [backface-visibility:hidden] ${flipped ? "" : "pointer-events-none"}`}
               style={{ transform: "rotateY(180deg)" }}
             >
               <div className="mt-2 flex min-h-0 flex-1 flex-col">
@@ -628,18 +630,25 @@ function defaultSafeOptions(): LearnOptions {
 }
 
 function CardIcons({ cardId, onDefinition, onTranslation }: { cardId: string; onDefinition: () => void; onTranslation: () => void }) {
+  function stop(event: SyntheticEvent) {
+    event.stopPropagation();
+  }
   return (
-    <div className="mt-4 flex shrink-0 items-center justify-center gap-6 pt-1 text-[#64B5F6]">
-      <button type="button" aria-label="Sözlük" onClick={(event) => { event.stopPropagation(); onDefinition(); }} className="transition active:scale-85">
+    <div
+      className="relative z-20 mt-4 flex shrink-0 items-center justify-center gap-6 pt-1 text-[#64B5F6]"
+      onPointerDown={stop}
+      onClick={stop}
+    >
+      <button type="button" aria-label="Sözlük" onPointerDown={stop} onClick={(event) => { stop(event); onDefinition(); }} className="flex h-11 w-11 items-center justify-center transition active:scale-85">
         <BookOpen size={23} strokeWidth={1.65} />
       </button>
-      <button type="button" aria-label="Çeviri" onClick={(event) => { event.stopPropagation(); onTranslation(); }} className="transition active:scale-85">
+      <button type="button" aria-label="Çeviri" onPointerDown={stop} onClick={(event) => { stop(event); onTranslation(); }} className="flex h-11 w-11 items-center justify-center transition active:scale-85">
         <Languages size={23} strokeWidth={1.65} />
       </button>
-      <Link href={`/cards/${cardId}`} aria-label="Yorum" onClick={(event) => event.stopPropagation()} className="transition active:scale-85">
+      <Link href={`/cards/${cardId}`} aria-label="Yorum" onPointerDown={stop} onClick={stop} className="flex h-11 w-11 items-center justify-center transition active:scale-85">
         <MessageCircle size={23} strokeWidth={1.65} />
       </Link>
-      <Link href={`/cards/${cardId}/edit`} aria-label="Düzenle" onClick={(event) => event.stopPropagation()} className="transition active:scale-85">
+      <Link href={`/cards/${cardId}/edit`} aria-label="Düzenle" onPointerDown={stop} onClick={stop} className="flex h-11 w-11 items-center justify-center transition active:scale-85">
         <Pencil size={23} strokeWidth={1.65} />
       </Link>
     </div>
