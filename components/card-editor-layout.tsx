@@ -184,11 +184,22 @@ export function CardEditorLayout({
             <button
               type="button"
               aria-label="Lookup word"
-              disabled={lookingUp || !target.trim()}
+              aria-busy={lookingUp || undefined}
+              disabled={!target.trim()}
               onClick={() => onLookupTarget?.()}
-              className="text-[#00AEEF] transition active:scale-90 disabled:opacity-40"
+              className="relative flex h-7 w-7 shrink-0 items-center justify-center text-[#00AEEF] transition active:scale-90 disabled:opacity-40"
             >
-              <Languages size={24} strokeWidth={1.9} />
+              {lookingUp ? (
+                <>
+                  <span
+                    aria-hidden
+                    className="absolute inset-0 animate-spin rounded-full border-2 border-[#00AEEF]/25 border-t-[#00AEEF]"
+                  />
+                  <Languages size={18} strokeWidth={1.9} className="relative" />
+                </>
+              ) : (
+                <Languages size={24} strokeWidth={1.9} />
+              )}
             </button>
           </div>
         </label>

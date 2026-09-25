@@ -38,6 +38,7 @@ export function NewCardForm() {
   const [error, setError] = useState("");
   const [duplicateId, setDuplicateId] = useState<string | null>(null);
   const [duplicateBusy, setDuplicateBusy] = useState(false);
+  const [translating, setTranslating] = useState(false);
   const translateId = useRef(0);
   const enrichId = useRef(0);
   const duplicateCheckId = useRef(0);
@@ -92,13 +93,20 @@ export function NewCardForm() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [target]);
 
-  // Instant translation (silent) — no "preparing" UI
+  // Instant translation — spinner on translate icon until the meaning arrives
   useEffect(() => {
     const value = target.trim();
     if (value.length < 2) {
       if (!translationEdited.current) setTranslation("");
+      setTranslating(false);
       return;
     }
+    if (translationEdited.current) {
+      setTranslating(false);
+      return;
+    }
+    setTranslating(true);
+    if (!translationEdited.current) setTranslation("");
     const id = ++translateId.current;
     const timer = window.setTimeout(async () => {
       try {
@@ -112,8 +120,10 @@ export function NewCardForm() {
         if (!translationEdited.current && data.translation) setTranslation(data.translation);
       } catch {
         /* enrich may still fill translation */
+      } finally {
+        if (id === translateId.current) setTranslating(false);
       }
-    }, 100);
+    }, 180);
     return () => window.clearTimeout(timer);
   }, [target, nativeLanguage, targetLanguage]);
 
@@ -259,6 +269,7 @@ export function NewCardForm() {
         translationEdited.current = false;
         const value = target.trim();
         if (value.length < 2) return;
+        setTranslating(true);
         void (async () => {
           try {
             const response = await fetch("/api/ai/card-enrich", {
@@ -271,8 +282,10 @@ export function NewCardForm() {
             setEnriched(data);
             if (data.translation) setTranslation(data.translation);
           } catch { /* keep current */ }
+          finally { setTranslating(false); }
         })();
       }}
+      lookingUp={translating}
       exampleChips={chips}
       selectedExample={sentence}
       onChooseExample={chooseExample}
