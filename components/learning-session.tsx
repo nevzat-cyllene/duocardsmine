@@ -1,14 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { PointerEvent, SyntheticEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { PointerEvent, type ReactNode, SyntheticEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BookOpen, Check, ChevronLeft, Keyboard, Languages, MessageCircle, Mic, Pencil, Plus, Settings } from "lucide-react";
 import { SpeakButton } from "@/components/speak-button";
 import { WordDetailModal, type EnrichedPayload } from "@/components/word-detail-modal";
 import { LearnOptionsModal } from "@/components/learn-options-modal";
 import { useCardImage } from "@/components/use-card-image";
 import { useLanguage } from "@/components/language-provider";
-import { speakText, spokenText, prefetchSpeech } from "@/lib/speech";
+import { prefetchSpeechQueue, speakText, spokenText, unlockSpeech } from "@/lib/speech";
 import { highlightTarget } from "@/lib/highlight";
 import { cardImageFallback } from "@/lib/card-image";
 import {
@@ -87,9 +87,9 @@ function usePhonetic(word: string, stored: string | null, enabled: boolean) {
 }
 
 function CardFaceImage({ src, size }: { src: string; size: "front" | "back" }) {
-  const box = size === "front" ? "h-[132px] w-[132px]" : "h-[124px] w-[124px]";
+  const box = size === "front" ? "h-[148px] w-[148px]" : "h-[116px] w-[116px]";
   return (
-    <div className={`relative mx-auto shrink-0 overflow-hidden ${box}`}>
+    <div className={`relative mx-auto shrink-0 overflow-hidden rounded-[22px] bg-[#F8FAFC] ${box}`}>
       <img
         src={src}
         alt=""
@@ -100,6 +100,19 @@ function CardFaceImage({ src, size }: { src: string; size: "front" | "back" }) {
           event.currentTarget.src = cardImageFallback();
         }}
       />
+    </div>
+  );
+}
+
+/** Clean paper stack: two smaller sheets peek only at the top. No rotation, no side “line”. */
+function DeckWell({ children }: { children: ReactNode }) {
+  return (
+    <div className="relative min-h-0 flex-1 px-1 pt-2">
+      <div aria-hidden className="pointer-events-none absolute left-[20%] right-[20%] top-0 h-2.5 rounded-t-[18px] bg-white ring-1 ring-[#E6EBF0]" />
+      <div aria-hidden className="pointer-events-none absolute left-[11%] right-[11%] top-[7px] h-2.5 rounded-t-[18px] bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)] ring-1 ring-[#E6EBF0]" />
+      <div className="relative z-10 mt-[14px] h-[calc(100%-14px)]">
+        {children}
+      </div>
     </div>
   );
 }
@@ -222,28 +235,24 @@ export function LearningSession({
     card ? (dictByTarget[card.target]?.definition || card.definition) : undefined,
   );
 
-  // Warm Edge TTS for this + next cards so flip is instant (Andrew neural, not robot bridge).
+  // Current word first, then upcoming words. Sequential warming avoids request contention.
   useEffect(() => {
-    if (!allCards.length) return;
-    const upcoming = allCards.slice(index, index + 4);
-    for (const next of upcoming) {
-      prefetchSpeech(next.target, { lang: speakLang });
-      if (next.example) prefetchSpeech(next.example, { lang: speakLang });
-    }
-  }, [allCards, index, speakLang]);
+    if (!cards.length) return;
+    const upcoming = cards.slice(index, index + 6).map((next) => next.target);
+    void prefetchSpeechQueue(upcoming, { lang: speakLang });
+  }, [cards, index, speakLang]);
 
   useEffect(() => {
     setShowExampleTranslation(false);
     setExampleTranslation(card?.example_translation || "");
   }, [card?.id, card?.example_translation]);
 
-  // DuoCards behaviour: the word is read aloud the moment the card is flipped — once per card.
-  useEffect(() => {
-    if (!flipped || !card) return;
-    if (spokenFor.current === card.id) return;
+  function playCardWord(force = false) {
+    if (!card) return;
+    if (!force && spokenFor.current === card.id) return;
     spokenFor.current = card.id;
-    speakText(card.target, { rate, lang: speakLang });
-  }, [flipped, card, rate, speakLang]);
+    speakText(card.target, { rate, lang: speakLang, auto: !force, force });
+  }
 
   // WordUp-style: enrich gives imageScene (meaning-locked). Prefetch next cards too.
   useEffect(() => {
@@ -392,6 +401,7 @@ export function LearningSession({
   }
 
   function pointerDown(event: PointerEvent<HTMLDivElement>) {
+    unlockSpeech();
     if (exiting) return;
     // Don't capture swipe when tapping speaker / icons — otherwise click never fires and the card flips.
     const target = event.target as HTMLElement | null;
@@ -454,7 +464,7 @@ export function LearningSession({
   }
 
   return (
-    <div className="mx-auto flex h-[calc(100dvh-1.5rem)] max-h-[calc(100dvh-1.5rem)] max-w-[420px] flex-col overflow-hidden bg-[#F5F7FA] -mx-3 px-3 sm:-mx-4 sm:px-4">
+    <div className="mx-auto flex h-[calc(100dvh-1.5rem)] max-h-[calc(100dvh-1.5rem)] w-full max-w-[420px] flex-col overflow-hidden bg-[#F5F7FA] px-3 sm:px-4">
       <header className="flex items-center justify-between px-1 pb-1 pt-2">
         <Link href="/" aria-label={t(language, "back")} className="flex h-10 w-10 items-center justify-start text-[#333]">
           <ChevronLeft size={30} strokeWidth={1.6} />
@@ -470,19 +480,7 @@ export function LearningSession({
         </div>
       </header>
 
-      <div className="relative min-h-0 flex-1 overflow-hidden px-2 pt-4 [perspective:1400px]">
-        {/* DuoCards: lightly fanned deck — only top corners peek; sides stay inside overflow */}
-        <div
-          aria-hidden
-          className="pointer-events-none absolute inset-x-3 top-3 bottom-0 z-0 rounded-[18px] bg-white shadow-[0_1px_4px_rgba(0,0,0,0.06)] ring-1 ring-[#D7DDE5]"
-          style={{ transform: "rotate(-2.8deg)", transformOrigin: "center bottom" }}
-        />
-        <div
-          aria-hidden
-          className="pointer-events-none absolute inset-x-3 top-2 bottom-0 z-0 rounded-[18px] bg-white shadow-[0_2px_6px_rgba(0,0,0,0.07)] ring-1 ring-[#CDD5DF]"
-          style={{ transform: "rotate(2.4deg)", transformOrigin: "center bottom" }}
-        />
-
+      <DeckWell>
         <div
           key={card.id}
           onPointerDown={pointerDown}
@@ -493,7 +491,11 @@ export function LearningSession({
             if ((event.target as HTMLElement | null)?.closest("button, a, .speak-btn, input, textarea")) return;
             if (Math.abs(dragX) < 8 && !exiting) {
               onInteract?.();
-              setFlipped((value) => !value);
+              setFlipped((value) => {
+                const next = !value;
+                if (next) playCardWord();
+                return next;
+              });
             }
           }}
           style={{
@@ -507,49 +509,52 @@ export function LearningSession({
             className="relative h-full w-full [transform-style:preserve-3d]"
             style={{ transform: flipped ? "rotateY(180deg)" : "rotateY(0deg)", transition: "transform 360ms cubic-bezier(.2,.75,.25,1)" }}
           >
-            {/* Front: top-anchored, no flex centering — avoids the high→low jump when image/phonetic settle */}
             <div
-              className={`absolute inset-0 flex flex-col items-center rounded-[18px] border border-[#E8ECF0] bg-white px-6 pb-8 pt-12 text-center shadow-[0_2px_12px_rgba(0,0,0,0.08)] [backface-visibility:hidden] ${flipped ? "pointer-events-none" : ""}`}
+              className={`absolute inset-0 flex flex-col overflow-hidden rounded-[24px] border border-[#E2E7ED] bg-white px-6 py-8 text-center shadow-[0_6px_22px_rgba(38,50,56,0.09)] [backface-visibility:hidden] ${flipped ? "pointer-events-none" : ""}`}
             >
-              {options.showImages ? (
-                <div className="shrink-0">
-                  <CardFaceImage src={image} size="front" />
+              <div className="flex min-h-0 flex-1 items-center justify-center">
+                <div className="-translate-y-2">
+                  {options.showImages ? (
+                    <CardFaceImage src={image} size="front" />
+                  ) : (
+                    <div className="h-10" aria-hidden />
+                  )}
+                  <div className={options.showImages ? "mt-8" : "mt-4"}>
+                    <CenteredWord text={card.target} rate={rate} lang={speakLang} />
+                    <p className="mt-2 min-h-[18px] w-full text-center font-mono text-[13px] tracking-wide text-[#9AA3AD]">
+                      {options.showPronunciation && phonetic ? phonetic : "\u00A0"}
+                    </p>
+                  </div>
                 </div>
-              ) : (
-                <div className="h-8 shrink-0" aria-hidden />
-              )}
-              <div className="mt-10 flex w-full shrink-0 flex-col items-center">
-                <CenteredWord text={card.target} rate={rate} lang={speakLang} />
-                <p className="mt-2 min-h-[18px] w-full text-center font-mono text-[13px] tracking-wide text-[#9AA3AD]">
-                  {options.showPronunciation && phonetic ? phonetic : "\u00A0"}
-                </p>
               </div>
-              <div className="min-h-0 flex-1" aria-hidden />
+              <p className="shrink-0 text-[11px] font-medium uppercase tracking-[0.16em] text-[#C0C7CF]">
+                {language === "tr" ? "Anlamı görmek için dokun" : "Tap to reveal"}
+              </p>
             </div>
 
             <div
-              className={`absolute inset-0 flex flex-col rounded-[18px] border border-[#E8ECF0] bg-white px-5 pb-5 pt-8 text-center shadow-[0_2px_12px_rgba(0,0,0,0.08)] [backface-visibility:hidden] ${flipped ? "" : "pointer-events-none"}`}
+              className={`absolute inset-0 flex flex-col overflow-hidden rounded-[24px] border border-[#E2E7ED] bg-white px-5 pb-4 pt-7 text-center shadow-[0_6px_22px_rgba(38,50,56,0.09)] [backface-visibility:hidden] ${flipped ? "" : "pointer-events-none"}`}
               style={{ transform: "rotateY(180deg)" }}
             >
-              <div className="mt-2 flex min-h-0 flex-1 flex-col">
+              <div className="flex min-h-0 flex-1 flex-col">
                 {options.showImages ? (
                   <div className="mx-auto shrink-0">
                     <CardFaceImage src={image} size="back" />
                   </div>
                 ) : null}
 
-                <p className={`w-full shrink-0 text-center text-[14px] leading-5 text-[#9B9B9B] ${options.showImages ? "mt-2.5" : "mt-6"}`}>
+                <div className={`mx-auto max-w-full shrink-0 rounded-full bg-[#F3F8FC] px-3 py-1 text-[14px] leading-5 text-[#7A8792] ${options.showImages ? "mt-2.5" : "mt-6"}`}>
                   {card.translation || "—"}
-                </p>
+                </div>
 
-                <div className="mt-1 w-full shrink-0">
+                <div className="mt-2 w-full shrink-0">
                   <CenteredWord text={card.target} rate={rate} lang={speakLang} />
                 </div>
                 <p className="mt-0.5 min-h-[16px] w-full shrink-0 text-center font-mono text-[12px] tracking-wide text-[#9AA3AD]">
                   {options.showPronunciation && phonetic ? phonetic : "\u00A0"}
                 </p>
 
-                <div className="mx-auto my-2 h-px w-full max-w-[280px] shrink-0 bg-[#E8ECF0]" />
+                <div className="mx-auto my-2.5 h-1 w-9 shrink-0 rounded-full bg-[#E5EBF0]" />
 
                 <div className="min-h-0 shrink overflow-y-auto">
                   {card.example && <ExampleLine example={card.example} target={card.target} rate={rate} lang={speakLang} />}
@@ -580,7 +585,7 @@ export function LearningSession({
         >
           {t(language, "gotIt")}
         </div>
-      </div>
+      </DeckWell>
 
       <div className="flex shrink-0 items-center justify-between px-2 pb-2 pt-2">
         <button
@@ -595,7 +600,11 @@ export function LearningSession({
           <button
             type="button"
             aria-label="Yazma modu"
-            onClick={() => setFlipped(true)}
+            onClick={() => {
+              unlockSpeech();
+              setFlipped(true);
+              playCardWord();
+            }}
             className="flex h-12 w-12 items-center justify-center rounded-full border border-[#E2E8F0] bg-white text-[#9AA3AD] shadow-sm"
           >
             <Keyboard size={22} strokeWidth={1.55} />
@@ -603,7 +612,10 @@ export function LearningSession({
           <button
             type="button"
             aria-label="Dinle"
-            onClick={() => speak()}
+            onClick={() => {
+              unlockSpeech();
+              speak();
+            }}
             className="flex h-12 w-12 items-center justify-center rounded-full border border-[#E2E8F0] bg-white text-[#9AA3AD] shadow-sm"
           >
             <Mic size={22} strokeWidth={1.55} />

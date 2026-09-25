@@ -2,13 +2,16 @@ import { accentToLang, readLearnOptions, type Accent } from "@/lib/learn-options
 
 let cachedVoice: SpeechSynthesisVoice | null | undefined;
 let cachedAccent: Accent | null = null;
+let sharedAudio: HTMLAudioElement | null = null;
 let currentAudio: HTMLAudioElement | null = null;
 let speakToken = 0;
+let unlocked = false;
 
-/** In-memory neural audio — same word plays instantly on repeat / after prefetch. */
 const audioUrlCache = new Map<string, string>();
 const inflight = new Map<string, Promise<string | null>>();
-const MAX_AUDIO_CACHE = 48;
+const MAX_AUDIO_CACHE = 80;
+const PERSISTENT_CACHE = "wordnest-neural-speech-v2";
+const SPEECH_VERSION = "v8-andrew-stream";
 
 function normLang(lang: string) {
   return (lang || "").toLowerCase().replace(/_/g, "-");
@@ -115,13 +118,38 @@ export function spokenText(value: string) {
   return value.replace(/\[[^\]]*\]/g, " ").replace(/\s+/g, " ").trim();
 }
 
+function getSharedAudio() {
+  if (typeof window === "undefined") return null;
+  if (!sharedAudio) {
+    sharedAudio = new Audio();
+    sharedAudio.preload = "auto";
+  }
+  return sharedAudio;
+}
+
+/** Call from the first tap so later autoplay (flip) is allowed. */
+export function unlockSpeech() {
+  if (typeof window === "undefined" || unlocked) return;
+  const audio = getSharedAudio();
+  if (!audio) return;
+  unlocked = true;
+  const prev = audio.src;
+  audio.src = "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
+  void audio.play().then(() => {
+    audio.pause();
+    audio.currentTime = 0;
+    if (prev) audio.src = prev;
+  }).catch(() => {
+    unlocked = false;
+  });
+}
+
 function stopAll() {
   if (typeof window === "undefined") return;
   if ("speechSynthesis" in window) window.speechSynthesis.cancel();
   if (currentAudio) {
     currentAudio.pause();
-    currentAudio.src = "";
-    currentAudio = null;
+    try { currentAudio.currentTime = 0; } catch { /* ignore */ }
   }
 }
 
@@ -139,19 +167,24 @@ function speakBrowserFallback(value: string, options?: { lang?: string; rate?: n
   window.speechSynthesis.speak(utterance);
 }
 
-function playBlobUrl(url: string, token: number, value: string, options?: { lang?: string; rate?: number }) {
-  const audio = new Audio(url);
+function playSrc(src: string, token: number, value: string, options?: { lang?: string; rate?: number }) {
+  const audio = getSharedAudio();
+  if (!audio) return;
+  audio.pause();
+  audio.src = src;
   currentAudio = audio;
   audio.onended = () => {
     if (currentAudio === audio) currentAudio = null;
   };
   audio.onerror = () => {
-    if (currentAudio === audio) currentAudio = null;
     if (token === speakToken) speakBrowserFallback(value, options);
   };
-  void audio.play().catch(() => {
-    if (token === speakToken) speakBrowserFallback(value, options);
-  });
+  const start = audio.play();
+  if (start) {
+    start.catch(() => {
+      if (token === speakToken) speakBrowserFallback(value, options);
+    });
+  }
 }
 
 function rememberAudioUrl(key: string, url: string) {
@@ -178,7 +211,49 @@ function resolveAccent(options?: { lang?: string }): Accent {
 }
 
 function cacheKeyFor(value: string, accent: Accent) {
-  return `v6-andrew|${accent}|${value}`;
+  return `${SPEECH_VERSION}|${accent}|${value}`;
+}
+
+function speechUrl(value: string, accent: Accent) {
+  const params = new URLSearchParams({
+    text: value,
+    accent,
+    v: SPEECH_VERSION,
+  });
+  return `/api/speech?${params.toString()}`;
+}
+
+async function persistentResponse(url: string) {
+  if (typeof window === "undefined" || !("caches" in window)) return null;
+  try {
+    const cache = await window.caches.open(PERSISTENT_CACHE);
+    return await cache.match(url);
+  } catch {
+    return null;
+  }
+}
+
+async function persistResponse(url: string, response: Response) {
+  if (typeof window === "undefined" || !("caches" in window)) return;
+  try {
+    const cache = await window.caches.open(PERSISTENT_CACHE);
+    await cache.put(url, response);
+    const keys = await cache.keys();
+    if (keys.length > MAX_AUDIO_CACHE) {
+      await Promise.all(keys.slice(0, keys.length - MAX_AUDIO_CACHE).map((request) => cache.delete(request)));
+    }
+  } catch {
+    /* private mode */
+  }
+}
+
+async function responseToAudioUrl(response: Response, key: string) {
+  const contentType = response.headers.get("content-type") || "";
+  const blob = await response.blob();
+  if (!contentType.includes("audio") || blob.size < 800) return null;
+  const url = URL.createObjectURL(blob);
+  rememberAudioUrl(key, url);
+  return url;
 }
 
 async function fetchNeuralUrl(value: string, accent: Accent): Promise<string | null> {
@@ -191,16 +266,16 @@ async function fetchNeuralUrl(value: string, accent: Accent): Promise<string | n
 
   const work = (async () => {
     try {
-      const response = await fetch(
-        `/api/speech?text=${encodeURIComponent(value)}&accent=${encodeURIComponent(accent)}`,
-      );
+      const url = speechUrl(value, accent);
+      const persisted = await persistentResponse(url);
+      if (persisted) return await responseToAudioUrl(persisted, key);
+
+      const response = await fetch(url, { cache: "force-cache" });
       if (!response.ok) return null;
-      const contentType = response.headers.get("content-type") || "";
-      const blob = await response.blob();
-      if (!contentType.includes("audio") || blob.size < 800) return null;
-      const url = URL.createObjectURL(blob);
-      rememberAudioUrl(key, url);
-      return url;
+      const copy = response.clone();
+      const audioUrl = await responseToAudioUrl(response, key);
+      if (audioUrl) void persistResponse(url, copy);
+      return audioUrl;
     } catch {
       return null;
     } finally {
@@ -212,37 +287,40 @@ async function fetchNeuralUrl(value: string, accent: Accent): Promise<string | n
   return work;
 }
 
-/** Warm Edge TTS so the first tap/flip is instant instead of 2–5s cold. */
 export function prefetchSpeech(rawValue: string, options?: { lang?: string }) {
   const value = spokenText(rawValue || "");
-  if (!value || typeof window === "undefined") return;
-  const settings = readLearnOptions();
-  if (!settings.sound) return;
+  if (!value || typeof window === "undefined") return Promise.resolve(null);
   const accent = resolveAccent(options);
-  void fetchNeuralUrl(value, accent);
+  return fetchNeuralUrl(value, accent);
+}
+
+export async function prefetchSpeechQueue(rawValues: string[], options?: { lang?: string }) {
+  const unique = [...new Set(rawValues.map(spokenText).filter(Boolean))];
+  if (!unique.length) return;
+  await prefetchSpeech(unique[0], options);
+  void Promise.all(unique.slice(1).map((value) => prefetchSpeech(value, options)));
 }
 
 /**
- * Premium: Edge Andrew (US) / Ryan (UK).
- * Prefetch fills the cache so play is instant; cold miss still waits for neural (not robotic bridge).
+ * Andrew/Ryan plays on the same tap. Cached blob = instant.
+ * Otherwise the <audio> streams /api/speech while Edge is still synthesizing.
  */
-export function speakText(rawValue: string, options?: { lang?: string; rate?: number; force?: boolean }) {
+export function speakText(
+  rawValue: string,
+  options?: { lang?: string; rate?: number; force?: boolean; auto?: boolean },
+) {
   const value = spokenText(rawValue || "");
   if (!value || typeof window === "undefined") return;
   const settings = readLearnOptions();
-  if (!settings.sound && !options?.force) return;
+  if (options?.auto && !settings.sound && !options.force) return;
 
   stopAll();
   const token = ++speakToken;
   const accent = resolveAccent(options);
+  const key = cacheKeyFor(value, accent);
+  const cached = audioUrlCache.get(key);
+  const src = cached || speechUrl(value, accent);
 
-  void (async () => {
-    const url = await fetchNeuralUrl(value, accent);
-    if (token !== speakToken) return;
-    if (url) {
-      playBlobUrl(url, token, value, options);
-      return;
-    }
-    speakBrowserFallback(value, { ...options, lang: accentToLang(accent) });
-  })();
+  playSrc(src, token, value, options);
+  if (!cached) void fetchNeuralUrl(value, accent);
 }

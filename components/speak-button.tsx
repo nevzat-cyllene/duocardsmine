@@ -2,7 +2,7 @@
 
 import type { MouseEvent, PointerEvent } from "react";
 import { Volume2 } from "lucide-react";
-import { speakText } from "@/lib/speech";
+import { speakText, unlockSpeech } from "@/lib/speech";
 
 type SpeakButtonProps = {
   text: string;
@@ -25,7 +25,10 @@ export function SpeakButton({ text, label, size = 22, className = "", lang, rate
       type="button"
       aria-label={label || `Play ${text}`}
       title={label || "Dinle"}
-      onPointerDown={guard}
+      onPointerDown={(event) => {
+        guard(event);
+        unlockSpeech();
+      }}
       onPointerUp={guard}
       onClick={(event) => {
         guard(event);
