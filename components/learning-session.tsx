@@ -438,21 +438,26 @@ export function LearningSession({
       </header>
 
       <div className="relative min-h-0 flex-1 px-1 pt-2 [perspective:1400px]">
-        {/* Stacked deck — blank peeks with light borders (DuoCards-style) */}
+        {/* Stacked deck — more visible peeks (edges + tilt + shadow) */}
         <div
           aria-hidden
-          className="pointer-events-none absolute inset-x-5 top-4 bottom-0 z-0 rounded-[18px] border border-[#D5DCE4] bg-white shadow-[0_1px_3px_rgba(0,0,0,0.04)]"
-          style={{ transform: "rotate(2.8deg)" }}
+          className="pointer-events-none absolute inset-x-6 top-5 bottom-[-2px] z-0 rounded-[18px] border-[1.5px] border-[#C5CDD6] bg-[#FBFCFD] shadow-[0_2px_8px_rgba(0,0,0,0.06)]"
+          style={{ transform: "rotate(4.2deg)" }}
         />
         <div
           aria-hidden
-          className="pointer-events-none absolute inset-x-3 top-2 bottom-0 z-0 rounded-[18px] border border-[#D5DCE4] bg-white shadow-[0_1px_4px_rgba(0,0,0,0.05)]"
-          style={{ transform: "rotate(-2deg)" }}
+          className="pointer-events-none absolute inset-x-4 top-3 bottom-[-1px] z-0 rounded-[18px] border-[1.5px] border-[#C5CDD6] bg-white shadow-[0_2px_10px_rgba(0,0,0,0.07)]"
+          style={{ transform: "rotate(-3.4deg)" }}
         />
         <div
           aria-hidden
-          className="pointer-events-none absolute inset-x-1.5 top-1 bottom-0 z-0 rounded-[18px] border border-[#E2E8F0] bg-white"
-          style={{ transform: "rotate(0.6deg)" }}
+          className="pointer-events-none absolute inset-x-2 top-1.5 bottom-0 z-0 rounded-[18px] border border-[#B8C0CA] bg-white shadow-[0_3px_12px_rgba(0,0,0,0.08)]"
+          style={{ transform: "rotate(1.6deg)" }}
+        />
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-x-0.5 top-0.5 bottom-0 z-0 rounded-[18px] border border-[#D0D7DE] bg-white"
+          style={{ transform: "rotate(-0.5deg)" }}
         />
 
         <div
