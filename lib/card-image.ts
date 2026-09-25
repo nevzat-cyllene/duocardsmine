@@ -1,12 +1,12 @@
 export const GENERIC_CARD_IMAGE = "/icons/generic-word.svg";
 
-const CACHE_PREFIX = "wordnest-img:v6:";
+const CACHE_PREFIX = "wordnest-img:v7:";
 
 export function isLongPhrase(target: string) {
   const text = target.trim();
   if (!text) return true;
   const words = text.split(/\s+/).filter(Boolean);
-  return words.length >= 4 || text.length >= 40;
+  return words.length >= 6 || text.length >= 48;
 }
 
 /** Wikipedia / flickr leftovers — never show these directly in <img>. */
@@ -41,6 +41,12 @@ function memoryKey(target: string, scene?: string) {
   return `${cacheKey(target)}|${(scene || "").trim().toLocaleLowerCase("en-US")}`;
 }
 
+function seedFor(text: string) {
+  let hash = 0;
+  for (let i = 0; i < text.length; i += 1) hash = (hash * 31 + text.charCodeAt(i)) >>> 0;
+  return hash % 1_000_000;
+}
+
 /** Keep prompts short — long styled prompts make Pollinations 402/500. */
 export function buildIllustrationPrompt(target: string, scene?: string) {
   const cleanScene = (scene || "").replace(/\s+/g, " ").trim().slice(0, 110);
@@ -48,11 +54,31 @@ export function buildIllustrationPrompt(target: string, scene?: string) {
   return target.trim().slice(0, 60);
 }
 
+function publicPollinationsKey() {
+  return (process.env.NEXT_PUBLIC_POLLINATIONS_API_KEY || "").trim();
+}
+
 /**
- * Same-origin proxy — handles Pollinations (+ optional API key), Wikipedia exact match, generic SVG.
+ * Prefer direct Pollinations URL when a publishable key is available (fast, no proxy timeout).
+ * Otherwise same-origin /api/card-image redirect proxy.
  */
 export function cardImageUrl(target: string, size = 512, scene?: string) {
   if (!target.trim() || isLongPhrase(target)) return GENERIC_CARD_IMAGE;
+
+  const prompt = buildIllustrationPrompt(target, scene);
+  const key = publicPollinationsKey();
+  if (key) {
+    const params = new URLSearchParams({
+      width: String(size),
+      height: String(size),
+      nologo: "true",
+      model: "flux",
+      seed: String(seedFor(`${cacheKey(target)}|${prompt}`)),
+      key,
+    });
+    return `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?${params.toString()}`;
+  }
+
   const params = new URLSearchParams({
     target: target.trim().slice(0, 80),
     size: String(size),
@@ -94,18 +120,20 @@ function writeCache(key: string, url: string) {
   }
 }
 
-/**
- * Prefer AI scene when present; otherwise still request an image for short headwords
- * (proxy falls back to Wikipedia / generic — never invent random unrelated Pollinations chaos).
- */
+function isUsableCachedUrl(url: string) {
+  if (!url || url === GENERIC_CARD_IMAGE || isJunkImage(url)) return false;
+  // Old keyless pollinations URLs fail with 402
+  if (/pollinations\.ai/i.test(url) && !/[?&]key=/.test(url)) return false;
+  return true;
+}
+
 export function resolveCardImage(target: string, scene?: string) {
   if (!target.trim() || isLongPhrase(target)) {
     return Promise.resolve(GENERIC_CARD_IMAGE);
   }
   const key = memoryKey(target, scene);
   const cached = readCache(key);
-  // Ignore old direct pollinations URLs — they often 402 now
-  if (cached && !isJunkImage(cached) && !/pollinations\.ai/i.test(cached) && cached !== GENERIC_CARD_IMAGE) {
+  if (isUsableCachedUrl(cached)) {
     memory.set(key, cached);
     return Promise.resolve(cached);
   }

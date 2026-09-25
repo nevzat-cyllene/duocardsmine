@@ -300,17 +300,17 @@ export function CardEditorLayout({
                 type="button"
                 aria-label="Turkish definition"
                 onClick={() => chooseLang("tr")}
-                className={`rounded-md px-1.5 py-0.5 text-[12px] font-semibold transition ${defLang === "tr" ? "bg-[#E3F2FD] text-[#0288D1] ring-2 ring-[#00AEEF]/40" : "text-[#9AA3AD] opacity-80"}`}
+                className={`rounded-md px-1 text-[18px] leading-none transition ${defLang === "tr" ? "scale-110 ring-2 ring-[#00AEEF]/40" : "opacity-55"}`}
               >
-                🇹🇷 TR
+                🇹🇷
               </button>
               <button
                 type="button"
                 aria-label="English definition"
                 onClick={() => chooseLang("en")}
-                className={`rounded-md px-1.5 py-0.5 text-[12px] font-semibold transition ${defLang === "en" ? "bg-[#E3F2FD] text-[#0288D1] ring-2 ring-[#00AEEF]/40" : "text-[#9AA3AD] opacity-80"}`}
+                className={`rounded-md px-1 text-[18px] leading-none transition ${defLang === "en" ? "scale-110 ring-2 ring-[#00AEEF]/40" : "opacity-55"}`}
               >
-                🇺🇸 EN
+                🇺🇸
               </button>
             </div>
           </div>

@@ -94,6 +94,7 @@ function CardFaceImage({ src, size }: { src: string; size: "front" | "back" }) {
         src={src}
         alt=""
         className="h-full w-full object-contain"
+        referrerPolicy="no-referrer"
         onError={(event) => {
           event.currentTarget.onerror = null;
           event.currentTarget.src = cardImageFallback();

@@ -10,17 +10,15 @@ import {
 } from "@/lib/card-image";
 
 export function useCardImage(target: string, stored?: string | null, scene?: string | null) {
-  // Old direct pollinations / wiki URLs often broken — always prefer proxy when we can.
   const safeStored =
     stored &&
     !isJunkImage(stored) &&
     !isGenericCardImage(stored) &&
-    !/pollinations\.ai/i.test(stored)
+    !(/pollinations\.ai/i.test(stored) && !/[?&]key=/.test(stored))
       ? stored
       : "";
 
   const [src, setSrc] = useState(() => {
-    if (safeStored && /\/api\/card-image\?/i.test(safeStored)) return safeStored;
     if (target.trim()) return cardImageUrl(target, 512, scene || undefined);
     return cardImageFallback();
   });
@@ -31,8 +29,7 @@ export function useCardImage(target: string, stored?: string | null, scene?: str
       return;
     }
     let cancelled = false;
-    const next = cardImageUrl(target, 512, scene || undefined);
-    setSrc(safeStored && !scene ? safeStored : next);
+    setSrc(cardImageUrl(target, 512, scene || undefined));
     void resolveCardImage(target, scene || undefined).then((url) => {
       if (!cancelled) setSrc(url);
     });
@@ -61,6 +58,8 @@ export function CardThumb({
       src={src}
       alt=""
       className={className || "h-full w-full object-cover"}
+      loading="lazy"
+      referrerPolicy="no-referrer"
       onError={(event) => {
         event.currentTarget.onerror = null;
         event.currentTarget.src = cardImageFallback();
