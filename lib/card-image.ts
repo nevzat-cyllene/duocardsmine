@@ -1,6 +1,6 @@
 export const GENERIC_CARD_IMAGE = "/icons/generic-word.svg";
 
-const CACHE_PREFIX = "wordnest-img:v4:";
+const CACHE_PREFIX = "wordnest-img:v5:";
 
 export function isLongPhrase(target: string) {
   const text = target.trim();
@@ -9,13 +9,13 @@ export function isLongPhrase(target: string) {
   return words.length >= 4 || text.length >= 40;
 }
 
-/** Old junk hosts we never want to keep. Pollinations AI illustrations are intentional. */
+/** Wikipedia / flickr leftovers — never show these. */
 export function isJunkImage(url: string | null | undefined) {
   if (!url) return true;
-  return /loremflickr\.com/i.test(url);
+  return /loremflickr\.com|upload\.wikimedia\.org|wikipedia\.org|commons\.wikimedia/i.test(url);
 }
 
-/** @deprecated use isJunkImage — kept so older callers still compile */
+/** @deprecated use isJunkImage */
 export function isGeneratedImage(url: string | null | undefined) {
   return isJunkImage(url);
 }
@@ -29,7 +29,11 @@ export function isAiIllustration(url: string | null | undefined) {
   return Boolean(url && /pollinations\.ai/i.test(url));
 }
 
-/** Stable seed so the same word always gets the same illustration. */
+function hasUsableScene(scene?: string | null) {
+  const clean = (scene || "").trim();
+  return clean.length >= 10;
+}
+
 function seedFor(target: string) {
   let hash = 0;
   const key = cacheKey(target);
@@ -42,39 +46,41 @@ function cacheKey(target: string) {
 }
 
 /**
- * Prompt the image model to DRAW a meaning-illustration for this vocabulary item —
- * not a random photo, not Wikipedia, not text-in-image.
+ * Only draw when we have a concrete AI scene. Never invent a random image from the word alone.
  */
-export function buildIllustrationPrompt(target: string, scene?: string) {
+export function buildIllustrationPrompt(target: string, scene: string) {
   const word = target.trim();
-  const sceneLine = (scene || "").trim()
-    || `a clear, concrete visual metaphor that teaches what "${word}" means`;
   return [
-    "Simple flat educational flashcard illustration",
-    `that clearly teaches the English vocabulary "${word}".`,
-    `Exact scene to draw: ${sceneLine}.`,
-    "Soft pastel colors, clean white background, centered composition,",
-    "DuoCards / language-learning textbook style, friendly and literal,",
-    "NO text, NO letters, NO words, NO watermark, NO logo, NO UI chrome.",
+    "Premium language-learning flashcard illustration, DuoCards style.",
+    `Vocabulary: "${word}".`,
+    `Draw ONLY this exact scene: ${scene.trim()}.`,
+    "Flat vector, soft pastel colors, clean white background, single centered subject,",
+    "literal and obvious meaning, calm educational textbook art,",
+    "absolutely NO text, NO letters, NO numbers, NO watermark, NO logo, NO collage, NO random objects.",
   ].join(" ");
 }
 
-export function pollinationsIllustrationUrl(target: string, scene?: string, size = 512) {
+export function pollinationsIllustrationUrl(target: string, scene: string, size = 512) {
   const prompt = buildIllustrationPrompt(target, scene);
   const params = new URLSearchParams({
     width: String(size),
     height: String(size),
     nologo: "true",
     enhance: "true",
-    seed: String(seedFor(target)),
+    model: "flux",
+    seed: String(seedFor(`${target}|${scene}`)),
   });
   return `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?${params.toString()}`;
 }
 
-/** Immediate URL for short words (AI illustration). Long phrases stay on the bundled art. */
+/**
+ * Immediate URL. Without a concrete scene we show the clean generic art —
+ * never a random unrelated generation.
+ */
 export function cardImageUrl(target: string, size = 512, scene?: string) {
   if (!target.trim() || isLongPhrase(target)) return GENERIC_CARD_IMAGE;
-  return pollinationsIllustrationUrl(target, scene, size);
+  if (!hasUsableScene(scene)) return GENERIC_CARD_IMAGE;
+  return pollinationsIllustrationUrl(target, scene!, size);
 }
 
 export function cardImageFallback(_target?: string, _size = 768) {
@@ -110,19 +116,20 @@ function writeCache(key: string, url: string) {
 }
 
 /**
- * Short words / short phrases: AI-drawn meaning illustration (Pollinations).
- * Long sentences: bundled generic art — no forced image.
- * Optional `scene` from enrich (imageScene) makes the drawing match the meaning.
+ * Short words: illustration ONLY when enrich provided a concrete imageScene.
+ * Long sentences / missing scene: bundled generic art.
  */
 export function resolveCardImage(target: string, scene?: string) {
+  if (!target.trim() || isLongPhrase(target) || !hasUsableScene(scene)) {
+    return Promise.resolve(GENERIC_CARD_IMAGE);
+  }
   const key = memoryKey(target, scene);
-  if (!target.trim() || isLongPhrase(target)) return Promise.resolve(GENERIC_CARD_IMAGE);
   const cached = readCache(key);
   if (cached && cached !== GENERIC_CARD_IMAGE && !isJunkImage(cached)) {
     memory.set(key, cached);
     return Promise.resolve(cached);
   }
-  const url = pollinationsIllustrationUrl(target, scene);
+  const url = pollinationsIllustrationUrl(target, scene!);
   writeCache(key, url);
   return Promise.resolve(url);
 }

@@ -11,21 +11,29 @@ import {
 
 export function useCardImage(target: string, stored?: string | null, scene?: string | null) {
   const safeStored = stored && !isJunkImage(stored) && !isGenericCardImage(stored) ? stored : "";
-  const [src, setSrc] = useState(safeStored || cardImageUrl(target, 512, scene || undefined));
+  const [src, setSrc] = useState(() => {
+    if (safeStored) return safeStored;
+    return cardImageUrl(target, 512, scene || undefined);
+  });
 
   useEffect(() => {
     if (!target.trim()) {
       setSrc(cardImageFallback());
       return;
     }
-    // Prefer a previously saved illustration (AI or otherwise), unless we have a fresher scene hint.
+    // Saved good illustration, and no fresher scene yet → keep it
     if (safeStored && !scene) {
       setSrc(safeStored);
       return;
     }
+    // No scene yet → clean generic only (never random AI chaos)
+    if (!scene?.trim()) {
+      setSrc(safeStored || cardImageFallback());
+      return;
+    }
     let cancelled = false;
-    setSrc(cardImageUrl(target, 512, scene || undefined));
-    void resolveCardImage(target, scene || undefined).then((url) => {
+    setSrc(cardImageUrl(target, 512, scene));
+    void resolveCardImage(target, scene).then((url) => {
       if (!cancelled) setSrc(url);
     });
     return () => { cancelled = true; };

@@ -2,8 +2,10 @@ import { accentToLang, readLearnOptions, type Accent } from "@/lib/learn-options
 
 let cachedVoice: SpeechSynthesisVoice | null | undefined;
 let cachedAccent: Accent | null = null;
+let currentAudio: HTMLAudioElement | null = null;
+let speakToken = 0;
 
-/** Prefer a confident male English voice (Guy / David / Daniel / Google Male…). */
+/** Prefer mature neural male voices; demote robotic / young / female defaults. */
 function scoreVoice(voice: SpeechSynthesisVoice, accent: Accent) {
   const name = voice.name.toLowerCase();
   const lang = voice.lang.toLowerCase();
@@ -11,67 +13,53 @@ function scoreVoice(voice: SpeechSynthesisVoice, accent: Accent) {
 
   if (accent === "US") {
     if (lang.startsWith("en-us")) score += 50;
-    else if (lang.startsWith("en")) score += 12;
+    else if (lang.startsWith("en")) score += 10;
   } else {
     if (lang.startsWith("en-gb")) score += 50;
-    else if (lang.startsWith("en")) score += 12;
+    else if (lang.startsWith("en")) score += 10;
   }
 
-  // Charismatic / natural male voices — highest priority
-  const malePremium = [
-    "microsoft guy",
-    "guy",
-    "microsoft andrew",
-    "andrew",
-    "microsoft christopher",
-    "christopher",
-    "microsoft eric",
-    "eric",
-    "microsoft ryan",
-    "ryan",
-    "microsoft brian",
-    "brian",
-    "microsoft david",
-    "david",
-    "microsoft george",
-    "george",
-    "microsoft thomas",
-    "thomas",
-    "microsoft roger",
-    "daniel",
-    "alex",
-    "fred",
-    "tom",
-    "bruce",
-    "google us english male",
-    "google uk english male",
-    "english male",
-    " male",
+  const matureMale = [
+    "microsoft andrew", "andrew neural", "andrew online", "andrew",
+    "microsoft brian", "brian neural", "brian online", "brian",
+    "microsoft christopher", "christopher",
+    "microsoft guy", "guy neural", "guy online", "guy",
+    "microsoft eric", "eric",
+    "microsoft ryan", "ryan neural", "ryan",
+    "microsoft davis", "davis",
+    "microsoft tony", "tony",
+    "microsoft george", "george",
+    "microsoft thomas", "thomas",
+    "microsoft roger", "roger",
+    "microsoft steffan", "steffan",
+    "google us english male", "google uk english male",
+    "daniel", "alex",
   ];
-  for (const hint of malePremium) {
+  for (const hint of matureMale) {
     if (name.includes(hint)) {
-      score += 90;
+      score += 120;
       break;
     }
   }
-  if (/\bmale\b/.test(name)) score += 40;
+  if (/\bmale\b/.test(name)) score += 35;
+  if (name.includes("natural") || name.includes("neural") || name.includes("online")) score += 45;
 
-  // Soft demote of common female voices so they never win when a male exists
-  const female = [
+  // Young / digital / female — push to the bottom
+  const avoid = [
+    "justin", "kevin", "ivy", "joey", "salli", "joanna", "amy", "emma",
     "aria", "jenny", "sara", "zira", "samantha", "susan", "hazel",
-    "libby", "sonia", "serena", "kate", "emma", "joanna", "salli",
-    "ivy", "kimberly", "kendra", "amy", "female", "woman", "girl",
+    "libby", "sonia", "serena", "kate", "kimberly", "kendra", "nicole",
+    "female", "woman", "girl", "child", "desktop", "mobile",
   ];
-  for (const hint of female) {
+  for (const hint of avoid) {
     if (name.includes(hint)) {
-      score -= 80;
+      score -= 100;
       break;
     }
   }
-  if (/\bfemale\b/.test(name)) score -= 50;
-
-  if (name.includes("natural") || name.includes("neural") || name.includes("online")) score += 20;
-  if (voice.localService) score += 5;
+  if (/\bfemale\b/.test(name)) score -= 60;
+  // Prefer cloud neural over local robotic
+  if (voice.localService) score -= 15;
   return score;
 }
 
@@ -115,33 +103,70 @@ export function spokenText(value: string) {
   return value.replace(/\[[^\]]*\]/g, " ").replace(/\s+/g, " ").trim();
 }
 
-export function speakText(rawValue: string, options?: { lang?: string; rate?: number; force?: boolean }) {
-  const value = spokenText(rawValue || "");
-  if (!value || typeof window === "undefined" || !("speechSynthesis" in window)) return;
-  const settings = readLearnOptions();
-  if (!settings.sound && !options?.force) return;
+function stopAll() {
+  if (typeof window === "undefined") return;
+  if ("speechSynthesis" in window) {
+    window.speechSynthesis.cancel();
+  }
+  if (currentAudio) {
+    currentAudio.pause();
+    currentAudio.src = "";
+    currentAudio = null;
+  }
+}
 
+function speakBrowserFallback(value: string, options?: { lang?: string; rate?: number }) {
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
   ensureVoicesLoaded();
-  window.speechSynthesis.cancel();
-  window.speechSynthesis.resume();
-
+  const settings = readLearnOptions();
   const accent = settings.accent;
   const utterance = new SpeechSynthesisUtterance(value);
   utterance.lang = options?.lang || accentToLang(accent);
-  // Slightly measured rate + lower pitch → more confident male delivery
-  utterance.rate = options?.rate ?? (settings.slowAudio ? 0.65 : 0.9);
-  utterance.pitch = 0.88;
+  utterance.rate = options?.rate ?? (settings.slowAudio ? 0.65 : 0.88);
+  utterance.pitch = 0.82;
   const voice = pickVoice(accent);
   if (voice) utterance.voice = voice;
-
-  if (!voice && window.speechSynthesis.getVoices().length === 0) {
-    window.setTimeout(() => {
-      const late = pickVoice(accent);
-      if (late) utterance.voice = late;
-      window.speechSynthesis.speak(utterance);
-    }, 120);
-    return;
-  }
-
   window.speechSynthesis.speak(utterance);
+}
+
+/**
+ * Premium path: mature male neural TTS from /api/speech (Matthew US / Brian UK).
+ * Fallback: best available browser male voice.
+ */
+export function speakText(rawValue: string, options?: { lang?: string; rate?: number; force?: boolean }) {
+  const value = spokenText(rawValue || "");
+  if (!value || typeof window === "undefined") return;
+  const settings = readLearnOptions();
+  if (!settings.sound && !options?.force) return;
+
+  stopAll();
+  const token = ++speakToken;
+  const accent = settings.accent;
+
+  void (async () => {
+    try {
+      const response = await fetch(
+        `/api/speech?text=${encodeURIComponent(value)}&accent=${encodeURIComponent(accent)}`,
+        { cache: "force-cache" },
+      );
+      if (!response.ok) throw new Error("speech api");
+      const blob = await response.blob();
+      if (token !== speakToken) return;
+      const url = URL.createObjectURL(blob);
+      const audio = new Audio(url);
+      currentAudio = audio;
+      audio.onended = () => {
+        URL.revokeObjectURL(url);
+        if (currentAudio === audio) currentAudio = null;
+      };
+      audio.onerror = () => {
+        URL.revokeObjectURL(url);
+        if (currentAudio === audio) currentAudio = null;
+        if (token === speakToken) speakBrowserFallback(value, options);
+      };
+      await audio.play();
+    } catch {
+      if (token === speakToken) speakBrowserFallback(value, options);
+    }
+  })();
 }

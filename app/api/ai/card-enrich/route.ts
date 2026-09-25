@@ -27,10 +27,12 @@ export async function POST(request: Request) {
       "(When/As soon as/If...), one reported or passive, one instruction or advice. Never produce trivial sentences like 'I like X.' or 'This is X.'",
       "Reference quality: \"When the storm started, the teacher told the students to take cover under their desks.\"",
       "The turkish field is a faithful, natural Turkish translation of that sentence.",
-      "imageScene: ONE short concrete visual scene (max 18 words) for an educational flashcard illustration that teaches THIS word's meaning.",
-      "It must be drawable, literal, and specific — like DuoCards art. Examples: for stature → \"a person standing next to a tall yellow measuring ruler\";",
-      "for take cover → \"students ducking under desks during a storm drill\"; for despise → \"a person turning away in disgust from a plate of spoiled food\".",
-      "Never put letters or words in the scene. Never invent an unrelated object.",
+      "imageScene: REQUIRED. ONE short concrete visual scene (12–18 words) for a premium educational flashcard illustration that teaches THIS word's exact meaning.",
+      "It must be drawable, literal, and specific — like DuoCards art. Bad: vague or random objects. Good examples:",
+      "stature → \"a person standing beside a tall yellow measuring ruler comparing height\";",
+      "take cover → \"students ducking under wooden desks during a storm safety drill\";",
+      "despise → \"a person turning away in disgust from a plate of spoiled food\".",
+      "Never put letters, words, logos, or UI in the scene. Never invent an unrelated object.",
       "JSON keys: target, translation, definition, definitionTurkish, partOfSpeech, phonetic, examples, synonyms (array), collocations (array), usageNote, usageNoteTurkish, cefrLevel, imageScene.",
     ].join(" ");
     const result = await groqJson<EnrichedWord>(system, `Analyze this ${targetLanguage} word or phrase: ${target}`);
