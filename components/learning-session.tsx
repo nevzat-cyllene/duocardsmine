@@ -366,6 +366,9 @@ export function LearningSession({
 
   function pointerDown(event: PointerEvent<HTMLDivElement>) {
     if (exiting) return;
+    // Don't capture swipe when tapping speaker / icons — otherwise click never fires and the card flips.
+    const target = event.target as HTMLElement | null;
+    if (target?.closest("button, a, input, textarea, select, .speak-btn")) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     const now = performance.now();
     dragRef.current = {

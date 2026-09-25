@@ -53,8 +53,12 @@ button, input, textarea { font: inherit; }
   }
   .tap-target { @apply inline-flex min-h-11 items-center justify-center rounded-2xl px-4 transition active:scale-[.98]; }
   .speak-btn {
-    @apply rounded-full p-1 text-[hsl(var(--icon-blue))] transition duration-100 ease-out;
+    @apply rounded-full p-1.5 text-[hsl(var(--icon-blue))] transition duration-100 ease-out;
     -webkit-tap-highlight-color: transparent;
+    /* Larger tap target without shifting layout */
+    min-width: 32px;
+    min-height: 32px;
+    touch-action: manipulation;
   }
   .speak-btn:active {
     transform: scale(0.78);

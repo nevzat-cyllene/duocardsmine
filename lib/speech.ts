@@ -5,6 +5,10 @@ let cachedAccent: Accent | null = null;
 let currentAudio: HTMLAudioElement | null = null;
 let speakToken = 0;
 
+/** In-memory neural audio — same word plays instantly on repeat (My Cards / learn). */
+const audioUrlCache = new Map<string, string>();
+const MAX_AUDIO_CACHE = 40;
+
 /** Prefer mature neural male voices; demote robotic / young / female defaults. */
 function scoreVoice(voice: SpeechSynthesisVoice, accent: Accent) {
   const name = voice.name.toLowerCase();
@@ -44,7 +48,6 @@ function scoreVoice(voice: SpeechSynthesisVoice, accent: Accent) {
   if (/\bmale\b/.test(name)) score += 35;
   if (name.includes("natural") || name.includes("neural") || name.includes("online")) score += 45;
 
-  // Young / digital / female — push to the bottom
   const avoid = [
     "justin", "kevin", "ivy", "joey", "salli", "joanna", "amy", "emma",
     "aria", "jenny", "sara", "zira", "samantha", "susan", "hazel",
@@ -58,7 +61,6 @@ function scoreVoice(voice: SpeechSynthesisVoice, accent: Accent) {
     }
   }
   if (/\bfemale\b/.test(name)) score -= 60;
-  // Prefer cloud neural over local robotic
   if (voice.localService) score -= 15;
   return score;
 }
@@ -129,9 +131,39 @@ function speakBrowserFallback(value: string, options?: { lang?: string; rate?: n
   window.speechSynthesis.speak(utterance);
 }
 
+function playBlobUrl(url: string, token: number, value: string, options?: { lang?: string; rate?: number }) {
+  const audio = new Audio(url);
+  currentAudio = audio;
+  audio.onended = () => {
+    if (currentAudio === audio) currentAudio = null;
+  };
+  audio.onerror = () => {
+    if (currentAudio === audio) currentAudio = null;
+    if (token === speakToken) speakBrowserFallback(value, options);
+  };
+  void audio.play().catch(() => {
+    if (token === speakToken) speakBrowserFallback(value, options);
+  });
+}
+
+function rememberAudioUrl(key: string, url: string) {
+  if (audioUrlCache.has(key)) {
+    const old = audioUrlCache.get(key);
+    if (old && old !== url) URL.revokeObjectURL(old);
+  }
+  audioUrlCache.set(key, url);
+  while (audioUrlCache.size > MAX_AUDIO_CACHE) {
+    const first = audioUrlCache.keys().next().value;
+    if (!first) break;
+    const stale = audioUrlCache.get(first);
+    audioUrlCache.delete(first);
+    if (stale) URL.revokeObjectURL(stale);
+  }
+}
+
 /**
- * Premium path: mature male neural TTS from /api/speech (Matthew US / Brian UK).
- * Fallback: best available browser male voice.
+ * Premium path: mature male neural TTS from /api/speech (Andrew US / Ryan UK).
+ * Fallback: browser voice if API is slow/fails. Cached clips replay instantly.
  */
 export function speakText(rawValue: string, options?: { lang?: string; rate?: number; force?: boolean }) {
   const value = spokenText(rawValue || "");
@@ -142,31 +174,40 @@ export function speakText(rawValue: string, options?: { lang?: string; rate?: nu
   stopAll();
   const token = ++speakToken;
   const accent = settings.accent;
+  const key = `${accent}|${value}`;
+
+  const cached = audioUrlCache.get(key);
+  if (cached) {
+    playBlobUrl(cached, token, value, options);
+    return;
+  }
+
+  // Don't leave the user in silence while Edge TTS generates — bridge with browser voice.
+  let usedBridge = false;
+  const bridgeTimer = window.setTimeout(() => {
+    if (token !== speakToken) return;
+    usedBridge = true;
+    speakBrowserFallback(value, options);
+  }, 280);
 
   void (async () => {
     try {
       const response = await fetch(
         `/api/speech?text=${encodeURIComponent(value)}&accent=${encodeURIComponent(accent)}`,
-        { cache: "force-cache" },
       );
       if (!response.ok) throw new Error("speech api");
       const blob = await response.blob();
       if (token !== speakToken) return;
+      window.clearTimeout(bridgeTimer);
       const url = URL.createObjectURL(blob);
-      const audio = new Audio(url);
-      currentAudio = audio;
-      audio.onended = () => {
-        URL.revokeObjectURL(url);
-        if (currentAudio === audio) currentAudio = null;
-      };
-      audio.onerror = () => {
-        URL.revokeObjectURL(url);
-        if (currentAudio === audio) currentAudio = null;
-        if (token === speakToken) speakBrowserFallback(value, options);
-      };
-      await audio.play();
+      rememberAudioUrl(key, url);
+      // Swap to neural when ready (even if bridge already started).
+      if (usedBridge) stopAll();
+      if (token !== speakToken) return;
+      playBlobUrl(url, token, value, options);
     } catch {
-      if (token === speakToken) speakBrowserFallback(value, options);
+      window.clearTimeout(bridgeTimer);
+      if (token === speakToken && !usedBridge) speakBrowserFallback(value, options);
     }
   })();
 }

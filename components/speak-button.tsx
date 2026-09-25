@@ -1,5 +1,6 @@
 "use client";
 
+import type { MouseEvent, PointerEvent } from "react";
 import { Volume2 } from "lucide-react";
 import { speakText } from "@/lib/speech";
 
@@ -14,13 +15,20 @@ type SpeakButtonProps = {
 };
 
 export function SpeakButton({ text, label, size = 22, className = "", lang, rate, stopPropagation = true }: SpeakButtonProps) {
+  function guard(event: MouseEvent | PointerEvent) {
+    if (!stopPropagation) return;
+    event.stopPropagation();
+  }
+
   return (
     <button
       type="button"
       aria-label={label || `Play ${text}`}
       title={label || "Dinle"}
+      onPointerDown={guard}
+      onPointerUp={guard}
       onClick={(event) => {
-        if (stopPropagation) event.stopPropagation();
+        guard(event);
         speakText(text, { lang, rate });
       }}
       className={`speak-btn inline-flex shrink-0 items-center justify-center ${className}`}
