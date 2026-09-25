@@ -1,6 +1,6 @@
 export const GENERIC_CARD_IMAGE = "/icons/generic-word.svg";
 
-const CACHE_PREFIX = "wordnest-img:v8:";
+const CACHE_PREFIX = "wordnest-img:v9:";
 
 export function isLongPhrase(target: string) {
   const text = target.trim();
@@ -30,7 +30,7 @@ export function isAiIllustration(url: string | null | undefined) {
 }
 
 function hasUsableScene(scene?: string | null) {
-  return (scene || "").replace(/\s+/g, " ").trim().length >= 12;
+  return (scene || "").replace(/\s+/g, " ").trim().length >= 8;
 }
 
 function cacheKey(target: string) {
@@ -41,36 +41,22 @@ function memoryKey(target: string, scene?: string) {
   return `${cacheKey(target)}|${(scene || "").trim().toLocaleLowerCase("en-US")}`;
 }
 
-function seedFor(text: string) {
-  let hash = 0;
-  for (let i = 0; i < text.length; i += 1) hash = (hash * 31 + text.charCodeAt(i)) >>> 0;
-  return hash % 1_000_000;
-}
-
 /**
- * WordUp-style mnemonic prompt: meaning-locked scene + flashcard art style.
- * Never send the bare word alone — that produces random unrelated images.
+ * Keep prompts SHORT. Long styled prompts make Pollinations return 500 and the card stays blank.
+ * The scene itself is the meaning lock (WordUp-style).
  */
 export function buildIllustrationPrompt(
   target: string,
   scene: string,
   meaningHint?: string,
 ) {
-  const word = target.trim();
-  const cleanScene = scene.replace(/\s+/g, " ").trim().slice(0, 140);
-  const meaning = (meaningHint || "").replace(/\s+/g, " ").trim().slice(0, 80);
-  const meaningBit = meaning ? ` (meaning: ${meaning})` : "";
-  return [
-    `Language-learning flashcard illustration that helps memorize the English word "${word}"${meaningBit}.`,
-    `Draw ONLY this exact mnemonic scene and nothing else: ${cleanScene}.`,
-    "The picture must make THIS word's meaning obvious at a glance; do not depict other senses or unrelated objects.",
-    "Flat vector educational art, soft pastel colors, clean white background, single centered subject, simple and memorable,",
-    "no text, no letters, no numbers, no logos, no watermark, no collage.",
-  ].join(" ");
-}
-
-function publicPollinationsKey() {
-  return (process.env.NEXT_PUBLIC_POLLINATIONS_API_KEY || "").trim();
+  const cleanScene = scene.replace(/\s+/g, " ").trim().slice(0, 90);
+  const meaning = (meaningHint || "").replace(/\s+/g, " ").trim().slice(0, 40);
+  const core = cleanScene || `${target.trim()} shown as its everyday meaning`;
+  const hint = meaning && !core.toLowerCase().includes(meaning.toLowerCase().slice(0, 12))
+    ? `, ${meaning}`
+    : "";
+  return `${core}${hint}, flat pastel flashcard, white background, no text`.slice(0, 180);
 }
 
 /**
@@ -81,20 +67,7 @@ export function cardImageUrl(target: string, size = 512, scene?: string, meaning
   if (!target.trim() || isLongPhrase(target)) return GENERIC_CARD_IMAGE;
   if (!hasUsableScene(scene)) return GENERIC_CARD_IMAGE;
 
-  const prompt = buildIllustrationPrompt(target, scene!, meaningHint);
-  const key = publicPollinationsKey();
-  if (key) {
-    const params = new URLSearchParams({
-      width: String(size),
-      height: String(size),
-      nologo: "true",
-      model: "flux",
-      seed: String(seedFor(`${cacheKey(target)}|${scene}`)),
-      key,
-    });
-    return `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?${params.toString()}`;
-  }
-
+  // Always same-origin so the server key is used (client bundles often lack NEXT_PUBLIC_*).
   const params = new URLSearchParams({
     target: target.trim().slice(0, 80),
     size: String(size),

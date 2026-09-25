@@ -35,7 +35,8 @@ export async function POST(request: Request) {
     const system = [
       "You are a careful bilingual dictionary and language tutor. Return ONLY valid JSON.",
       `The learner's native language is ${nativeLanguage}; target language is ${targetLanguage}; CEFR level is ${level}.`,
-      "Explain the target word in both languages. Do not invent meanings.",
+      "definition and definitionTurkish: REQUIRED non-empty. definition is the English meaning; definitionTurkish is the Turkish meaning.",
+      "translation: the short Turkish gloss of the word.",
       "examples: REQUIRED array of exactly 3 objects { english, turkish }.",
       "Each english sentence: 12-20 words, natural B1-B2, must contain the target exactly as written,",
       "realistic situation, varied structures. turkish = natural Turkish translation.",

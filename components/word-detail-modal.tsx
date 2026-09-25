@@ -8,6 +8,7 @@ import { useLanguage } from "@/components/language-provider";
 export type WordDetail = {
   target: string;
   definition: string | null;
+  translation: string | null;
   usageNote: string | null;
   synonyms: string[];
   examples: string[];
@@ -75,10 +76,13 @@ export function WordDetailModal({
 
   if (!open || !word) return null;
 
-  const meaning =
-    defLang === "tr"
-      ? enriched?.definitionTurkish || word.definition || enriched?.definition || ""
-      : enriched?.definition || word.definition || enriched?.definitionTurkish || "";
+  const meaningTr =
+    enriched?.definitionTurkish
+    || enriched?.translation
+    || word.translation
+    || "";
+  const meaningEn = enriched?.definition || word.definition || "";
+  const meaning = defLang === "tr" ? (meaningTr || meaningEn) : (meaningEn || meaningTr);
 
   const usage =
     defLang === "tr"
@@ -130,16 +134,18 @@ export function WordDetailModal({
               <button
                 type="button"
                 onClick={() => setDefLang("tr")}
-                className={`rounded-md px-1 text-[18px] leading-none transition ${defLang === "tr" ? "scale-110 ring-2 ring-[#00AEEF]/40" : "opacity-55"}`}
+                className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[12px] font-bold leading-none transition ${defLang === "tr" ? "bg-[#E3F2FD] ring-2 ring-[#00AEEF]/40" : "opacity-55"}`}
               >
-                🇹🇷
+                <span className="text-[16px]">🇹🇷</span>
+                TR
               </button>
               <button
                 type="button"
                 onClick={() => setDefLang("en")}
-                className={`rounded-md px-1 text-[18px] leading-none transition ${defLang === "en" ? "scale-110 ring-2 ring-[#00AEEF]/40" : "opacity-55"}`}
+                className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[12px] font-bold leading-none transition ${defLang === "en" ? "bg-[#E3F2FD] ring-2 ring-[#00AEEF]/40" : "opacity-55"}`}
               >
-                🇺🇸
+                <span className="text-[16px]">🇺🇸</span>
+                EN
               </button>
             </div>
           </div>

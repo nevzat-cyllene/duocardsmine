@@ -28,7 +28,7 @@ export async function GET(request: Request) {
     const meaning = (searchParams.get("meaning") || "").trim().slice(0, 80);
     const size = Math.min(768, Math.max(128, Number(searchParams.get("size") || 512) || 512));
 
-    if (!target || isLongPhrase(target) || scene.length < 12) {
+    if (!target || isLongPhrase(target) || scene.length < 8) {
       return NextResponse.redirect(new URL("/icons/generic-word.svg", request.url), 302);
     }
 

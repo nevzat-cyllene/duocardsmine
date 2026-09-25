@@ -191,7 +191,7 @@ export function speakText(rawValue: string, options?: { lang?: string; rate?: nu
   stopAll();
   const token = ++speakToken;
   const accent = resolveAccent(options);
-  const key = `v4|${accent}|${value}`;
+  const key = `v5-andrew|${accent}|${value}`;
 
   const cached = audioUrlCache.get(key);
   if (cached) {
@@ -199,14 +199,7 @@ export function speakText(rawValue: string, options?: { lang?: string; rate?: nu
     return;
   }
 
-  // Bridge quickly so taps never feel dead while Edge TTS loads.
-  let usedBridge = false;
-  const bridgeTimer = window.setTimeout(() => {
-    if (token !== speakToken) return;
-    usedBridge = true;
-    speakBrowserFallback(value, { ...options, lang: accentToLang(accent) });
-  }, 350);
-
+  // Wait for Edge Andrew (mature US). Browser voice only if that request fails — never play it first.
   void (async () => {
     try {
       const response = await fetch(
@@ -216,16 +209,13 @@ export function speakText(rawValue: string, options?: { lang?: string; rate?: nu
       const contentType = response.headers.get("content-type") || "";
       const blob = await response.blob();
       if (token !== speakToken) return;
-      if (!contentType.includes("audio") && blob.size < 500) throw new Error("bad audio");
-      window.clearTimeout(bridgeTimer);
+      if (!contentType.includes("audio") || blob.size < 800) throw new Error("bad audio");
       const url = URL.createObjectURL(blob);
       rememberAudioUrl(key, url);
-      if (usedBridge) stopAll();
       if (token !== speakToken) return;
       playBlobUrl(url, token, value, options);
     } catch {
-      window.clearTimeout(bridgeTimer);
-      if (token === speakToken && !usedBridge) {
+      if (token === speakToken) {
         speakBrowserFallback(value, { ...options, lang: accentToLang(accent) });
       }
     }

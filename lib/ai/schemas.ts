@@ -15,16 +15,29 @@ export type EnrichedWord = {
   imageScene: string;
 };
 
+function pickString(item: Record<string, unknown>, keys: string[]) {
+  for (const key of keys) {
+    const value = item[key];
+    if (typeof value === "string" && value.trim()) return value.trim();
+  }
+  return "";
+}
+
 export function normalizeEnrichedWord(value: unknown, target: string): EnrichedWord {
   const item = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
   const examples = Array.isArray(item.examples) ? item.examples : [];
+  const synonyms = Array.isArray(item.synonyms)
+    ? item.synonyms
+    : Array.isArray(item.synonym)
+      ? item.synonym
+      : [];
   return {
     target,
-    translation: String(item.translation || ""),
-    definition: String(item.definition || ""),
-    definitionTurkish: String(item.definitionTurkish || ""),
-    partOfSpeech: String(item.partOfSpeech || ""),
-    phonetic: String(item.phonetic || ""),
+    translation: pickString(item, ["translation", "translationTurkish", "turkish", "meaningTurkish"]),
+    definition: pickString(item, ["definition", "meaning", "definitionEnglish", "meaningEnglish", "explanation"]),
+    definitionTurkish: pickString(item, ["definitionTurkish", "meaningTurkish", "definitionTr", "meaningTr", "turkishDefinition"]),
+    partOfSpeech: pickString(item, ["partOfSpeech", "part_of_speech", "pos"]),
+    phonetic: pickString(item, ["phonetic"]),
     examples: examples.slice(0, 3).map((example) => {
       const row = example as Record<string, unknown>;
       return {
@@ -32,11 +45,11 @@ export function normalizeEnrichedWord(value: unknown, target: string): EnrichedW
         turkish: String(row.turkish || row.tr || row.translation || "").trim(),
       };
     }).filter((example) => example.english),
-    synonyms: Array.isArray(item.synonyms) ? item.synonyms.map(String).slice(0, 8) : [],
+    synonyms: synonyms.map(String).filter(Boolean).slice(0, 8),
     collocations: Array.isArray(item.collocations) ? item.collocations.map(String).slice(0, 8) : [],
-    usageNote: String(item.usageNote || ""),
-    usageNoteTurkish: String(item.usageNoteTurkish || ""),
-    cefrLevel: String(item.cefrLevel || "B1"),
-    imageScene: String(item.imageScene || item.image_scene || "").trim(),
+    usageNote: pickString(item, ["usageNote", "usage", "howToUse", "usageEnglish"]),
+    usageNoteTurkish: pickString(item, ["usageNoteTurkish", "usageTurkish", "howToUseTurkish", "usageTr"]),
+    cefrLevel: pickString(item, ["cefrLevel", "cefr"]) || "B1",
+    imageScene: pickString(item, ["imageScene", "image_scene", "scene"]),
   };
 }

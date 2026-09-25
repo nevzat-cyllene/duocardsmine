@@ -104,23 +104,20 @@ function CardFaceImage({ src, size }: { src: string; size: "front" | "back" }) {
   );
 }
 
-/** Text is truly centered; speaker sits to the left without shifting the midline. */
+/** Speaker stays on the first line, same pattern as the example sentence. */
 function CenteredWord({ text, rate, lang }: { text: string; rate: number; lang: string }) {
   return (
-    <div className="flex w-full justify-center px-8">
-      <span className="relative inline-block max-w-full text-center text-[22px] font-medium leading-snug text-[#333]">
-        {/* Wrapper keeps vertical center; scale on :active must not replace translate */}
-        <span className="absolute right-full top-1/2 mr-1.5 -translate-y-1/2">
-          <SpeakButton
-            text={text}
-            size={18}
-            rate={rate}
-            lang={lang}
-            className="text-[#64B5F6]"
-          />
-        </span>
-        {text}
-      </span>
+    <div className="flex w-full justify-center px-3">
+      <div className="flex max-w-full items-start justify-center gap-1.5">
+        <SpeakButton
+          text={text}
+          size={18}
+          rate={rate}
+          lang={lang}
+          className="mt-0.5 shrink-0 text-[#64B5F6]"
+        />
+        <p className="min-w-0 text-left text-[22px] font-medium leading-snug text-[#333]">{text}</p>
+      </div>
     </div>
   );
 }
@@ -217,10 +214,16 @@ export function LearningSession({
   const rate = options.slowAudio ? 0.65 : 0.92;
   const speakLang = accentToLang(options.accent);
   const phonetic = usePhonetic(card?.target || "", card?.phonetic || null, options.showPronunciation);
+  const imageScene = card
+    ? (dictByTarget[card.target]?.imageScene
+      || dictByTarget[card.target]?.definition
+      || card.definition
+      || "")
+    : "";
   const image = useCardImage(
     card?.target || "",
     card?.image_url,
-    card ? dictByTarget[card.target]?.imageScene : undefined,
+    imageScene || undefined,
     card ? (dictByTarget[card.target]?.definition || card.definition) : undefined,
   );
 
@@ -285,6 +288,7 @@ export function LearningSession({
     return {
       target: card.target,
       definition: card.definition,
+      translation: card.translation,
       usageNote: usage,
       synonyms: asSynonyms(card.synonyms),
       examples: [card.example].filter(Boolean) as string[],
@@ -451,26 +455,21 @@ export function LearningSession({
       </header>
 
       <div className="relative min-h-0 flex-1 px-1 pt-2 [perspective:1400px]">
-        {/* Stacked deck — more visible peeks (edges + tilt + shadow) */}
+        {/* Fanned deck: cards stick out left/right like a loose stack */}
         <div
           aria-hidden
-          className="pointer-events-none absolute inset-x-6 top-5 bottom-[-2px] z-0 rounded-[18px] border-[1.5px] border-[#C5CDD6] bg-[#FBFCFD] shadow-[0_2px_8px_rgba(0,0,0,0.06)]"
-          style={{ transform: "rotate(4.2deg)" }}
+          className="pointer-events-none absolute inset-x-1 top-6 bottom-1 z-0 rounded-[18px] border border-[#C5CDD6] bg-[#F7F9FB] shadow-[0_8px_18px_rgba(0,0,0,0.08)]"
+          style={{ transform: "rotate(-8deg) translateX(-14px)" }}
         />
         <div
           aria-hidden
-          className="pointer-events-none absolute inset-x-4 top-3 bottom-[-1px] z-0 rounded-[18px] border-[1.5px] border-[#C5CDD6] bg-white shadow-[0_2px_10px_rgba(0,0,0,0.07)]"
-          style={{ transform: "rotate(-3.4deg)" }}
+          className="pointer-events-none absolute inset-x-1 top-4 bottom-0 z-0 rounded-[18px] border border-[#B7C0CA] bg-white shadow-[0_10px_20px_rgba(0,0,0,0.1)]"
+          style={{ transform: "rotate(7deg) translateX(16px)" }}
         />
         <div
           aria-hidden
-          className="pointer-events-none absolute inset-x-2 top-1.5 bottom-0 z-0 rounded-[18px] border border-[#B8C0CA] bg-white shadow-[0_3px_12px_rgba(0,0,0,0.08)]"
-          style={{ transform: "rotate(1.6deg)" }}
-        />
-        <div
-          aria-hidden
-          className="pointer-events-none absolute inset-x-0.5 top-0.5 bottom-0 z-0 rounded-[18px] border border-[#D0D7DE] bg-white"
-          style={{ transform: "rotate(-0.5deg)" }}
+          className="pointer-events-none absolute inset-x-2 top-2 bottom-0 z-0 rounded-[18px] border border-[#D0D7DE] bg-white shadow-[0_4px_12px_rgba(0,0,0,0.06)]"
+          style={{ transform: "rotate(-2.4deg)" }}
         />
 
         <div
