@@ -38,11 +38,17 @@ export async function GET(request: Request) {
     tts = new MsEdgeTTS();
     await tts.setMetadata(voice, OUTPUT_FORMAT.AUDIO_24KHZ_96KBITRATE_MONO_MP3);
     const { audioStream } = tts.toStream(text, {
-      rate: "+0%",
-      pitch: "+0Hz",
+      rate: "default",
+      pitch: "default",
     });
-    const audio = await streamToBuffer(audioStream);
-    tts.close();
+
+    const audio = await Promise.race([
+      streamToBuffer(audioStream),
+      new Promise<Buffer>((_, reject) => {
+        setTimeout(() => reject(new Error("TTS timeout")), 20_000);
+      }),
+    ]);
+    try { tts.close(); } catch { /* ignore */ }
     tts = null;
 
     if (!audio.length) {
@@ -53,7 +59,7 @@ export async function GET(request: Request) {
       status: 200,
       headers: {
         "Content-Type": "audio/mpeg",
-        "Cache-Control": "public, max-age=86400, stale-while-revalidate=604800",
+        "Cache-Control": "no-store",
       },
     });
   } catch (error) {
