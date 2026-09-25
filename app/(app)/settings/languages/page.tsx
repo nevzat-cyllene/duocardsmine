@@ -9,7 +9,7 @@ import { t } from "@/lib/i18n";
 
 const OPTIONS: Array<{ code: AppLanguage; labelTr: string; labelEn: string; flag: string }> = [
   { code: "tr", labelTr: "Türkçe", labelEn: "Turkish", flag: "🇹🇷" },
-  { code: "en", labelTr: "İngilizce", labelEn: "English", flag: "🇬🇧" },
+  { code: "en", labelTr: "İngilizce", labelEn: "English", flag: "🇺🇸" },
   { code: "de", labelTr: "Almanca", labelEn: "German", flag: "🇩🇪" },
   { code: "es", labelTr: "İspanyolca", labelEn: "Spanish", flag: "🇪🇸" },
   { code: "fr", labelTr: "Fransızca", labelEn: "French", flag: "🇫🇷" },

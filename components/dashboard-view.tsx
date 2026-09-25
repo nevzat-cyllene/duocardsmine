@@ -64,7 +64,7 @@ export function DashboardView({ cards: initialCards, streakStats }: { cards: Car
             className="flex items-center gap-1.5 text-[17px] font-medium text-foreground"
             aria-expanded={langOpen}
           >
-            <span className="text-lg leading-none">{targetLanguage === "en" ? "🇬🇧" : "🏳️"}</span>
+            <span className="text-lg leading-none">{targetLanguage === "en" ? "🇺🇸" : "🏳️"}</span>
             <span className="text-lg leading-none">{nativeLanguage === "tr" ? "🇹🇷" : "🏳️"}</span>
             <span className="ml-0.5">{targetLabel}</span>
             <ChevronDown size={16} className={`text-muted transition ${langOpen ? "rotate-180" : ""}`} />
