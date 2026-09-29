@@ -29,6 +29,20 @@ export type EnrichedPayload = {
 
 type DefLang = "tr" | "en";
 
+function FlagThumb({ code }: { code: "tr" | "us" }) {
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={`https://flagcdn.com/16x12/${code}.png`}
+      width={16}
+      height={12}
+      alt=""
+      className="rounded-[1px] object-cover"
+      loading="lazy"
+    />
+  );
+}
+
 export function WordDetailModal({
   open,
   onClose,
@@ -50,8 +64,14 @@ export function WordDetailModal({
       setEnriched(prefetched || null);
       return;
     }
+
+    const hasPrefetch =
+      Boolean(prefetched?.definition || prefetched?.definitionTurkish || prefetched?.examples?.length);
     setEnriched(prefetched || null);
-    if (prefetched?.definition || prefetched?.definitionTurkish) return;
+    if (hasPrefetch) {
+      setLoading(false);
+      return;
+    }
 
     let cancelled = false;
     setLoading(true);
@@ -84,6 +104,7 @@ export function WordDetailModal({
     || "";
   const meaningEn = enriched?.definition || word.definition || "";
   const meaning = defLang === "tr" ? (meaningTr || meaningEn) : (meaningEn || meaningTr);
+  const pos = (enriched?.partOfSpeech || "").trim();
 
   const usage =
     defLang === "tr"
@@ -131,13 +152,13 @@ export function WordDetailModal({
             <h2 className="text-[16px] font-medium leading-snug text-[#555]">
               Understanding &quot;{word.target}&quot;
             </h2>
-            <div className="flex shrink-0 gap-1 pt-0.5">
+            <div className="flex shrink-0 gap-1.5 pt-0.5">
               <button
                 type="button"
                 onClick={() => setDefLang("tr")}
                 className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[12px] font-bold leading-none transition ${defLang === "tr" ? "bg-[#E3F2FD] ring-2 ring-[#00AEEF]/40" : "opacity-55"}`}
               >
-                <span className="text-[16px]">🇹🇷</span>
+                <FlagThumb code="tr" />
                 TR
               </button>
               <button
@@ -145,8 +166,8 @@ export function WordDetailModal({
                 onClick={() => setDefLang("en")}
                 className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[12px] font-bold leading-none transition ${defLang === "en" ? "bg-[#E3F2FD] ring-2 ring-[#00AEEF]/40" : "opacity-55"}`}
               >
-                <span className="text-[16px]">🇺🇸</span>
-                EN
+                <FlagThumb code="us" />
+                US
               </button>
             </div>
           </div>
@@ -156,6 +177,12 @@ export function WordDetailModal({
           ) : (
             <>
               <div className="mt-4 space-y-3 text-[13px] leading-5 text-[#555]">
+                {pos ? (
+                  <p>
+                    <span className="font-bold text-[#444]">{language === "tr" ? "Yapı:" : "Structure:"}</span>{" "}
+                    {pos}
+                  </p>
+                ) : null}
                 <p>
                   <span className="font-bold text-[#444]">Meaning:</span>{" "}
                   {meaning || (language === "tr" ? "Anlam henüz hazır değil." : "Meaning not ready yet.")}

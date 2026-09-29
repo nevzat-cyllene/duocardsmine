@@ -253,7 +253,7 @@ export function LearningSession({
     speakText(card.target, { rate, lang: speakLang, auto: !force, force });
   }
 
-  // Enrich supplies a whitelisted iconKey. Peek cards use the same cache or a word fallback.
+  // Enrich one-by-one so Groq rate limits don't kill dictionary for the open card.
   useEffect(() => {
     const targets = allCards
       .slice(index, index + 3)
@@ -261,9 +261,11 @@ export function LearningSession({
       .filter((t) => t && !fetchedDict.current.has(t));
     if (!targets.length) return;
     let cancelled = false;
-    for (const target of targets) {
-      fetchedDict.current.add(target);
-      void (async () => {
+
+    void (async () => {
+      for (const target of targets) {
+        if (cancelled) return;
+        fetchedDict.current.add(target);
         try {
           const response = await fetch("/api/ai/card-enrich", {
             method: "POST",
@@ -280,8 +282,9 @@ export function LearningSession({
         } catch {
           if (!cancelled) fetchedDict.current.delete(target);
         }
-      })();
-    }
+      }
+    })();
+
     return () => { cancelled = true; };
   }, [allCards, index]);
 
@@ -588,12 +591,7 @@ export function LearningSession({
 
                 <div className="min-h-0 shrink overflow-y-auto">
                   {card.example && <ExampleLine example={card.example} target={card.target} rate={rate} lang={speakLang} />}
-                  {showExampleTranslation && translatingExample && (
-                    <div className="mt-2 flex justify-center" aria-live="polite" aria-busy="true">
-                      <LoaderCircle size={16} strokeWidth={2} className="animate-spin text-[#9AA3AD]" />
-                    </div>
-                  )}
-                  {showExampleTranslation && !translatingExample && exampleTranslation && (
+                  {showExampleTranslation && exampleTranslation && (
                     <p className="mt-1.5 px-3 text-center text-[14px] leading-5 text-[#8A8A8A]">{exampleTranslation}</p>
                   )}
                 </div>
