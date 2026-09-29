@@ -169,6 +169,7 @@ export function LearningSession({
     samples: [] as Array<{ t: number; x: number }>,
   });
   const fetchedDict = useRef(new Set<string>());
+  const enrichInflight = useRef(new Set<string>());
   const spokenFor = useRef<string | null>(null);
   const hydratedQueue = useRef(false);
 
@@ -229,11 +230,11 @@ export function LearningSession({
   const phonetic = usePhonetic(card?.target || "", card?.phonetic || null, options.showPronunciation);
   const enriched = card ? dictByTarget[card.target] : undefined;
 
-  // Current word first, then its example, then upcoming cards. Sequential warming avoids request contention.
+  // Current word first, then example, then next cards — keep the open card warm.
   useEffect(() => {
     if (!cards.length) return;
     const upcoming: string[] = [];
-    for (const next of cards.slice(index, index + 6)) {
+    for (const next of cards.slice(index, index + 4)) {
       upcoming.push(next.target);
       if (next.example) upcoming.push(next.example);
     }
@@ -253,19 +254,19 @@ export function LearningSession({
     speakText(card.target, { rate, lang: speakLang, auto: !force, force });
   }
 
-  // Enrich one-by-one so Groq rate limits don't kill dictionary for the open card.
+  // Current card enrich first and never “stick” a failed/cancelled request in the cache set.
   useEffect(() => {
     const targets = allCards
       .slice(index, index + 3)
       .map((c) => c.target)
-      .filter((t) => t && !fetchedDict.current.has(t));
+      .filter((t) => t && !fetchedDict.current.has(t) && !enrichInflight.current.has(t));
     if (!targets.length) return;
     let cancelled = false;
 
     void (async () => {
       for (const target of targets) {
         if (cancelled) return;
-        fetchedDict.current.add(target);
+        enrichInflight.current.add(target);
         try {
           const response = await fetch("/api/ai/card-enrich", {
             method: "POST",
@@ -275,12 +276,13 @@ export function LearningSession({
           const data = await response.json();
           if (cancelled) return;
           if (response.ok) {
+            fetchedDict.current.add(target);
             setDictByTarget((current) => ({ ...current, [target]: data }));
-          } else {
-            fetchedDict.current.delete(target);
           }
         } catch {
-          if (!cancelled) fetchedDict.current.delete(target);
+          /* retry on next effect */
+        } finally {
+          enrichInflight.current.delete(target);
         }
       }
     })();
@@ -555,9 +557,6 @@ export function LearningSession({
                   </div>
                 </div>
               </div>
-              <p className="shrink-0 text-[11px] font-medium uppercase tracking-[0.16em] text-[#C0C7CF]">
-                {language === "tr" ? "Anlamı görmek için dokun" : "Tap to reveal"}
-              </p>
             </div>
 
             <div
