@@ -2,15 +2,15 @@ import { accentToLang, readLearnOptions, type Accent } from "@/lib/learn-options
 
 let cachedVoice: SpeechSynthesisVoice | null | undefined;
 let cachedAccent: Accent | null = null;
-let sharedAudio: HTMLAudioElement | null = null;
 let currentAudio: HTMLAudioElement | null = null;
+let unlockAudio: HTMLAudioElement | null = null;
 let speakToken = 0;
-let unlockToken = 0;
+let audioUnlocked = false;
 
 const audioUrlCache = new Map<string, string>();
 const inflight = new Map<string, Promise<string | null>>();
 const MAX_AUDIO_CACHE = 80;
-const SPEECH_VERSION = "v12-andrew";
+const SPEECH_VERSION = "v13-andrew";
 const SILENT_WAV =
   "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
 
@@ -103,9 +103,8 @@ function pickVoice(accent: Accent): SpeechSynthesisVoice | null {
   const preferred = all.filter((voice) => (accent === "US" ? isUsLocale(voice.lang) : isUkLocale(voice.lang)));
   const pool = preferred.length ? preferred : all;
   const ranked = [...pool].sort((a, b) => scoreVoice(b, accent) - scoreVoice(a, accent));
-  const maleOnly = ranked.filter((voice) => isClearlyMale(voice) || !isClearlyFemale(voice));
   const withoutFemale = ranked.filter((voice) => !isClearlyFemale(voice));
-  cachedVoice = maleOnly[0] || withoutFemale[0] || ranked[0] || null;
+  cachedVoice = withoutFemale[0] || ranked[0] || null;
   cachedAccent = accent;
   return cachedVoice;
 }
@@ -138,39 +137,28 @@ export function spokenText(value: string) {
   return value.replace(/\[[^\]]*\]/g, " ").replace(/\s+/g, " ").trim();
 }
 
-function getSharedAudio() {
-  if (typeof window === "undefined") return null;
-  if (!sharedAudio) {
-    sharedAudio = new Audio();
-    sharedAudio.preload = "auto";
-  }
-  return sharedAudio;
-}
-
-/**
- * Gesture unlock only. Never pause/reset audio after a real speak() has started —
- * that race was silencing Andrew after SpeakButton pointerDown.
- */
+/** Separate element — never touches playback audio. */
 export function unlockSpeech() {
   if (typeof window === "undefined") return;
   if ("speechSynthesis" in window) {
     try { window.speechSynthesis.resume(); } catch { /* ignore */ }
   }
-  const audio = getSharedAudio();
-  if (!audio) return;
-  const myUnlock = ++unlockToken;
-  audio.muted = true;
-  if (!audio.src) audio.src = SILENT_WAV;
-  void audio.play().then(() => {
-    if (myUnlock !== unlockToken) return;
-    // Only tear down if speakText has not claimed the element yet.
-    if (speakToken === 0 || currentAudio !== audio || audio.src === SILENT_WAV || audio.src.startsWith("data:")) {
-      try { audio.pause(); } catch { /* ignore */ }
-      try { audio.currentTime = 0; } catch { /* ignore */ }
+  if (audioUnlocked) return;
+  if (!unlockAudio) {
+    unlockAudio = new Audio(SILENT_WAV);
+    unlockAudio.preload = "auto";
+  }
+  unlockAudio.muted = true;
+  void unlockAudio.play().then(() => {
+    unlockAudio?.pause();
+    if (unlockAudio) {
+      unlockAudio.muted = false;
+      unlockAudio.currentTime = 0;
     }
-    audio.muted = false;
+    audioUnlocked = true;
   }).catch(() => {
-    if (myUnlock === unlockToken) audio.muted = false;
+    if (unlockAudio) unlockAudio.muted = false;
+    audioUnlocked = true;
   });
 }
 
@@ -179,65 +167,60 @@ function stopAll() {
   if ("speechSynthesis" in window) window.speechSynthesis.cancel();
   if (currentAudio) {
     currentAudio.pause();
-    try { currentAudio.currentTime = 0; } catch { /* ignore */ }
+    try { currentAudio.src = ""; } catch { /* ignore */ }
+    currentAudio = null;
   }
 }
 
-function speakBrowserFallback(value: string, options?: { lang?: string; rate?: number }) {
+function speakBrowserFallback(value: string, options?: { lang?: string; rate?: number }, accent?: Accent) {
   if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
   ensureVoicesLoaded();
   const settings = readLearnOptions();
-  const accent = settings.accent === "UK" ? "UK" : "US";
+  const resolved = accent ?? (settings.accent === "UK" ? "UK" : "US");
   const utterance = new SpeechSynthesisUtterance(value);
-  utterance.lang = options?.lang || accentToLang(accent);
+  utterance.lang = options?.lang || accentToLang(resolved);
   utterance.rate = options?.rate ?? (settings.slowAudio ? 0.65 : 0.88);
-  utterance.pitch = 0.82;
-  const voice = pickVoice(accent);
+  utterance.pitch = 0.85;
+  const voice = pickVoice(resolved);
   if (voice) utterance.voice = voice;
   window.speechSynthesis.speak(utterance);
 }
 
-function andrewPlaybackRate(options?: { rate?: number }) {
+function playbackRate(options?: { rate?: number }) {
   const settings = readLearnOptions();
   const requested = options?.rate ?? (settings.slowAudio ? 0.65 : 0.92);
-  // The MP3 is already slightly slower. 0.92 is the normal browser baseline, so play Andrew at 1.
   const scaled = requested / 0.92;
   return Math.min(1.25, Math.max(0.5, Math.round(scaled * 100) / 100));
 }
 
-function playBlob(url: string, token: number, value: string, options?: { lang?: string; rate?: number }) {
-  const audio = getSharedAudio();
-  if (!audio) {
-    speakBrowserFallback(value, options);
-    return;
-  }
-  // Invalidate any in-flight unlock cleanup.
-  unlockToken += 1;
-  const rate = andrewPlaybackRate(options);
-  const applyRate = () => {
-    try { audio.playbackRate = rate; } catch { /* ignore */ }
-  };
-  audio.muted = false;
-  audio.pause();
-  audio.src = url;
-  applyRate();
+function playAudioSrc(
+  src: string,
+  token: number,
+  value: string,
+  options?: { lang?: string; rate?: number },
+  accent?: Accent,
+) {
+  const audio = new Audio();
+  audio.preload = "auto";
+  audio.playbackRate = playbackRate(options);
   currentAudio = audio;
   audio.onended = () => {
     if (currentAudio === audio) currentAudio = null;
   };
   audio.onerror = () => {
-    if (token === speakToken) speakBrowserFallback(value, options);
+    if (currentAudio === audio) currentAudio = null;
+    if (token === speakToken) speakBrowserFallback(value, options, accent);
   };
-  audio.onloadedmetadata = applyRate;
-  void audio.play().then(applyRate).catch(() => {
-    if (token === speakToken) speakBrowserFallback(value, options);
+  audio.src = src;
+  void audio.play().catch(() => {
+    if (token === speakToken) speakBrowserFallback(value, options, accent);
   });
 }
 
 function rememberAudioUrl(key: string, url: string) {
-  if (audioUrlCache.has(key) && audioUrlCache.get(key) !== url) {
+  if (audioUrlCache.has(key)) {
     const old = audioUrlCache.get(key);
-    if (old) URL.revokeObjectURL(old);
+    if (old && old !== url) URL.revokeObjectURL(old);
   }
   audioUrlCache.set(key, url);
   while (audioUrlCache.size > MAX_AUDIO_CACHE) {
@@ -266,6 +249,13 @@ function speechUrl(value: string, accent: Accent) {
   return `/api/speech?${params.toString()}`;
 }
 
+function isAudioBlob(blob: Blob, contentType: string) {
+  if (blob.size < 400) return false;
+  const type = (contentType || blob.type || "").toLowerCase();
+  if (type.includes("audio") || type.includes("mpeg")) return true;
+  return blob.size >= 800;
+}
+
 async function fetchNeuralUrl(value: string, accent: Accent): Promise<string | null> {
   const key = cacheKeyFor(value, accent);
   const hit = audioUrlCache.get(key);
@@ -276,11 +266,11 @@ async function fetchNeuralUrl(value: string, accent: Accent): Promise<string | n
 
   const work = (async () => {
     try {
-      const response = await fetch(speechUrl(value, accent), { cache: "no-store" });
+      const response = await fetch(speechUrl(value, accent), { cache: "force-cache" });
       if (!response.ok) return null;
       const contentType = response.headers.get("content-type") || "";
       const blob = await response.blob();
-      if (!contentType.includes("audio") || blob.size < 800) return null;
+      if (!isAudioBlob(blob, contentType)) return null;
       const url = URL.createObjectURL(blob);
       rememberAudioUrl(key, url);
       return url;
@@ -298,6 +288,8 @@ async function fetchNeuralUrl(value: string, accent: Accent): Promise<string | n
 export function prefetchSpeech(rawValue: string, options?: { lang?: string }) {
   const value = spokenText(rawValue || "");
   if (!value || typeof window === "undefined") return Promise.resolve(null);
+  const settings = readLearnOptions();
+  if (!settings.sound) return Promise.resolve(null);
   return fetchNeuralUrl(value, resolveAccent(options));
 }
 
@@ -309,9 +301,11 @@ export async function prefetchSpeechQueue(rawValues: string[], options?: { lang?
 }
 
 /**
- * Edge Andrew (US) / Ryan (UK) only on the happy path.
- * Never start the OS voice first — that was the "teenage girl" the user hated.
- * Browser English is last resort when the neural request truly fails.
+ * Andrew/Ryan on every tap:
+ * - cache hit → blob plays instantly
+ * - miss → stream `/api/speech` in the same user gesture (reliable on mobile)
+ * - warm blob cache in parallel for the next tap
+ * - OS voice only if neural stream fails
  */
 export function speakText(
   rawValue: string,
@@ -321,32 +315,20 @@ export function speakText(
   if (!value || typeof window === "undefined") return;
   const settings = readLearnOptions();
   if (options?.auto && !settings.sound && !options.force) return;
+  if (!settings.sound && !options?.force) return;
 
+  unlockSpeech();
   stopAll();
   const token = ++speakToken;
   const accent = resolveAccent(options);
-  const cached = audioUrlCache.get(cacheKeyFor(value, accent));
+  const key = cacheKeyFor(value, accent);
+  const cached = audioUrlCache.get(key);
 
   if (cached) {
-    playBlob(cached, token, value, options);
+    playAudioSrc(cached, token, value, options, accent);
     return;
   }
 
-  // Keep the shared Audio element unlocked while Andrew downloads (gesture continuity).
-  const audio = getSharedAudio();
-  if (audio) {
-    unlockToken += 1;
-    audio.muted = true;
-    if (!audio.src || audio.src.startsWith("data:")) audio.src = SILENT_WAV;
-    void audio.play().catch(() => { /* ignore */ });
-  }
-
-  void fetchNeuralUrl(value, accent).then((url) => {
-    if (token !== speakToken) return;
-    if (url) {
-      playBlob(url, token, value, options);
-      return;
-    }
-    speakBrowserFallback(value, { ...options, lang: accentToLang(accent) });
-  });
+  playAudioSrc(speechUrl(value, accent), token, value, options, accent);
+  void fetchNeuralUrl(value, accent);
 }
