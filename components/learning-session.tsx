@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { PointerEvent, SyntheticEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BookOpen, Check, ChevronLeft, Keyboard, Languages, MessageCircle, Mic, Pencil, Plus, Settings } from "lucide-react";
+import { BookOpen, Check, ChevronLeft, Keyboard, Languages, LoaderCircle, MessageCircleMore, Mic, Pencil, Plus, Settings } from "lucide-react";
 import { SpeakButton } from "@/components/speak-button";
 import { WordDetailModal, type EnrichedPayload } from "@/components/word-detail-modal";
 import { LearnOptionsModal } from "@/components/learn-options-modal";
@@ -101,8 +101,8 @@ function PeekCard({
   return (
     <div
       aria-hidden
-      className="pointer-events-none absolute inset-[10px] overflow-hidden rounded-[24px] border border-[#E2E7ED] bg-white shadow-[0_4px_16px_rgba(38,50,56,0.08)]"
-      style={{ transform: `rotate(${rotate}deg)`, transformOrigin: "50% 70%" }}
+      className="pointer-events-none absolute inset-x-[10px] top-[10px] bottom-[28px] overflow-hidden rounded-[24px] border border-[#E8ECF0] bg-white shadow-[0_2px_8px_rgba(38,50,56,0.05)]"
+      style={{ transform: `rotate(${rotate}deg)`, transformOrigin: "50% 60%" }}
     >
       <div className="flex h-full flex-col items-center justify-center px-6">
         {showImage ? (
@@ -160,6 +160,7 @@ export function LearningSession({
   const [streakDays, setStreakDays] = useState(initialStreak.streakDays);
   const [dictByTarget, setDictByTarget] = useState<Record<string, EnrichedPayload>>({});
   const [exampleTranslation, setExampleTranslation] = useState("");
+  const [translatingExample, setTranslatingExample] = useState(false);
   const dragRef = useRef({
     x: 0,
     startX: 0,
@@ -242,6 +243,7 @@ export function LearningSession({
   useEffect(() => {
     setShowExampleTranslation(false);
     setExampleTranslation(card?.example_translation || "");
+    setTranslatingExample(false);
   }, [card?.id, card?.example_translation]);
 
   function playCardWord(force = false) {
@@ -284,13 +286,14 @@ export function LearningSession({
   }, [allCards, index]);
 
   async function toggleExampleTranslation() {
-    if (!card) return;
+    if (!card || translatingExample) return;
     if (showExampleTranslation) {
       setShowExampleTranslation(false);
       return;
     }
     setShowExampleTranslation(true);
     if (exampleTranslation || !card.example) return;
+    setTranslatingExample(true);
     try {
       const response = await fetch("/api/translate", {
         method: "POST",
@@ -301,6 +304,8 @@ export function LearningSession({
       if (data.translation) setExampleTranslation(data.translation);
     } catch {
       /* leave the line empty */
+    } finally {
+      setTranslatingExample(false);
     }
   }
 
@@ -483,7 +488,7 @@ export function LearningSession({
             card={cards[index + 2]}
             iconKey={dictByTarget[cards[index + 2].target]?.iconKey}
             partOfSpeech={dictByTarget[cards[index + 2].target]?.partOfSpeech}
-            rotate={-8}
+            rotate={-6}
             showImage={options.showImages}
           />
         )}
@@ -492,7 +497,7 @@ export function LearningSession({
             card={cards[index + 1]}
             iconKey={dictByTarget[cards[index + 1].target]?.iconKey}
             partOfSpeech={dictByTarget[cards[index + 1].target]?.partOfSpeech}
-            rotate={7}
+            rotate={5}
             showImage={options.showImages}
           />
         )}
@@ -583,13 +588,19 @@ export function LearningSession({
 
                 <div className="min-h-0 shrink overflow-y-auto">
                   {card.example && <ExampleLine example={card.example} target={card.target} rate={rate} lang={speakLang} />}
-                  {showExampleTranslation && exampleTranslation && (
+                  {showExampleTranslation && translatingExample && (
+                    <div className="mt-2 flex justify-center" aria-live="polite" aria-busy="true">
+                      <LoaderCircle size={16} strokeWidth={2} className="animate-spin text-[#9AA3AD]" />
+                    </div>
+                  )}
+                  {showExampleTranslation && !translatingExample && exampleTranslation && (
                     <p className="mt-1.5 px-3 text-center text-[14px] leading-5 text-[#8A8A8A]">{exampleTranslation}</p>
                   )}
                 </div>
 
                 <CardIcons
                   cardId={card.id}
+                  translating={translatingExample}
                   onDefinition={() => setDetailOpen(true)}
                   onTranslation={() => { void toggleExampleTranslation(); }}
                 />
@@ -684,7 +695,17 @@ function defaultSafeOptions(): LearnOptions {
   };
 }
 
-function CardIcons({ cardId, onDefinition, onTranslation }: { cardId: string; onDefinition: () => void; onTranslation: () => void }) {
+function CardIcons({
+  cardId,
+  translating,
+  onDefinition,
+  onTranslation,
+}: {
+  cardId: string;
+  translating?: boolean;
+  onDefinition: () => void;
+  onTranslation: () => void;
+}) {
   function stop(event: SyntheticEvent) {
     event.stopPropagation();
   }
@@ -697,11 +718,23 @@ function CardIcons({ cardId, onDefinition, onTranslation }: { cardId: string; on
       <button type="button" aria-label="Sözlük" onPointerDown={stop} onClick={(event) => { stop(event); onDefinition(); }} className="flex h-11 w-11 items-center justify-center transition active:scale-85">
         <BookOpen size={23} strokeWidth={1.65} />
       </button>
-      <button type="button" aria-label="Çeviri" onPointerDown={stop} onClick={(event) => { stop(event); onTranslation(); }} className="flex h-11 w-11 items-center justify-center transition active:scale-85">
-        <Languages size={23} strokeWidth={1.65} />
+      <button
+        type="button"
+        aria-label="Çeviri"
+        aria-busy={translating || undefined}
+        disabled={translating}
+        onPointerDown={stop}
+        onClick={(event) => { stop(event); onTranslation(); }}
+        className="flex h-11 w-11 items-center justify-center transition active:scale-85 disabled:opacity-70"
+      >
+        {translating ? (
+          <LoaderCircle size={22} strokeWidth={1.85} className="animate-spin text-[#64B5F6]" />
+        ) : (
+          <Languages size={23} strokeWidth={1.65} />
+        )}
       </button>
       <Link href={`/cards/${cardId}`} aria-label="Yorum" onPointerDown={stop} onClick={stop} className="flex h-11 w-11 items-center justify-center transition active:scale-85">
-        <MessageCircle size={23} strokeWidth={1.65} />
+        <MessageCircleMore size={23} strokeWidth={1.65} />
       </Link>
       <Link href={`/cards/${cardId}/edit`} aria-label="Düzenle" onPointerDown={stop} onClick={stop} className="flex h-11 w-11 items-center justify-center transition active:scale-85">
         <Pencil size={23} strokeWidth={1.65} />
