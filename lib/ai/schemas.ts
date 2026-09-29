@@ -55,6 +55,14 @@ export function normalizeEnrichedWord(value: unknown, target: string): EnrichedW
     usageNoteTurkish: pickString(item, ["usageNoteTurkish", "usageTurkish", "howToUseTurkish", "usageTr"]),
     cefrLevel: pickString(item, ["cefrLevel", "cefr"]) || "B1",
     imageScene: pickString(item, ["imageScene", "image_scene", "scene"]),
-    iconKey: resolveIconKey(pickString(item, ["iconKey", "icon_key", "icon"]), target),
+    iconKey: resolveIconKey(
+      pickString(item, ["iconKey", "icon_key", "icon"]),
+      target,
+      [
+        pickString(item, ["definition", "meaning", "definitionEnglish", "meaningEnglish", "explanation"]),
+        pickString(item, ["definitionTurkish", "meaningTurkish", "definitionTr", "meaningTr", "turkishDefinition"]),
+        pickString(item, ["translation", "translationTurkish", "turkish", "meaningTurkish"]),
+      ].filter(Boolean).join(" "),
+    ),
   };
 }

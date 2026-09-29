@@ -65,6 +65,7 @@ export function CardThumb({
   target,
   iconKey,
   partOfSpeech,
+  meaningHint,
   className,
 }: {
   target: string;
@@ -79,6 +80,7 @@ export function CardThumb({
     <CardFaceIcon
       iconKey={iconKey}
       target={target}
+      meaningHint={meaningHint}
       partOfSpeech={partOfSpeech}
       size="thumb"
       className={className}

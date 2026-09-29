@@ -88,12 +88,14 @@ function usePhonetic(word: string, stored: string | null, enabled: boolean) {
 function PeekCard({
   card,
   iconKey,
+  meaningHint,
   partOfSpeech,
   rotate,
   showImage,
 }: {
   card: Card;
   iconKey?: string | null;
+  meaningHint?: string | null;
   partOfSpeech?: string | null;
   rotate: number;
   showImage: boolean;
@@ -106,7 +108,13 @@ function PeekCard({
     >
       <div className="flex h-full flex-col items-center justify-center px-6">
         {showImage ? (
-          <CardFaceIcon iconKey={iconKey} target={card.target} partOfSpeech={partOfSpeech} size="front" />
+          <CardFaceIcon
+            iconKey={iconKey}
+            target={card.target}
+            meaningHint={meaningHint || card.definition || card.translation}
+            partOfSpeech={partOfSpeech}
+            size="front"
+          />
         ) : (
           <div className="h-10" />
         )}
@@ -492,6 +500,7 @@ export function LearningSession({
           <PeekCard
             card={cards[index + 2]}
             iconKey={dictByTarget[cards[index + 2].target]?.iconKey}
+            meaningHint={dictByTarget[cards[index + 2].target]?.definition || cards[index + 2].definition}
             partOfSpeech={dictByTarget[cards[index + 2].target]?.partOfSpeech}
             rotate={-6}
             showImage={options.showImages}
@@ -501,6 +510,7 @@ export function LearningSession({
           <PeekCard
             card={cards[index + 1]}
             iconKey={dictByTarget[cards[index + 1].target]?.iconKey}
+            meaningHint={dictByTarget[cards[index + 1].target]?.definition || cards[index + 1].definition}
             partOfSpeech={dictByTarget[cards[index + 1].target]?.partOfSpeech}
             rotate={5}
             showImage={options.showImages}
@@ -543,6 +553,7 @@ export function LearningSession({
                     <CardFaceIcon
                       iconKey={enriched?.iconKey}
                       target={card.target}
+                      meaningHint={enriched?.definition || enriched?.definitionTurkish || card.definition || card.translation}
                       partOfSpeech={enriched?.partOfSpeech}
                       size="front"
                     />
@@ -569,6 +580,7 @@ export function LearningSession({
                     <CardFaceIcon
                       iconKey={enriched?.iconKey}
                       target={card.target}
+                      meaningHint={enriched?.definition || enriched?.definitionTurkish || card.definition || card.translation}
                       partOfSpeech={enriched?.partOfSpeech}
                       size="back"
                     />

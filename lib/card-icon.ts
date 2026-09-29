@@ -2,6 +2,7 @@
 
 export const ICON_KEYS = [
   "Apple",
+  "ArrowLeftRight",
   "Baby",
   "Backpack",
   "Banana",
@@ -15,6 +16,7 @@ export const ICON_KEYS = [
   "Brain",
   "Briefcase",
   "Bug",
+  "Building2",
   "Bus",
   "Cake",
   "Calculator",
@@ -41,11 +43,13 @@ export const ICON_KEYS = [
   "Ear",
   "Eye",
   "Feather",
+  "Fingerprint",
   "Fish",
   "Flag",
   "Flame",
   "Flower2",
   "Footprints",
+  "Frown",
   "Gamepad2",
   "Gavel",
   "Gem",
@@ -73,6 +77,7 @@ export const ICON_KEYS = [
   "Luggage",
   "Mail",
   "MapPin",
+  "Meh",
   "MessageCircle",
   "Mic",
   "Moon",
@@ -97,16 +102,19 @@ export const ICON_KEYS = [
   "ShieldAlert",
   "Ship",
   "Shirt",
+  "Shuffle",
   "Smile",
   "Snowflake",
   "Sofa",
   "Sparkles",
+  "Split",
   "Star",
   "Stethoscope",
   "Store",
   "Sun",
   "Syringe",
   "Target",
+  "Thermometer",
   "ThumbsUp",
   "TrainFront",
   "TreePine",
@@ -126,7 +134,19 @@ export type IconKey = (typeof ICON_KEYS)[number];
 
 const ICON_SET = new Set<string>(ICON_KEYS);
 
-/** Near-miss names the model may emit that are not in lucide-react 0.468. */
+/** Decorative defaults the model loves — only keep if the lemma itself asks for them. */
+const WEAK_ICONS = new Set<IconKey>([
+  "Heart",
+  "Star",
+  "Smile",
+  "Sparkles",
+  "Rainbow",
+  "Flower2",
+  "Clover",
+  "Gem",
+  "Gift",
+]);
+
 const ALIASES: Record<string, IconKey> = {
   handcuffs: "Gavel",
   handcuff: "Gavel",
@@ -144,12 +164,21 @@ const ALIASES: Record<string, IconKey> = {
   gamepad2: "Gamepad2",
   heartpulse: "HeartPulse",
   shieldalert: "ShieldAlert",
-  thumbsUp: "ThumbsUp",
   thumbsup: "ThumbsUp",
+  arrowleftright: "ArrowLeftRight",
+  split: "Split",
+  scale: "Scale",
+  meh: "Meh",
+  frown: "Frown",
+  shuffle: "Shuffle",
 };
 
-/** Obvious lemma → icon, used before enrich returns and when the model key is invalid. */
+/**
+ * Lemma → icon. Checked BEFORE any AI candidate so “ambivalent→Heart” cannot win.
+ * Prefer concrete metaphors Google Image–style learners would recognize.
+ */
 const WORD_ICONS: Record<string, IconKey> = {
+  // concrete
   apple: "Apple",
   baby: "Baby",
   banana: "Banana",
@@ -174,7 +203,6 @@ const WORD_ICONS: Record<string, IconKey> = {
   coins: "Coins",
   cookie: "Cookie",
   crown: "Crown",
-  culprit: "Gavel",
   dog: "Dog",
   ear: "Ear",
   eye: "Eye",
@@ -217,28 +245,196 @@ const WORD_ICONS: Record<string, IconKey> = {
   user: "User",
   water: "GlassWater",
   wine: "Wine",
+  // abstract / academic — meaning metaphors
+  ambivalent: "Scale",
+  ambivalence: "Scale",
+  ambiguous: "CircleHelp",
+  ambiguity: "CircleHelp",
+  complicit: "Handshake",
+  complicity: "Handshake",
+  commend: "ThumbsUp",
+  commendation: "ThumbsUp",
+  compliment: "ThumbsUp",
+  trait: "Fingerprint",
+  culprit: "Gavel",
+  guilty: "Gavel",
   arrest: "Gavel",
   judge: "Gavel",
+  justice: "Scale",
+  fair: "Scale",
+  unfair: "Scale",
+  decide: "Scale",
+  decision: "Scale",
+  choose: "ArrowLeftRight",
+  choice: "ArrowLeftRight",
+  dilemma: "Split",
+  conflict: "Split",
+  confuse: "CircleHelp",
+  confused: "CircleHelp",
+  confusion: "CircleHelp",
+  doubt: "CircleHelp",
+  uncertain: "CircleHelp",
+  uncertainty: "CircleHelp",
+  unsure: "CircleHelp",
+  mixed: "Shuffle",
+  contradict: "ArrowLeftRight",
+  contradiction: "ArrowLeftRight",
+  compare: "ArrowLeftRight",
+  contrast: "ArrowLeftRight",
+  balance: "Scale",
   law: "Scale",
+  legal: "Scale",
+  illegal: "ShieldAlert",
+  crime: "Gavel",
   money: "Banknote",
+  rich: "Banknote",
+  poor: "Wallet",
   doctor: "Stethoscope",
   medicine: "Pill",
+  health: "HeartPulse",
+  sick: "Thermometer",
   run: "Footprints",
   walk: "Footprints",
   love: "Heart",
+  romance: "Heart",
   friend: "Users",
+  friendship: "Users",
   family: "Users",
   student: "GraduationCap",
   teacher: "GraduationCap",
   travel: "Luggage",
+  journey: "Luggage",
   ocean: "Waves",
   sea: "Waves",
   storm: "Zap",
   lightning: "Zap",
   idea: "Lightbulb",
+  think: "Brain",
+  thought: "Brain",
+  smart: "Brain",
+  intelligence: "Brain",
   question: "CircleHelp",
   help: "CircleHelp",
+  search: "Search",
+  find: "Search",
+  danger: "ShieldAlert",
+  warn: "ShieldAlert",
+  warning: "ShieldAlert",
+  protect: "Shield",
+  brave: "Shield",
+  bravery: "Shield",
+  courage: "Shield",
+  afraid: "Frown",
+  fear: "Frown",
+  sad: "Frown",
+  angry: "Flame",
+  anger: "Flame",
+  happy: "Smile",
+  joy: "Smile",
+  success: "Trophy",
+  win: "Trophy",
+  fail: "Frown",
+  failure: "Frown",
+  work: "Briefcase",
+  job: "Briefcase",
+  business: "Briefcase",
+  speak: "Mic",
+  talk: "MessageCircle",
+  say: "MessageCircle",
+  hear: "Ear",
+  listen: "Headphones",
+  see: "Eye",
+  look: "Eye",
+  write: "Pencil",
+  learn: "GraduationCap",
+  study: "BookOpen",
+  teach: "GraduationCap",
+  food: "Utensils",
+  eat: "Utensils",
+  drink: "GlassWater",
+  sleep: "BedDouble",
+  dream: "Moon",
+  time: "Clock",
+  wait: "Clock",
+  late: "Clock",
+  early: "Sun",
+  weather: "Cloud",
+  cold: "Snowflake",
+  hot: "Sun",
+  nature: "Leaf",
+  plant: "Leaf",
+  animal: "PawPrint",
+  power: "Zap",
+  energy: "Zap",
+  strong: "Dumbbell",
+  weak: "Feather",
+  soft: "Feather",
+  hard: "Hammer",
+  build: "Hammer",
+  fix: "Wrench",
+  break: "Scissors",
+  cut: "Scissors",
+  open: "Lock",
+  close: "Lock",
+  secret: "Lock",
+  private: "Lock",
+  public: "Users",
+  people: "Users",
+  person: "User",
+  man: "User",
+  woman: "User",
+  child: "Baby",
+  kids: "Baby",
+  city: "Building2",
+  country: "Globe",
+  world: "Globe",
+  map: "MapPin",
+  place: "MapPin",
+  road: "Car",
+  drive: "Car",
+  fly: "Plane",
+  boat: "Ship",
+  war: "ShieldAlert",
+  peace: "Handshake",
+  hope: "Sparkles",
+  luck: "Clover",
+  magic: "Sparkles",
+  art: "Palette",
+  color: "Palette",
+  paint: "Palette",
+  song: "Music",
+  game: "Gamepad2",
+  play: "Gamepad2",
+  sport: "Trophy",
+  team: "Users",
 };
+
+/** Phrases inside definition/translation that imply an icon. */
+const MEANING_HINTS: Array<{ re: RegExp; icon: IconKey }> = [
+  { re: /\b(two|both|mixed|opposing|conflicting)\s+(feeling|emotion|idea|side|view)/i, icon: "Scale" },
+  { re: /\b(uncertain|unsure|doubt|confused|not sure|hesitat)/i, icon: "CircleHelp" },
+  { re: /\b(balance|weigh|fair|justice|court|verdict)/i, icon: "Scale" },
+  { re: /\b(guilty|crime|arrest|convict|suspect|culprit)/i, icon: "Gavel" },
+  { re: /\b(praise|approve|compliment|commend|congratulate)/i, icon: "ThumbsUp" },
+  { re: /\b(helper|partner|together|involved|accomplice|complicit)/i, icon: "Handshake" },
+  { re: /\b(character|quality|feature|attribute|trait)/i, icon: "Fingerprint" },
+  { re: /\b(love|romance|affection|romantic)/i, icon: "Heart" },
+  { re: /\b(think|mind|intellect|brain|mental)/i, icon: "Brain" },
+  { re: /\b(danger|warning|alert|threat)/i, icon: "ShieldAlert" },
+  { re: /\b(money|cash|wealth|salary|pay)/i, icon: "Banknote" },
+  { re: /\b(travel|trip|journey|voyage)/i, icon: "Luggage" },
+  { re: /\b(learn|study|school|educat)/i, icon: "GraduationCap" },
+  { re: /\b(speak|speech|talk|conversation)/i, icon: "MessageCircle" },
+  { re: /\b(choice|decide|option|either|or)/i, icon: "ArrowLeftRight" },
+  { re: /\b(split|divide|separate|apart)/i, icon: "Split" },
+  { re: /\b(sad|unhappy|sorrow|grief)/i, icon: "Frown" },
+  { re: /\b(happy|joyful|cheerful)/i, icon: "Smile" },
+  { re: /\b(angry|rage|fury)/i, icon: "Flame" },
+  { re: /\b(search|look for|seek|find)/i, icon: "Search" },
+  { re: /\b(idea|insight|eureka|invent)/i, icon: "Lightbulb" },
+  { re: /\b(puzzle|mystery|riddle)/i, icon: "Puzzle" },
+  { re: /\b(compare|versus|contrast)/i, icon: "ArrowLeftRight" },
+];
 
 export type IconPalette = { bg: string; fg: string };
 
@@ -290,29 +486,61 @@ function canonicalize(raw: string | null | undefined): IconKey | null {
   return folded || null;
 }
 
-function matchWord(target: string): IconKey | null {
+function lemmas(target: string): string[] {
   const text = target.normalize("NFKC").trim().toLocaleLowerCase("en-US");
-  if (!text) return null;
-  if (WORD_ICONS[text]) return WORD_ICONS[text];
-  const first = text.split(/[^a-z0-9]+/).filter(Boolean)[0];
-  if (first && WORD_ICONS[first]) return WORD_ICONS[first];
+  if (!text) return [];
+  const parts = text.split(/[^a-z0-9]+/).filter(Boolean);
+  return [text, ...parts];
+}
+
+function matchWord(target: string): IconKey | null {
+  for (const lemma of lemmas(target)) {
+    const hit = WORD_ICONS[lemma];
+    if (hit && asIconKey(hit)) return hit;
+  }
   return null;
 }
 
-/**
- * Whitelist first. Invalid or missing keys fall back to a word map, then a
- * stable hash into the closed set. Empty input is BookOpen.
- */
-export function resolveIconKey(candidate?: string | null, target?: string | null): IconKey {
-  const fromCandidate = canonicalize(candidate);
-  if (fromCandidate) return fromCandidate;
+function matchMeaning(target: string, meaningHint?: string | null): IconKey | null {
+  const blob = `${target || ""} ${meaningHint || ""}`.trim();
+  if (!blob) return null;
+  for (const rule of MEANING_HINTS) {
+    if (rule.re.test(blob) && asIconKey(rule.icon)) return rule.icon;
+  }
+  return null;
+}
 
+function allowsWeakIcon(target: string, icon: IconKey): boolean {
+  const mapped = matchWord(target);
+  return mapped === icon;
+}
+
+/**
+ * Meaning-first icon pick:
+ * 1) known lemma map
+ * 2) definition/meaning keyword hints
+ * 3) AI candidate (reject decorative Heart/Star/etc. unless lemma asks for them)
+ * 4) CircleHelp — never a random unrelated icon
+ */
+export function resolveIconKey(
+  candidate?: string | null,
+  target?: string | null,
+  meaningHint?: string | null,
+): IconKey {
   const fromWord = matchWord(target || "");
   if (fromWord) return fromWord;
 
-  const seed = (target || "").normalize("NFKC").trim().toLocaleLowerCase("en-US");
-  if (!seed) return "BookOpen";
-  return ICON_KEYS[hashString(seed) % ICON_KEYS.length];
+  const fromMeaning = matchMeaning(target || "", meaningHint);
+  if (fromMeaning) return fromMeaning;
+
+  const fromCandidate = canonicalize(candidate);
+  if (fromCandidate) {
+    if (!WEAK_ICONS.has(fromCandidate) || allowsWeakIcon(target || "", fromCandidate)) {
+      return fromCandidate;
+    }
+  }
+
+  return "CircleHelp";
 }
 
 function posPalettes(partOfSpeech?: string | null): IconPalette[] | null {
@@ -325,7 +553,6 @@ function posPalettes(partOfSpeech?: string | null): IconPalette[] | null {
   return null;
 }
 
-/** Pastel panel colors. Part of speech picks a hue family; otherwise the icon key is hashed. */
 export function resolveIconPalette(iconKey: IconKey, partOfSpeech?: string | null): IconPalette {
   const family = posPalettes(partOfSpeech) || PALETTES;
   return family[hashString(iconKey) % family.length];

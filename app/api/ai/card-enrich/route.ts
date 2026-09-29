@@ -43,8 +43,11 @@ export async function POST(request: Request) {
       "realistic situation, varied structures. turkish = natural Turkish translation.",
       "synonyms: up to 6 English synonyms when useful.",
       "usageNote / usageNoteTurkish: short how-to-use tips.",
-      "iconKey: REQUIRED one PascalCase Lucide icon name that visually fits the meaning",
-      "(examples: Handshake, Flame, BookOpen, Apple, Gavel, Heart, Plane). If unsure use BookOpen.",
+      "iconKey: REQUIRED. One PascalCase Lucide icon that a learner would recognize as THIS word's meaning.",
+      "Think like a dictionary illustration: ambivalent → Scale (two sides), culprit → Gavel, commend → ThumbsUp,",
+      "trait → Fingerprint, complicit → Handshake, idea → Lightbulb, confuse → CircleHelp.",
+      "NEVER use Heart/Star/Smile/Sparkles unless the word itself is about love/happiness/stars.",
+      "If unsure use CircleHelp or Brain — never a random decoration.",
       "imageScene: optional short mnemonic scene. phonetic: always \"\".",
       "JSON keys: target, translation, definition, definitionTurkish, partOfSpeech, phonetic, examples, synonyms, collocations, usageNote, usageNoteTurkish, cefrLevel, imageScene, iconKey.",
     ].join(" ");

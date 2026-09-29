@@ -2,6 +2,7 @@
 
 import {
   Apple,
+  ArrowLeftRight,
   Baby,
   Backpack,
   Banana,
@@ -15,6 +16,7 @@ import {
   Brain,
   Briefcase,
   Bug,
+  Building2,
   Bus,
   Cake,
   Calculator,
@@ -41,11 +43,13 @@ import {
   Ear,
   Eye,
   Feather,
+  Fingerprint,
   Fish,
   Flag,
   Flame,
   Flower2,
   Footprints,
+  Frown,
   Gamepad2,
   Gavel,
   Gem,
@@ -73,6 +77,7 @@ import {
   Luggage,
   Mail,
   MapPin,
+  Meh,
   MessageCircle,
   Mic,
   Moon,
@@ -97,16 +102,19 @@ import {
   ShieldAlert,
   Ship,
   Shirt,
+  Shuffle,
   Smile,
   Snowflake,
   Sofa,
   Sparkles,
+  Split,
   Star,
   Stethoscope,
   Store,
   Sun,
   Syringe,
   Target,
+  Thermometer,
   ThumbsUp,
   TrainFront,
   TreePine,
@@ -126,6 +134,7 @@ import { resolveIconKey, resolveIconPalette, type IconKey } from "@/lib/card-ico
 
 const ICONS: Record<IconKey, LucideIcon> = {
   Apple,
+  ArrowLeftRight,
   Baby,
   Backpack,
   Banana,
@@ -139,6 +148,7 @@ const ICONS: Record<IconKey, LucideIcon> = {
   Brain,
   Briefcase,
   Bug,
+  Building2,
   Bus,
   Cake,
   Calculator,
@@ -165,11 +175,13 @@ const ICONS: Record<IconKey, LucideIcon> = {
   Ear,
   Eye,
   Feather,
+  Fingerprint,
   Fish,
   Flag,
   Flame,
   Flower2,
   Footprints,
+  Frown,
   Gamepad2,
   Gavel,
   Gem,
@@ -197,6 +209,7 @@ const ICONS: Record<IconKey, LucideIcon> = {
   Luggage,
   Mail,
   MapPin,
+  Meh,
   MessageCircle,
   Mic,
   Moon,
@@ -221,16 +234,19 @@ const ICONS: Record<IconKey, LucideIcon> = {
   ShieldAlert,
   Ship,
   Shirt,
+  Shuffle,
   Smile,
   Snowflake,
   Sofa,
   Sparkles,
+  Split,
   Star,
   Stethoscope,
   Store,
   Sun,
   Syringe,
   Target,
+  Thermometer,
   ThumbsUp,
   TrainFront,
   TreePine,
@@ -255,19 +271,21 @@ const SIZE = {
 export function CardFaceIcon({
   iconKey,
   target,
+  meaningHint,
   partOfSpeech,
   size = "front",
   className = "",
 }: {
   iconKey?: string | null;
   target?: string | null;
+  meaningHint?: string | null;
   partOfSpeech?: string | null;
   size?: keyof typeof SIZE;
   className?: string;
 }) {
-  const key = resolveIconKey(iconKey, target);
+  const key = resolveIconKey(iconKey, target, meaningHint);
   const palette = resolveIconPalette(key, partOfSpeech);
-  const Icon = ICONS[key] || BookOpen;
+  const Icon = ICONS[key] || CircleHelp;
   const spec = SIZE[size];
   return (
     <div
