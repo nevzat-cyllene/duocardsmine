@@ -5,12 +5,15 @@ let cachedAccent: Accent | null = null;
 let sharedAudio: HTMLAudioElement | null = null;
 let currentAudio: HTMLAudioElement | null = null;
 let speakToken = 0;
+let unlockToken = 0;
 
 const audioUrlCache = new Map<string, string>();
 const inflight = new Map<string, Promise<string | null>>();
 const MAX_AUDIO_CACHE = 80;
-const SPEECH_VERSION = "v10-andrew";
+const SPEECH_VERSION = "v11-andrew";
 const ANDREW_WAIT_MS = 230;
+const SILENT_WAV =
+  "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
 
 function normLang(lang: string) {
   return (lang || "").toLowerCase().replace(/_/g, "-");
@@ -125,24 +128,30 @@ function getSharedAudio() {
   return sharedAudio;
 }
 
+/**
+ * Gesture unlock only. Never pause/reset audio after a real speak() has started —
+ * that race was silencing Andrew after SpeakButton pointerDown.
+ */
 export function unlockSpeech() {
   if (typeof window === "undefined") return;
   if ("speechSynthesis" in window) {
-    window.speechSynthesis.cancel();
     try { window.speechSynthesis.resume(); } catch { /* ignore */ }
   }
   const audio = getSharedAudio();
   if (!audio) return;
-  const prev = audio.src;
+  const myUnlock = ++unlockToken;
   audio.muted = true;
-  audio.src = "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
+  if (!audio.src) audio.src = SILENT_WAV;
   void audio.play().then(() => {
-    audio.pause();
+    if (myUnlock !== unlockToken) return;
+    // Only tear down if speakText has not claimed the element yet.
+    if (speakToken === 0 || currentAudio !== audio || audio.src === SILENT_WAV || audio.src.startsWith("data:")) {
+      try { audio.pause(); } catch { /* ignore */ }
+      try { audio.currentTime = 0; } catch { /* ignore */ }
+    }
     audio.muted = false;
-    audio.currentTime = 0;
-    if (prev) audio.src = prev;
   }).catch(() => {
-    audio.muted = false;
+    if (myUnlock === unlockToken) audio.muted = false;
   });
 }
 
@@ -183,6 +192,8 @@ function playBlob(url: string, token: number, value: string, options?: { lang?: 
     speakBrowserFallback(value, options);
     return;
   }
+  // Invalidate any in-flight unlock cleanup.
+  unlockToken += 1;
   const rate = andrewPlaybackRate(options);
   const applyRate = () => {
     try { audio.playbackRate = rate; } catch { /* ignore */ }
@@ -278,26 +289,10 @@ export async function prefetchSpeechQueue(rawValues: string[], options?: { lang?
   void Promise.all(unique.slice(1).map((value) => prefetchSpeech(value, options)));
 }
 
-function playAndrewOrBrowser(
-  url: string | null,
-  token: number,
-  value: string,
-  accent: Accent,
-  options?: { lang?: string; rate?: number },
-  browserStarted = false,
-) {
-  if (token !== speakToken) return;
-  if (url) {
-    if (browserStarted && "speechSynthesis" in window) window.speechSynthesis.cancel();
-    playBlob(url, token, value, options);
-    return;
-  }
-  if (!browserStarted) speakBrowserFallback(value, { ...options, lang: accentToLang(accent) });
-}
-
 /**
- * Cache or an in-flight prefetch plays Andrew only.
- * A fully cold tap waits briefly for Andrew; the browser voice runs only if that wait (or the API) fails.
+ * Cache hit → Andrew immediately.
+ * Prefetch/inflight/cold → wait briefly for Andrew; browser only if that wait or the API fails.
+ * Soft-wait applies to the inflight path too (SpeakButton pointerDown used to leave a silent gap).
  */
 export function speakText(
   rawValue: string,
@@ -319,23 +314,23 @@ export function speakText(
     return;
   }
 
-  const pending = inflight.get(key);
-  if (pending) {
-    void pending.then((url) => {
-      playAndrewOrBrowser(url, token, value, accent, options, false);
-    });
-    return;
-  }
-
   let browserStarted = false;
-  const waitId = window.setTimeout(() => {
+  const startBrowser = () => {
     if (token !== speakToken || browserStarted) return;
     browserStarted = true;
     speakBrowserFallback(value, { ...options, lang: accentToLang(accent) });
-  }, ANDREW_WAIT_MS);
+  };
+
+  const waitId = window.setTimeout(startBrowser, ANDREW_WAIT_MS);
 
   void fetchNeuralUrl(value, accent).then((url) => {
     window.clearTimeout(waitId);
-    playAndrewOrBrowser(url, token, value, accent, options, browserStarted);
+    if (token !== speakToken) return;
+    if (url) {
+      if (browserStarted && "speechSynthesis" in window) window.speechSynthesis.cancel();
+      playBlob(url, token, value, options);
+      return;
+    }
+    startBrowser();
   });
 }
