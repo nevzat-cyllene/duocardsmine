@@ -19,7 +19,7 @@ import {
   readLearnOptions,
   writeLearnOptions,
 } from "@/lib/learn-options";
-import { clearSpeechVoiceCache, listEnglishVoices, speakText } from "@/lib/speech";
+import { clearSpeechVoiceCache, speakText } from "@/lib/speech";
 import { t } from "@/lib/i18n";
 
 type LearnOptionsModalProps = {
@@ -62,18 +62,10 @@ export function LearnOptionsModal({ open, onClose, canUndo, onUndo, onFilterChan
   const [voicesOpen, setVoicesOpen] = useState(false);
   const [filterOpen, setFilterOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
-  const [voiceNames, setVoiceNames] = useState<string[]>([]);
 
   useEffect(() => {
     if (!open) return;
     setOptions(readLearnOptions());
-    const load = () => {
-      const voices = listEnglishVoices(readLearnOptions().accent);
-      setVoiceNames(voices.slice(0, 8).map((voice) => voice.name));
-    };
-    load();
-    window.speechSynthesis?.addEventListener("voiceschanged", load);
-    return () => window.speechSynthesis?.removeEventListener("voiceschanged", load);
   }, [open]);
 
   function patch(partial: Partial<LearnOptions>) {
@@ -172,20 +164,28 @@ export function LearnOptionsModal({ open, onClose, canUndo, onUndo, onFilterChan
           </button>
           {voicesOpen && (
             <div className="space-y-1 bg-[#FAFBFC] px-5 py-2">
-              {voiceNames.length ? voiceNames.map((name) => (
-                <button
-                  key={name}
-                  type="button"
-                  onClick={() => {
-                    speakText("Hello, this is a voice preview.", { force: true });
-                  }}
-                  className="block w-full rounded-lg px-2 py-2 text-left text-[13px] text-[#555] hover:bg-white"
-                >
-                  {name}
-                </button>
-              )) : (
-                <p className="py-2 text-[13px] text-[#9AA3AD]">{tr ? "Sesler yükleniyor…" : "Loading voices…"}</p>
-              )}
+              <button
+                type="button"
+                onClick={() => {
+                  speakText(
+                    options.accent === "UK"
+                      ? "Hello, this is Ryan."
+                      : "Hello, this is Andrew.",
+                    { force: true },
+                  );
+                }}
+                className="block w-full rounded-lg px-2 py-2 text-left text-[13px] text-[#555] hover:bg-white"
+              >
+                {options.accent === "UK" ? "Ryan (UK, neural)" : "Andrew (US, neural)"}
+                <span className="mt-0.5 block text-[11px] text-[#9AA3AD]">
+                  {tr ? "Dokun, önizle" : "Tap to preview"}
+                </span>
+              </button>
+              <p className="px-2 pb-1 text-[11px] leading-4 text-[#9AA3AD]">
+                {tr
+                  ? "Kart sesi Edge neural erkek sestir. Windows/OS sesleri kullanılmaz."
+                  : "Card audio uses Edge neural male voices. OS voices are not used."}
+              </p>
               <label className="mt-2 flex items-center justify-between py-2 text-[13px] text-[#555]">
                 <span>{tr ? "Yavaş ses" : "Slow audio"}</span>
                 <Toggle on={options.slowAudio} onChange={(value) => patch({ slowAudio: value })} />

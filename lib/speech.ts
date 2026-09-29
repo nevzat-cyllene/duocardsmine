@@ -10,8 +10,7 @@ let unlockToken = 0;
 const audioUrlCache = new Map<string, string>();
 const inflight = new Map<string, Promise<string | null>>();
 const MAX_AUDIO_CACHE = 80;
-const SPEECH_VERSION = "v11-andrew";
-const ANDREW_WAIT_MS = 230;
+const SPEECH_VERSION = "v12-andrew";
 const SILENT_WAV =
   "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
 
@@ -27,6 +26,24 @@ function isUsLocale(lang: string) {
 function isUkLocale(lang: string) {
   const value = normLang(lang);
   return value.startsWith("en-gb") || value.startsWith("en-uk");
+}
+
+function isClearlyFemale(voice: SpeechSynthesisVoice) {
+  const name = voice.name.toLowerCase();
+  return (
+    /\bfemale\b/.test(name) ||
+    /\bwoman\b/.test(name) ||
+    /\bgirl\b/.test(name) ||
+    /(zira|samantha|susan|hazel|libby|sonia|serena|kate|kimberly|kendra|nicole|salli|joanna|amy|emma|aria|jenny|sara|ivy|michelle|linda|heather|karen|moira|tessa|fiona|veena|raveena)/.test(name)
+  );
+}
+
+function isClearlyMale(voice: SpeechSynthesisVoice) {
+  const name = voice.name.toLowerCase();
+  return (
+    /\bmale\b/.test(name) ||
+    /(andrew|guy|davis|christopher|eric|tony|steffan|ryan|thomas|george|roger|daniel|david|mark|james|alex|fred|microsoft david|google us english male|google uk english male)/.test(name)
+  );
 }
 
 function scoreVoice(voice: SpeechSynthesisVoice, accent: Accent) {
@@ -46,31 +63,31 @@ function scoreVoice(voice: SpeechSynthesisVoice, accent: Accent) {
 
   const matureMale =
     accent === "US"
-      ? ["andrew", "guy", "davis", "christopher", "eric", "tony", "steffan", "google us english male", "alex"]
-      : ["ryan", "thomas", "george", "roger", "daniel", "google uk english male"];
+      ? ["andrew", "guy", "davis", "christopher", "eric", "tony", "steffan", "google us english male", "microsoft david", "alex", "mark", "david"]
+      : ["ryan", "thomas", "george", "roger", "daniel", "google uk english male", "microsoft george"];
 
   for (const hint of matureMale) {
     if (name.includes(hint)) {
-      score += 100;
+      score += 140;
       break;
     }
   }
-  if (/\bmale\b/.test(name)) score += 30;
+  if (isClearlyMale(voice)) score += 80;
   if (name.includes("natural") || name.includes("neural") || name.includes("online")) score += 40;
 
   const avoid = [
     "justin", "kevin", "ivy", "joey", "salli", "joanna", "amy", "emma",
     "aria", "jenny", "sara", "zira", "samantha", "susan", "hazel",
     "libby", "sonia", "serena", "kate", "kimberly", "kendra", "nicole",
-    "female", "woman", "girl", "child",
+    "female", "woman", "girl", "child", "michelle", "linda",
   ];
   for (const hint of avoid) {
     if (name.includes(hint)) {
-      score -= 90;
+      score -= 200;
       break;
     }
   }
-  if (/\bfemale\b/.test(name)) score -= 50;
+  if (isClearlyFemale(voice)) score -= 250;
   return score;
 }
 
@@ -86,7 +103,9 @@ function pickVoice(accent: Accent): SpeechSynthesisVoice | null {
   const preferred = all.filter((voice) => (accent === "US" ? isUsLocale(voice.lang) : isUkLocale(voice.lang)));
   const pool = preferred.length ? preferred : all;
   const ranked = [...pool].sort((a, b) => scoreVoice(b, accent) - scoreVoice(a, accent));
-  cachedVoice = ranked[0] || null;
+  const maleOnly = ranked.filter((voice) => isClearlyMale(voice) || !isClearlyFemale(voice));
+  const withoutFemale = ranked.filter((voice) => !isClearlyFemale(voice));
+  cachedVoice = maleOnly[0] || withoutFemale[0] || ranked[0] || null;
   cachedAccent = accent;
   return cachedVoice;
 }
@@ -171,8 +190,8 @@ function speakBrowserFallback(value: string, options?: { lang?: string; rate?: n
   const accent = settings.accent === "UK" ? "UK" : "US";
   const utterance = new SpeechSynthesisUtterance(value);
   utterance.lang = options?.lang || accentToLang(accent);
-  utterance.rate = options?.rate ?? (settings.slowAudio ? 0.65 : 0.92);
-  utterance.pitch = 1;
+  utterance.rate = options?.rate ?? (settings.slowAudio ? 0.65 : 0.88);
+  utterance.pitch = 0.82;
   const voice = pickVoice(accent);
   if (voice) utterance.voice = voice;
   window.speechSynthesis.speak(utterance);
@@ -290,9 +309,9 @@ export async function prefetchSpeechQueue(rawValues: string[], options?: { lang?
 }
 
 /**
- * Cache hit → Andrew immediately.
- * Prefetch/inflight/cold → wait briefly for Andrew; browser only if that wait or the API fails.
- * Soft-wait applies to the inflight path too (SpeakButton pointerDown used to leave a silent gap).
+ * Edge Andrew (US) / Ryan (UK) only on the happy path.
+ * Never start the OS voice first — that was the "teenage girl" the user hated.
+ * Browser English is last resort when the neural request truly fails.
  */
 export function speakText(
   rawValue: string,
@@ -306,31 +325,28 @@ export function speakText(
   stopAll();
   const token = ++speakToken;
   const accent = resolveAccent(options);
-  const key = cacheKeyFor(value, accent);
-  const cached = audioUrlCache.get(key);
+  const cached = audioUrlCache.get(cacheKeyFor(value, accent));
 
   if (cached) {
     playBlob(cached, token, value, options);
     return;
   }
 
-  let browserStarted = false;
-  const startBrowser = () => {
-    if (token !== speakToken || browserStarted) return;
-    browserStarted = true;
-    speakBrowserFallback(value, { ...options, lang: accentToLang(accent) });
-  };
-
-  const waitId = window.setTimeout(startBrowser, ANDREW_WAIT_MS);
+  // Keep the shared Audio element unlocked while Andrew downloads (gesture continuity).
+  const audio = getSharedAudio();
+  if (audio) {
+    unlockToken += 1;
+    audio.muted = true;
+    if (!audio.src || audio.src.startsWith("data:")) audio.src = SILENT_WAV;
+    void audio.play().catch(() => { /* ignore */ });
+  }
 
   void fetchNeuralUrl(value, accent).then((url) => {
-    window.clearTimeout(waitId);
     if (token !== speakToken) return;
     if (url) {
-      if (browserStarted && "speechSynthesis" in window) window.speechSynthesis.cancel();
       playBlob(url, token, value, options);
       return;
     }
-    startBrowser();
+    speakBrowserFallback(value, { ...options, lang: accentToLang(accent) });
   });
 }
