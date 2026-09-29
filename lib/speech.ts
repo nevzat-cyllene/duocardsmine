@@ -103,6 +103,14 @@ export function clearSpeechVoiceCache() {
   cachedAccent = null;
 }
 
+export function listEnglishVoices(accent?: Accent) {
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) return [];
+  ensureVoicesLoaded();
+  const voices = window.speechSynthesis.getVoices().filter((voice) => normLang(voice.lang).startsWith("en"));
+  if (!accent) return voices;
+  return [...voices].sort((a, b) => scoreVoice(b, accent) - scoreVoice(a, accent));
+}
+
 export function spokenText(value: string) {
   return value.replace(/\[[^\]]*\]/g, " ").replace(/\s+/g, " ").trim();
 }
