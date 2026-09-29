@@ -14,6 +14,11 @@ const audioCache = new Map<string, { bytes: Buffer; at: number }>();
 const pending = new Map<string, Promise<Buffer>>();
 const CACHE_TTL_MS = 1000 * 60 * 60 * 6;
 const MAX_ENTRIES = 80;
+const SYNTH_TIMEOUT_MS = 8_000;
+
+/** Keep one live Edge socket per voice — setMetadata alone is ~5s cold. */
+const clients = new Map<string, MsEdgeTTS>();
+const clientReady = new Map<string, Promise<MsEdgeTTS>>();
 
 function streamToBuffer(stream: NodeJS.ReadableStream): Promise<Buffer> {
   return new Promise((resolve, reject) => {
@@ -21,6 +26,22 @@ function streamToBuffer(stream: NodeJS.ReadableStream): Promise<Buffer> {
     stream.on("data", (chunk) => chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)));
     stream.on("end", () => resolve(Buffer.concat(chunks)));
     stream.on("error", reject);
+  });
+}
+
+function withTimeout<T>(work: Promise<T>, ms: number, label: string): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const id = setTimeout(() => reject(new Error(`${label} timeout`)), ms);
+    work.then(
+      (value) => {
+        clearTimeout(id);
+        resolve(value);
+      },
+      (error) => {
+        clearTimeout(id);
+        reject(error);
+      },
+    );
   });
 }
 
@@ -33,24 +54,49 @@ function remember(key: string, bytes: Buffer) {
   }
 }
 
-async function synthesize(text: string, voice: string) {
-  const tts = new MsEdgeTTS();
+async function getClient(voice: string): Promise<MsEdgeTTS> {
+  const existing = clients.get(voice);
+  if (existing) return existing;
+
+  const warming = clientReady.get(voice);
+  if (warming) return warming;
+
+  const work = (async () => {
+    const tts = new MsEdgeTTS();
+    await withTimeout(
+      tts.setMetadata(voice, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3),
+      SYNTH_TIMEOUT_MS,
+      "setMetadata",
+    );
+    clients.set(voice, tts);
+    return tts;
+  })().finally(() => {
+    clientReady.delete(voice);
+  });
+
+  clientReady.set(voice, work);
+  return work;
+}
+
+async function resetClient(voice: string) {
+  const current = clients.get(voice);
+  clients.delete(voice);
+  clientReady.delete(voice);
+  if (current) {
+    try { current.close(); } catch { /* ignore */ }
+  }
+}
+
+async function synthesize(text: string, voice: string): Promise<Buffer> {
   try {
-    await tts.setMetadata(voice, OUTPUT_FORMAT.AUDIO_24KHZ_96KBITRATE_MONO_MP3);
-    const { audioStream } = tts.toStream(text, { rate: "-10%", pitch: "-2Hz" });
-    let timeoutId: ReturnType<typeof setTimeout> | undefined;
-    const audio = await Promise.race([
-      streamToBuffer(audioStream),
-      new Promise<Buffer>((_, reject) => {
-        timeoutId = setTimeout(() => reject(new Error("TTS timeout")), 10_000);
-      }),
-    ]).finally(() => {
-      if (timeoutId) clearTimeout(timeoutId);
-    });
+    const tts = await getClient(voice);
+    const { audioStream } = tts.toStream(text, { rate: "-8%", pitch: "default" });
+    const audio = await withTimeout(streamToBuffer(audioStream), SYNTH_TIMEOUT_MS, "TTS");
     if (!audio.length) throw new Error("Empty audio");
     return audio;
-  } finally {
-    try { tts.close(); } catch { /* ignore */ }
+  } catch (error) {
+    await resetClient(voice);
+    throw error;
   }
 }
 
@@ -74,7 +120,7 @@ export async function GET(request: Request) {
 
     const accent = searchParams.get("accent") === "UK" ? "UK" : "US";
     const voice = VOICES[accent];
-    const cacheKey = `${accent}|96|-10|-2|${text}`;
+    const cacheKey = `${accent}|48|-8|${text}`;
     const cached = audioCache.get(cacheKey);
     if (cached && Date.now() - cached.at < CACHE_TTL_MS) {
       return audioResponse(cached.bytes, "hit");

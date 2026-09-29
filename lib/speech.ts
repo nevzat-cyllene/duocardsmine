@@ -10,7 +10,9 @@ let audioUnlocked = false;
 const audioUrlCache = new Map<string, string>();
 const inflight = new Map<string, Promise<string | null>>();
 const MAX_AUDIO_CACHE = 80;
-const SPEECH_VERSION = "v13-andrew";
+const SPEECH_VERSION = "v14-andrew";
+const FETCH_TIMEOUT_MS = 12_000;
+const BRIDGE_WAIT_MS = 450;
 const SILENT_WAV =
   "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
 
@@ -103,8 +105,11 @@ function pickVoice(accent: Accent): SpeechSynthesisVoice | null {
   const preferred = all.filter((voice) => (accent === "US" ? isUsLocale(voice.lang) : isUkLocale(voice.lang)));
   const pool = preferred.length ? preferred : all;
   const ranked = [...pool].sort((a, b) => scoreVoice(b, accent) - scoreVoice(a, accent));
+  const male = ranked.filter((voice) => isClearlyMale(voice));
   const withoutFemale = ranked.filter((voice) => !isClearlyFemale(voice));
-  cachedVoice = withoutFemale[0] || ranked[0] || null;
+  // Prefer an explicit male voice. If the OS only has female English voices, stay silent
+  // rather than speaking with Zira — Andrew will replace when the fetch lands.
+  cachedVoice = male[0] || withoutFemale[0] || null;
   cachedAccent = accent;
   return cachedVoice;
 }
@@ -137,7 +142,6 @@ export function spokenText(value: string) {
   return value.replace(/\[[^\]]*\]/g, " ").replace(/\s+/g, " ").trim();
 }
 
-/** Separate element — never touches playback audio. */
 export function unlockSpeech() {
   if (typeof window === "undefined") return;
   if ("speechSynthesis" in window) {
@@ -173,17 +177,21 @@ function stopAll() {
 }
 
 function speakBrowserFallback(value: string, options?: { lang?: string; rate?: number }, accent?: Accent) {
-  if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) return false;
   ensureVoicesLoaded();
   const settings = readLearnOptions();
   const resolved = accent ?? (settings.accent === "UK" ? "UK" : "US");
+  const voice = pickVoice(resolved);
+  // Never start Zira/female as the bridge. Prefer silence until Andrew if no male OS voice.
+  if (!voice || isClearlyFemale(voice)) return false;
+
   const utterance = new SpeechSynthesisUtterance(value);
   utterance.lang = options?.lang || accentToLang(resolved);
   utterance.rate = options?.rate ?? (settings.slowAudio ? 0.65 : 0.88);
   utterance.pitch = 0.85;
-  const voice = pickVoice(resolved);
-  if (voice) utterance.voice = voice;
+  utterance.voice = voice;
   window.speechSynthesis.speak(utterance);
+  return true;
 }
 
 function playbackRate(options?: { rate?: number }) {
@@ -193,14 +201,14 @@ function playbackRate(options?: { rate?: number }) {
   return Math.min(1.25, Math.max(0.5, Math.round(scaled * 100) / 100));
 }
 
-function playAudioSrc(
-  src: string,
+function playBlobUrl(
+  url: string,
   token: number,
   value: string,
   options?: { lang?: string; rate?: number },
   accent?: Accent,
 ) {
-  const audio = new Audio();
+  const audio = new Audio(url);
   audio.preload = "auto";
   audio.playbackRate = playbackRate(options);
   currentAudio = audio;
@@ -211,7 +219,6 @@ function playAudioSrc(
     if (currentAudio === audio) currentAudio = null;
     if (token === speakToken) speakBrowserFallback(value, options, accent);
   };
-  audio.src = src;
   void audio.play().catch(() => {
     if (token === speakToken) speakBrowserFallback(value, options, accent);
   });
@@ -252,7 +259,7 @@ function speechUrl(value: string, accent: Accent) {
 function isAudioBlob(blob: Blob, contentType: string) {
   if (blob.size < 400) return false;
   const type = (contentType || blob.type || "").toLowerCase();
-  if (type.includes("audio") || type.includes("mpeg")) return true;
+  if (type.includes("audio") || type.includes("mpeg") || type.includes("octet-stream")) return true;
   return blob.size >= 800;
 }
 
@@ -265,8 +272,13 @@ async function fetchNeuralUrl(value: string, accent: Accent): Promise<string | n
   if (existing) return existing;
 
   const work = (async () => {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
     try {
-      const response = await fetch(speechUrl(value, accent), { cache: "force-cache" });
+      const response = await fetch(speechUrl(value, accent), {
+        cache: "no-store",
+        signal: controller.signal,
+      });
       if (!response.ok) return null;
       const contentType = response.headers.get("content-type") || "";
       const blob = await response.blob();
@@ -277,6 +289,7 @@ async function fetchNeuralUrl(value: string, accent: Accent): Promise<string | n
     } catch {
       return null;
     } finally {
+      window.clearTimeout(timer);
       inflight.delete(key);
     }
   })();
@@ -301,11 +314,10 @@ export async function prefetchSpeechQueue(rawValues: string[], options?: { lang?
 }
 
 /**
- * Andrew/Ryan on every tap:
- * - cache hit → blob plays instantly
- * - miss → stream `/api/speech` in the same user gesture (reliable on mobile)
- * - warm blob cache in parallel for the next tap
- * - OS voice only if neural stream fails
+ * Cache hit → Andrew instantly.
+ * Miss → fetch Andrew; after ~450ms start male OS bridge (never Zira).
+ * When Andrew lands, stop bridge and play neural.
+ * If Andrew fails → keep male bridge, or last-resort male speak.
  */
 export function speakText(
   rawValue: string,
@@ -321,14 +333,27 @@ export function speakText(
   stopAll();
   const token = ++speakToken;
   const accent = resolveAccent(options);
-  const key = cacheKeyFor(value, accent);
-  const cached = audioUrlCache.get(key);
+  const cached = audioUrlCache.get(cacheKeyFor(value, accent));
 
   if (cached) {
-    playAudioSrc(cached, token, value, options, accent);
+    playBlobUrl(cached, token, value, options, accent);
     return;
   }
 
-  playAudioSrc(speechUrl(value, accent), token, value, options, accent);
-  void fetchNeuralUrl(value, accent);
+  let bridged = false;
+  const bridgeId = window.setTimeout(() => {
+    if (token !== speakToken || bridged) return;
+    bridged = speakBrowserFallback(value, options, accent);
+  }, BRIDGE_WAIT_MS);
+
+  void fetchNeuralUrl(value, accent).then((url) => {
+    window.clearTimeout(bridgeId);
+    if (token !== speakToken) return;
+    if (url) {
+      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+      playBlobUrl(url, token, value, options, accent);
+      return;
+    }
+    if (!bridged) speakBrowserFallback(value, options, accent);
+  });
 }
