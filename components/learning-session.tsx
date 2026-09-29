@@ -85,42 +85,24 @@ function usePhonetic(word: string, stored: string | null, enabled: boolean) {
   return ipa;
 }
 
-function PeekCard({
-  card,
-  iconKey,
-  meaningHint,
-  partOfSpeech,
-  rotate,
-  showImage,
-}: {
-  card: Card;
-  iconKey?: string | null;
-  meaningHint?: string | null;
-  partOfSpeech?: string | null;
-  rotate: number;
-  showImage: boolean;
-}) {
+/** Contained deck layers behind the active card — no content, no spill. */
+function DeckPeek({ depth }: { depth: 1 | 2 }) {
+  // depth 1 = nearer, depth 2 = further back
+  const y = depth === 1 ? 7 : 14;
+  const scale = depth === 1 ? 0.982 : 0.964;
   return (
     <div
       aria-hidden
-      className="pointer-events-none absolute inset-x-[10px] top-[10px] bottom-[28px] overflow-hidden rounded-[24px] border border-[#E8ECF0] bg-white shadow-[0_2px_8px_rgba(38,50,56,0.05)]"
-      style={{ transform: `rotate(${rotate}deg)`, transformOrigin: "50% 60%" }}
-    >
-      <div className="flex h-full flex-col items-center justify-center px-6">
-        {showImage ? (
-          <CardFaceIcon
-            iconKey={iconKey}
-            target={card.target}
-            meaningHint={meaningHint || card.definition || card.translation}
-            partOfSpeech={partOfSpeech}
-            size="front"
-          />
-        ) : (
-          <div className="h-10" />
-        )}
-        <p className="mt-8 text-center text-[22px] font-medium leading-snug text-[#333]">{card.target}</p>
-      </div>
-    </div>
+      className="pointer-events-none absolute inset-[10px] rounded-[24px] border border-[#E2E7ED] bg-white"
+      style={{
+        zIndex: depth === 1 ? 2 : 1,
+        transform: `translate3d(0, ${y}px, 0) scale(${scale})`,
+        transformOrigin: "50% 0%",
+        boxShadow: depth === 1
+          ? "0 4px 14px rgba(38,50,56,0.07)"
+          : "0 3px 10px rgba(38,50,56,0.05)",
+      }}
+    />
   );
 }
 
@@ -496,26 +478,8 @@ export function LearningSession({
       </header>
 
       <div className="relative min-h-0 flex-1 overflow-hidden">
-        {cards[index + 2] && (
-          <PeekCard
-            card={cards[index + 2]}
-            iconKey={dictByTarget[cards[index + 2].target]?.iconKey}
-            meaningHint={dictByTarget[cards[index + 2].target]?.definition || cards[index + 2].definition}
-            partOfSpeech={dictByTarget[cards[index + 2].target]?.partOfSpeech}
-            rotate={-6}
-            showImage={options.showImages}
-          />
-        )}
-        {cards[index + 1] && (
-          <PeekCard
-            card={cards[index + 1]}
-            iconKey={dictByTarget[cards[index + 1].target]?.iconKey}
-            meaningHint={dictByTarget[cards[index + 1].target]?.definition || cards[index + 1].definition}
-            partOfSpeech={dictByTarget[cards[index + 1].target]?.partOfSpeech}
-            rotate={5}
-            showImage={options.showImages}
-          />
-        )}
+        {cards[index + 2] ? <DeckPeek depth={2} /> : null}
+        {cards[index + 1] ? <DeckPeek depth={1} /> : null}
         <div
           key={card.id}
           onPointerDown={pointerDown}
@@ -681,6 +645,10 @@ export function LearningSession({
         onClose={() => setDetailOpen(false)}
         word={detailWord}
         prefetched={card ? dictByTarget[card.target] : null}
+        onEnriched={(target, data) => {
+          fetchedDict.current.add(target);
+          setDictByTarget((current) => ({ ...current, [target]: data }));
+        }}
       />
       <LearnOptionsModal
         open={optionsOpen}

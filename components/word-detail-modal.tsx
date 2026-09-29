@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { X } from "lucide-react";
+import { LoaderCircle, X } from "lucide-react";
 import { SpeakButton } from "@/components/speak-button";
 import { useLanguage } from "@/components/language-provider";
 
@@ -43,87 +43,116 @@ function FlagThumb({ code }: { code: "tr" | "us" }) {
   );
 }
 
+function isQualityEnrich(data: EnrichedPayload | null | undefined) {
+  if (!data) return false;
+  const defTr = (data.definitionTurkish || "").trim();
+  const defEn = (data.definition || "").trim();
+  const examples = data.examples || [];
+  return (
+    (defTr.length >= 15 || defEn.length >= 15)
+    && examples.length >= 2
+    && examples.some((ex) => (ex.english || "").trim().length >= 8)
+  );
+}
+
 export function WordDetailModal({
   open,
   onClose,
   word,
   prefetched,
+  onEnriched,
 }: {
   open: boolean;
   onClose: () => void;
   word: WordDetail | null;
   prefetched?: EnrichedPayload | null;
+  onEnriched?: (target: string, data: EnrichedPayload) => void;
 }) {
   const { language } = useLanguage();
   const [defLang, setDefLang] = useState<DefLang>(language === "tr" ? "tr" : "en");
-  const [enriched, setEnriched] = useState<EnrichedPayload | null>(prefetched || null);
+  const [enriched, setEnriched] = useState<EnrichedPayload | null>(null);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [reloadToken, setReloadToken] = useState(0);
 
   useEffect(() => {
     if (!open || !word?.target) {
-      setEnriched(prefetched || null);
+      setEnriched(null);
+      setLoading(false);
+      setError("");
       return;
     }
 
-    const hasPrefetch =
-      Boolean(prefetched?.definition || prefetched?.definitionTurkish || prefetched?.examples?.length);
-    setEnriched(prefetched || null);
-    if (hasPrefetch) {
+    const qualityPrefetch = isQualityEnrich(prefetched) ? prefetched! : null;
+    if (qualityPrefetch && reloadToken === 0) {
+      setEnriched(qualityPrefetch);
       setLoading(false);
+      setError("");
       return;
     }
 
     let cancelled = false;
+    setEnriched(qualityPrefetch);
     setLoading(true);
+    setError("");
+
     void (async () => {
       try {
         const response = await fetch("/api/ai/card-enrich", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ target: word.target }),
+          body: JSON.stringify({ target: word.target, force: reloadToken > 0 }),
         });
-        const data = (await response.json()) as EnrichedPayload;
-        if (!cancelled && response.ok) setEnriched(data);
+        const data = (await response.json()) as EnrichedPayload & { error?: string };
+        if (cancelled) return;
+        if (!response.ok) {
+          setError(data.error || (language === "tr" ? "Sözlük yüklenemedi." : "Dictionary failed."));
+          return;
+        }
+        setEnriched(data);
+        onEnriched?.(word.target, data);
       } catch {
-        /* keep card fields */
+        if (!cancelled) {
+          setError(language === "tr" ? "Bağlantı hatası. Tekrar dene." : "Network error. Try again.");
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
     })();
+
     return () => {
       cancelled = true;
     };
-  }, [open, word?.target, prefetched]);
+    // Only re-run when opening a word / retry — not on every parent prefetched identity churn.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, word?.target, reloadToken]);
 
   if (!open || !word) return null;
 
-  const meaningTr =
-    enriched?.definitionTurkish
-    || enriched?.translation
-    || word.translation
-    || "";
-  const meaningEn = enriched?.definition || word.definition || "";
-  const meaning = defLang === "tr" ? (meaningTr || meaningEn) : (meaningEn || meaningTr);
+  const quality = isQualityEnrich(enriched);
+  const meaningTr = (enriched?.definitionTurkish || "").trim();
+  const meaningEn = (enriched?.definition || "").trim();
+  // Never fall back to the card's rough gloss list while AI is the source of truth.
+  const meaning = defLang === "tr"
+    ? (meaningTr || meaningEn)
+    : (meaningEn || meaningTr);
   const pos = (enriched?.partOfSpeech || "").trim();
 
   const usage =
     defLang === "tr"
-      ? enriched?.usageNoteTurkish || word.usageNote || enriched?.usageNote || ""
-      : enriched?.usageNote || word.usageNote || enriched?.usageNoteTurkish || "";
+      ? enriched?.usageNoteTurkish || enriched?.usageNote || ""
+      : enriched?.usageNote || enriched?.usageNoteTurkish || "";
 
-  const synonyms = (enriched?.synonyms?.length ? enriched.synonyms : word.synonyms).filter(Boolean).slice(0, 8);
+  const synonyms = (enriched?.synonyms || []).map(String).filter(Boolean).slice(0, 8);
 
-  const aiExamples = (enriched?.examples || [])
+  const examples = (enriched?.examples || [])
     .map((item) => ({
       english: (item.english || "").trim(),
       turkish: (item.turkish || "").trim(),
     }))
     .filter((item) => item.english);
 
-  const examples =
-    aiExamples.length > 0
-      ? aiExamples
-      : word.examples.filter(Boolean).map((english) => ({ english, turkish: "" }));
+  const showBody = quality && !loading;
 
   return (
     <div
@@ -172,9 +201,25 @@ export function WordDetailModal({
             </div>
           </div>
 
-          {loading && !meaning ? (
-            <p className="mt-6 text-[13px] text-[#9AA3AD]">{language === "tr" ? "AI açıklama hazırlanıyor…" : "Loading AI explanation…"}</p>
-          ) : (
+          {loading ? (
+            <div className="mt-10 flex flex-col items-center gap-3 text-[#9AA3AD]">
+              <LoaderCircle size={28} strokeWidth={1.8} className="animate-spin text-[#64B5F6]" />
+              <p className="text-[13px]">
+                {language === "tr" ? "Sözlük hazırlanıyor…" : "Preparing dictionary…"}
+              </p>
+            </div>
+          ) : error && !showBody ? (
+            <div className="mt-8 space-y-3 text-center">
+              <p className="text-[13px] text-[#D4656A]">{error}</p>
+              <button
+                type="button"
+                onClick={() => setReloadToken((n) => n + 1)}
+                className="rounded-full bg-[#00AEEF] px-5 py-2 text-[13px] font-semibold text-white"
+              >
+                {language === "tr" ? "Tekrar dene" : "Try again"}
+              </button>
+            </div>
+          ) : showBody ? (
             <>
               <div className="mt-4 space-y-3 text-[13px] leading-5 text-[#555]">
                 {pos ? (
@@ -185,7 +230,7 @@ export function WordDetailModal({
                 ) : null}
                 <p>
                   <span className="font-bold text-[#444]">Meaning:</span>{" "}
-                  {meaning || (language === "tr" ? "Anlam henüz hazır değil." : "Meaning not ready yet.")}
+                  {meaning}
                 </p>
                 <div>
                   <p className="font-bold text-[#444]">Synonyms:</p>
@@ -227,6 +272,19 @@ export function WordDetailModal({
                 )}
               </div>
             </>
+          ) : (
+            <div className="mt-8 space-y-3 text-center">
+              <p className="text-[13px] text-[#9AA3AD]">
+                {language === "tr" ? "Tam sözlük girişi alınamadı." : "Full dictionary entry was not ready."}
+              </p>
+              <button
+                type="button"
+                onClick={() => setReloadToken((n) => n + 1)}
+                className="rounded-full bg-[#00AEEF] px-5 py-2 text-[13px] font-semibold text-white"
+              >
+                {language === "tr" ? "Tekrar dene" : "Try again"}
+              </button>
+            </div>
           )}
         </div>
       </div>

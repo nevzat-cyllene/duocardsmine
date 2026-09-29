@@ -6,6 +6,24 @@ import { normalizeEnrichedWord, type EnrichedWord } from "@/lib/ai/schemas";
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
+type CacheEntry = { at: number; data: EnrichedWord & { phonetic: string } };
+const enrichCache = new Map<string, CacheEntry>();
+const pending = new Map<string, Promise<EnrichedWord & { phonetic: string }>>();
+const CACHE_TTL_MS = 1000 * 60 * 60 * 6;
+
+function cacheKey(userId: string, target: string) {
+  return `${userId}|${target.normalize("NFKC").trim().toLocaleLowerCase("en-US")}`;
+}
+
+function isQuality(entry: EnrichedWord) {
+  return (
+    entry.definition.trim().length >= 12
+    && entry.definitionTurkish.trim().length >= 12
+    && entry.examples.length >= 2
+    && entry.examples.every((ex) => ex.english.length >= 8)
+  );
+}
+
 async function phoneticSafe(target: string) {
   try {
     const { fetchPhonetic } = await import("@/lib/phonetic");
@@ -20,52 +38,94 @@ async function phoneticSafe(target: string) {
   }
 }
 
+function buildSystem(nativeLanguage: string, targetLanguage: string, level: string) {
+  return [
+    "You are a careful bilingual learner dictionary. Return ONLY valid JSON.",
+    `Native language: ${nativeLanguage}. Target language: ${targetLanguage}. CEFR: ${level}.`,
+    "For phrasal verbs and multi-sense words (e.g. make up, get over), cover the MAIN senses clearly.",
+    "definition: REQUIRED English explanation in 1-3 clear sentences (not a single vague gloss).",
+    "definitionTurkish: REQUIRED full Turkish explanation of those senses (proper dictionary style,",
+    "NOT a comma list of rough glosses like 'uydurmak, barışmak'). Use complete Turkish with accents.",
+    "translation: short Turkish gloss only (can list senses briefly).",
+    "partOfSpeech: e.g. phrasal verb, noun, adjective, idiom.",
+    "examples: REQUIRED exactly 3 objects { english, turkish }. Each english: natural 10-18 words,",
+    "correct spelling, must contain the target as used in that sense. turkish: natural Turkish.",
+    "synonyms: REQUIRED 3-6 English near-synonyms or related expressions (for phrasals use related phrasals).",
+    "usageNote + usageNoteTurkish: REQUIRED short learner tip (when/how to use, common mistakes).",
+    "iconKey: one PascalCase Lucide metaphor for the dominant sense",
+    "(make up→Puzzle or Handshake, look up→Search, give up→Frown, ambivalent→Scale).",
+    "Never Heart/Star/Smile unless the word is literally about love/happiness.",
+    "phonetic: always \"\". imageScene: optional.",
+    "JSON keys: target, translation, definition, definitionTurkish, partOfSpeech, phonetic, examples, synonyms, collocations, usageNote, usageNoteTurkish, cefrLevel, imageScene, iconKey.",
+  ].join(" ");
+}
+
+async function enrichOnce(
+  system: string,
+  targetLanguage: string,
+  target: string,
+  strict = false,
+) {
+  const user = strict
+    ? `Previous answer was incomplete. Return a FULL dictionary JSON for: ${target}. Must include rich definitionTurkish, 3 correct examples with turkish, synonyms, and usageNoteTurkish.`
+    : `Write a full learner dictionary entry for this ${targetLanguage} word or phrase: ${target}`;
+  return normalizeEnrichedWord(await groqJson<EnrichedWord>(system, user), target);
+}
+
 export async function POST(request: Request) {
   try {
     const supabase = await createClient();
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return NextResponse.json({ error: "Oturum açmalısın." }, { status: 401 });
-    const body = await request.json() as { target?: unknown };
+    const body = await request.json() as { target?: unknown; force?: unknown };
     const target = typeof body.target === "string" ? body.target.trim() : "";
-    if (!target || target.length > 120) return NextResponse.json({ error: "Geçerli bir kelime veya ifade gir." }, { status: 400 });
-    const { data: profile } = await supabase.from("profiles").select("native_language,target_language,cefr_level").eq("id", user.id).maybeSingle();
+    const force = body.force === true;
+    if (!target || target.length > 120) {
+      return NextResponse.json({ error: "Geçerli bir kelime veya ifade gir." }, { status: 400 });
+    }
+
+    const key = cacheKey(user.id, target);
+    if (!force) {
+      const hit = enrichCache.get(key);
+      if (hit && Date.now() - hit.at < CACHE_TTL_MS && isQuality(hit.data)) {
+        return NextResponse.json(hit.data);
+      }
+      const inflight = pending.get(key);
+      if (inflight) return NextResponse.json(await inflight);
+    }
+
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("native_language,target_language,cefr_level")
+      .eq("id", user.id)
+      .maybeSingle();
     const nativeLanguage = profile?.native_language || "tr";
     const targetLanguage = profile?.target_language || "en";
     const level = profile?.cefr_level || "B1";
-    const system = [
-      "You are a careful bilingual dictionary and language tutor. Return ONLY valid JSON.",
-      `The learner's native language is ${nativeLanguage}; target language is ${targetLanguage}; CEFR level is ${level}.`,
-      "definition and definitionTurkish: REQUIRED non-empty. definition is the English meaning; definitionTurkish is the Turkish meaning.",
-      "translation: the short Turkish gloss of the word.",
-      "partOfSpeech: REQUIRED short label (noun, verb, adjective, adverb, phrase, idiom, …).",
-      "examples: REQUIRED array of exactly 3 objects { english, turkish }.",
-      "Each english sentence: 12-20 words, natural B1-B2, must contain the target exactly as written,",
-      "realistic situation, varied structures. turkish = natural Turkish translation.",
-      "synonyms: up to 6 English synonyms when useful.",
-      "usageNote / usageNoteTurkish: short how-to-use tips.",
-      "iconKey: REQUIRED. One PascalCase Lucide icon that a learner would recognize as THIS word's meaning.",
-      "Think like a dictionary illustration: ambivalent → Scale (two sides), culprit → Gavel, commend → ThumbsUp,",
-      "trait → Fingerprint, complicit → Handshake, idea → Lightbulb, confuse → CircleHelp.",
-      "NEVER use Heart/Star/Smile/Sparkles unless the word itself is about love/happiness/stars.",
-      "If unsure use CircleHelp or Brain — never a random decoration.",
-      "imageScene: optional short mnemonic scene. phonetic: always \"\".",
-      "JSON keys: target, translation, definition, definitionTurkish, partOfSpeech, phonetic, examples, synonyms, collocations, usageNote, usageNoteTurkish, cefrLevel, imageScene, iconKey.",
-    ].join(" ");
+    const system = buildSystem(nativeLanguage, targetLanguage, level);
 
-    const result = normalizeEnrichedWord(
-      await groqJson<EnrichedWord>(system, `Analyze this ${targetLanguage} word or phrase: ${target}`),
-      target,
-    );
+    const work = (async () => {
+      let result = await enrichOnce(system, targetLanguage, target, false);
+      if (!isQuality(result)) {
+        try {
+          result = await enrichOnce(system, targetLanguage, target, true);
+        } catch {
+          /* keep first attempt */
+        }
+      }
+      const phonetic = await phoneticSafe(target);
+      const payload = { ...result, phonetic: phonetic || "" };
+      enrichCache.set(key, { at: Date.now(), data: payload });
+      return payload;
+    })().finally(() => pending.delete(key));
 
-    const phonetic = await phoneticSafe(target);
-
-    if (!result.examples.length) {
-      console.warn("card-enrich: no examples returned for", target);
-    }
-
-    return NextResponse.json({ ...result, phonetic: phonetic || "" });
+    pending.set(key, work);
+    return NextResponse.json(await work);
   } catch (error) {
     console.error("card-enrich error", error);
-    return NextResponse.json({ error: "AI kelime açıklamasını oluşturamadı. Groq ayarlarını ve bağlantıyı kontrol et." }, { status: 502 });
+    return NextResponse.json(
+      { error: "AI kelime açıklamasını oluşturamadı. Groq ayarlarını ve bağlantıyı kontrol et." },
+      { status: 502 },
+    );
   }
 }
