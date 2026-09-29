@@ -2,7 +2,7 @@
 
 import type { MouseEvent, PointerEvent } from "react";
 import { Volume2 } from "lucide-react";
-import { speakText, unlockSpeech } from "@/lib/speech";
+import { prefetchSpeech, speakText, unlockSpeech } from "@/lib/speech";
 
 type SpeakButtonProps = {
   text: string;
@@ -28,6 +28,7 @@ export function SpeakButton({ text, label, size = 22, className = "", lang, rate
       onPointerDown={(event) => {
         guard(event);
         unlockSpeech();
+        void prefetchSpeech(text, { lang });
       }}
       onPointerUp={guard}
       onClick={(event) => {

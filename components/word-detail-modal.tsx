@@ -22,6 +22,7 @@ export type EnrichedPayload = {
   synonyms?: string[];
   examples?: Array<{ english?: string; turkish?: string }>;
   imageScene?: string;
+  iconKey?: string;
   partOfSpeech?: string;
   translation?: string;
 };

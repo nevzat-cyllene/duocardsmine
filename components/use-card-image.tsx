@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { CardFaceIcon } from "@/components/card-face-icon";
 import {
   cardImageFallback,
   cardImageUrl,
@@ -59,31 +60,28 @@ export function useCardImage(
   return src || cardImageFallback();
 }
 
+/** Library and home lists. Stored AI image URLs are ignored; the icon panel is the face. */
 export function CardThumb({
   target,
-  stored,
-  scene,
-  meaningHint,
+  iconKey,
+  partOfSpeech,
   className,
 }: {
   target: string;
   stored?: string | null;
   scene?: string | null;
   meaningHint?: string | null;
+  iconKey?: string | null;
+  partOfSpeech?: string | null;
   className?: string;
 }) {
-  const src = useCardImage(target, stored, scene, meaningHint);
   return (
-    <img
-      src={src}
-      alt=""
-      className={className || "h-full w-full object-cover"}
-      loading="lazy"
-      referrerPolicy="no-referrer"
-      onError={(event) => {
-        event.currentTarget.onerror = null;
-        event.currentTarget.src = cardImageFallback();
-      }}
+    <CardFaceIcon
+      iconKey={iconKey}
+      target={target}
+      partOfSpeech={partOfSpeech}
+      size="thumb"
+      className={className}
     />
   );
 }

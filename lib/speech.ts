@@ -9,7 +9,8 @@ let speakToken = 0;
 const audioUrlCache = new Map<string, string>();
 const inflight = new Map<string, Promise<string | null>>();
 const MAX_AUDIO_CACHE = 80;
-const SPEECH_VERSION = "v9-andrew";
+const SPEECH_VERSION = "v10-andrew";
+const ANDREW_WAIT_MS = 230;
 
 function normLang(lang: string) {
   return (lang || "").toLowerCase().replace(/_/g, "-");
@@ -168,15 +169,28 @@ function speakBrowserFallback(value: string, options?: { lang?: string; rate?: n
   window.speechSynthesis.speak(utterance);
 }
 
+function andrewPlaybackRate(options?: { rate?: number }) {
+  const settings = readLearnOptions();
+  const requested = options?.rate ?? (settings.slowAudio ? 0.65 : 0.92);
+  // The MP3 is already slightly slower. 0.92 is the normal browser baseline, so play Andrew at 1.
+  const scaled = requested / 0.92;
+  return Math.min(1.25, Math.max(0.5, Math.round(scaled * 100) / 100));
+}
+
 function playBlob(url: string, token: number, value: string, options?: { lang?: string; rate?: number }) {
   const audio = getSharedAudio();
   if (!audio) {
     speakBrowserFallback(value, options);
     return;
   }
+  const rate = andrewPlaybackRate(options);
+  const applyRate = () => {
+    try { audio.playbackRate = rate; } catch { /* ignore */ }
+  };
   audio.muted = false;
   audio.pause();
   audio.src = url;
+  applyRate();
   currentAudio = audio;
   audio.onended = () => {
     if (currentAudio === audio) currentAudio = null;
@@ -184,7 +198,8 @@ function playBlob(url: string, token: number, value: string, options?: { lang?: 
   audio.onerror = () => {
     if (token === speakToken) speakBrowserFallback(value, options);
   };
-  void audio.play().catch(() => {
+  audio.onloadedmetadata = applyRate;
+  void audio.play().then(applyRate).catch(() => {
     if (token === speakToken) speakBrowserFallback(value, options);
   });
 }
@@ -263,9 +278,26 @@ export async function prefetchSpeechQueue(rawValues: string[], options?: { lang?
   void Promise.all(unique.slice(1).map((value) => prefetchSpeech(value, options)));
 }
 
+function playAndrewOrBrowser(
+  url: string | null,
+  token: number,
+  value: string,
+  accent: Accent,
+  options?: { lang?: string; rate?: number },
+  browserStarted = false,
+) {
+  if (token !== speakToken) return;
+  if (url) {
+    if (browserStarted && "speechSynthesis" in window) window.speechSynthesis.cancel();
+    playBlob(url, token, value, options);
+    return;
+  }
+  if (!browserStarted) speakBrowserFallback(value, { ...options, lang: accentToLang(accent) });
+}
+
 /**
- * Cached Andrew plays immediately.
- * Cold tap: browser voice starts on the same click (never silent), Andrew replaces it when the mp3 lands.
+ * Cache or an in-flight prefetch plays Andrew only.
+ * A fully cold tap waits briefly for Andrew; the browser voice runs only if that wait (or the API) fails.
  */
 export function speakText(
   rawValue: string,
@@ -287,11 +319,23 @@ export function speakText(
     return;
   }
 
-  speakBrowserFallback(value, { ...options, lang: accentToLang(accent) });
+  const pending = inflight.get(key);
+  if (pending) {
+    void pending.then((url) => {
+      playAndrewOrBrowser(url, token, value, accent, options, false);
+    });
+    return;
+  }
+
+  let browserStarted = false;
+  const waitId = window.setTimeout(() => {
+    if (token !== speakToken || browserStarted) return;
+    browserStarted = true;
+    speakBrowserFallback(value, { ...options, lang: accentToLang(accent) });
+  }, ANDREW_WAIT_MS);
 
   void fetchNeuralUrl(value, accent).then((url) => {
-    if (token !== speakToken || !url) return;
-    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
-    playBlob(url, token, value, options);
+    window.clearTimeout(waitId);
+    playAndrewOrBrowser(url, token, value, accent, options, browserStarted);
   });
 }

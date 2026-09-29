@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { groqJson } from "@/lib/ai/groq";
 import { normalizeEnrichedWord, type EnrichedWord } from "@/lib/ai/schemas";
+import { iconKeyPromptList } from "@/lib/card-icon";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -40,10 +41,13 @@ export async function POST(request: Request) {
       "examples: REQUIRED array of exactly 3 objects { english, turkish }.",
       "Each english sentence: 12-20 words, natural B1-B2, must contain the target exactly as written,",
       "realistic situation, varied structures. turkish = natural Turkish translation.",
+      "iconKey: REQUIRED. Exactly one name from this list, the closest visual metaphor for the word's core meaning:",
+      iconKeyPromptList() + ".",
+      "Do not invent icon names. If nothing fits, use BookOpen or CircleHelp.",
       "imageScene: REQUIRED 10-18 word concrete mnemonic scene for THIS word's core meaning only",
       "(who/what + action). Example: culprit → \"guilty person in handcuffs as a detective points at them\".",
       "No text/letters/logos in the scene. phonetic: always \"\".",
-      "JSON keys: target, translation, definition, definitionTurkish, partOfSpeech, phonetic, examples, synonyms, collocations, usageNote, usageNoteTurkish, cefrLevel, imageScene.",
+      "JSON keys: target, translation, definition, definitionTurkish, partOfSpeech, phonetic, examples, synonyms, collocations, usageNote, usageNoteTurkish, cefrLevel, imageScene, iconKey.",
     ].join(" ");
 
     const result = normalizeEnrichedWord(

@@ -1,3 +1,5 @@
+import { resolveIconKey } from "@/lib/card-icon";
+
 export type EnrichedWord = {
   target: string;
   translation: string;
@@ -13,6 +15,8 @@ export type EnrichedWord = {
   cefrLevel: string;
   /** Short concrete visual scene for an educational flashcard illustration (no text). */
   imageScene: string;
+  /** Lucide name from the closed card-icon set. */
+  iconKey: string;
 };
 
 function pickString(item: Record<string, unknown>, keys: string[]) {
@@ -51,5 +55,6 @@ export function normalizeEnrichedWord(value: unknown, target: string): EnrichedW
     usageNoteTurkish: pickString(item, ["usageNoteTurkish", "usageTurkish", "howToUseTurkish", "usageTr"]),
     cefrLevel: pickString(item, ["cefrLevel", "cefr"]) || "B1",
     imageScene: pickString(item, ["imageScene", "image_scene", "scene"]),
+    iconKey: resolveIconKey(pickString(item, ["iconKey", "icon_key", "icon"]), target),
   };
 }

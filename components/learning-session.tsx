@@ -6,11 +6,10 @@ import { BookOpen, Check, ChevronLeft, Keyboard, Languages, MessageCircle, Mic, 
 import { SpeakButton } from "@/components/speak-button";
 import { WordDetailModal, type EnrichedPayload } from "@/components/word-detail-modal";
 import { LearnOptionsModal } from "@/components/learn-options-modal";
-import { useCardImage } from "@/components/use-card-image";
+import { CardFaceIcon } from "@/components/card-face-icon";
 import { useLanguage } from "@/components/language-provider";
 import { prefetchSpeechQueue, speakText, spokenText, unlockSpeech } from "@/lib/speech";
 import { highlightTarget } from "@/lib/highlight";
-import { cardImageFallback } from "@/lib/card-image";
 import {
   type CardFilter,
   type LearnOptions,
@@ -86,26 +85,19 @@ function usePhonetic(word: string, stored: string | null, enabled: boolean) {
   return ipa;
 }
 
-function CardFaceImage({ src, size }: { src: string; size: "front" | "back" }) {
-  const box = size === "front" ? "h-[148px] w-[148px]" : "h-[116px] w-[116px]";
-  return (
-    <div className={`relative mx-auto shrink-0 overflow-hidden rounded-[22px] bg-[#F8FAFC] ${box}`}>
-      <img
-        src={src}
-        alt=""
-        className="h-full w-full object-contain"
-        referrerPolicy="no-referrer"
-        onError={(event) => {
-          event.currentTarget.onerror = null;
-          event.currentTarget.src = cardImageFallback();
-        }}
-      />
-    </div>
-  );
-}
-
-function PeekCard({ card, rotate, showImage }: { card: Card; rotate: number; showImage: boolean }) {
-  const image = useCardImage(card.target, card.image_url, card.definition || undefined);
+function PeekCard({
+  card,
+  iconKey,
+  partOfSpeech,
+  rotate,
+  showImage,
+}: {
+  card: Card;
+  iconKey?: string | null;
+  partOfSpeech?: string | null;
+  rotate: number;
+  showImage: boolean;
+}) {
   return (
     <div
       aria-hidden
@@ -113,7 +105,11 @@ function PeekCard({ card, rotate, showImage }: { card: Card; rotate: number; sho
       style={{ transform: `rotate(${rotate}deg)`, transformOrigin: "50% 70%" }}
     >
       <div className="flex h-full flex-col items-center justify-center px-6">
-        {showImage ? <CardFaceImage src={image} size="front" /> : <div className="h-10" />}
+        {showImage ? (
+          <CardFaceIcon iconKey={iconKey} target={card.target} partOfSpeech={partOfSpeech} size="front" />
+        ) : (
+          <div className="h-10" />
+        )}
         <p className="mt-8 text-center text-[22px] font-medium leading-snug text-[#333]">{card.target}</p>
       </div>
     </div>
@@ -230,20 +226,16 @@ export function LearningSession({
   const rate = options.slowAudio ? 0.65 : 0.92;
   const speakLang = accentToLang(options.accent);
   const phonetic = usePhonetic(card?.target || "", card?.phonetic || null, options.showPronunciation);
-  const imageScene = card
-    ? (dictByTarget[card.target]?.imageScene || card.definition || "")
-    : "";
-  const image = useCardImage(
-    card?.target || "",
-    card?.image_url,
-    imageScene || undefined,
-    card ? (dictByTarget[card.target]?.definition || card.definition) : undefined,
-  );
+  const enriched = card ? dictByTarget[card.target] : undefined;
 
-  // Current word first, then upcoming words. Sequential warming avoids request contention.
+  // Current word first, then its example, then upcoming cards. Sequential warming avoids request contention.
   useEffect(() => {
     if (!cards.length) return;
-    const upcoming = cards.slice(index, index + 6).map((next) => next.target);
+    const upcoming: string[] = [];
+    for (const next of cards.slice(index, index + 6)) {
+      upcoming.push(next.target);
+      if (next.example) upcoming.push(next.example);
+    }
     void prefetchSpeechQueue(upcoming, { lang: speakLang });
   }, [cards, index, speakLang]);
 
@@ -259,7 +251,7 @@ export function LearningSession({
     speakText(card.target, { rate, lang: speakLang, auto: !force, force });
   }
 
-  // WordUp-style: enrich gives imageScene (meaning-locked). Prefetch next cards too.
+  // Enrich supplies a whitelisted iconKey. Peek cards use the same cache or a word fallback.
   useEffect(() => {
     const targets = allCards
       .slice(index, index + 3)
@@ -487,10 +479,22 @@ export function LearningSession({
 
       <div className="relative min-h-0 flex-1 overflow-hidden">
         {cards[index + 2] && (
-          <PeekCard card={cards[index + 2]} rotate={-8} showImage={options.showImages} />
+          <PeekCard
+            card={cards[index + 2]}
+            iconKey={dictByTarget[cards[index + 2].target]?.iconKey}
+            partOfSpeech={dictByTarget[cards[index + 2].target]?.partOfSpeech}
+            rotate={-8}
+            showImage={options.showImages}
+          />
         )}
         {cards[index + 1] && (
-          <PeekCard card={cards[index + 1]} rotate={7} showImage={options.showImages} />
+          <PeekCard
+            card={cards[index + 1]}
+            iconKey={dictByTarget[cards[index + 1].target]?.iconKey}
+            partOfSpeech={dictByTarget[cards[index + 1].target]?.partOfSpeech}
+            rotate={7}
+            showImage={options.showImages}
+          />
         )}
         <div
           key={card.id}
@@ -526,7 +530,12 @@ export function LearningSession({
               <div className="flex min-h-0 flex-1 items-center justify-center">
                 <div className="-translate-y-2">
                   {options.showImages ? (
-                    <CardFaceImage src={image} size="front" />
+                    <CardFaceIcon
+                      iconKey={enriched?.iconKey}
+                      target={card.target}
+                      partOfSpeech={enriched?.partOfSpeech}
+                      size="front"
+                    />
                   ) : (
                     <div className="h-10" aria-hidden />
                   )}
@@ -550,7 +559,12 @@ export function LearningSession({
               <div className="flex min-h-0 flex-1 flex-col">
                 {options.showImages ? (
                   <div className="mx-auto shrink-0">
-                    <CardFaceImage src={image} size="back" />
+                    <CardFaceIcon
+                      iconKey={enriched?.iconKey}
+                      target={card.target}
+                      partOfSpeech={enriched?.partOfSpeech}
+                      size="back"
+                    />
                   </div>
                 ) : null}
 

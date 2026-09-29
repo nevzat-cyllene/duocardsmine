@@ -37,7 +37,7 @@ async function synthesize(text: string, voice: string) {
   const tts = new MsEdgeTTS();
   try {
     await tts.setMetadata(voice, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
-    const { audioStream } = tts.toStream(text, { rate: "default", pitch: "default" });
+    const { audioStream } = tts.toStream(text, { rate: "-8%", pitch: "default" });
     let timeoutId: ReturnType<typeof setTimeout> | undefined;
     const audio = await Promise.race([
       streamToBuffer(audioStream),
@@ -74,7 +74,7 @@ export async function GET(request: Request) {
 
     const accent = searchParams.get("accent") === "UK" ? "UK" : "US";
     const voice = VOICES[accent];
-    const cacheKey = `${accent}|${text}`;
+    const cacheKey = `${accent}|-8|${text}`;
     const cached = audioCache.get(cacheKey);
     if (cached && Date.now() - cached.at < CACHE_TTL_MS) {
       return audioResponse(cached.bytes, "hit");
