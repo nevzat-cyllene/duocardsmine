@@ -12,7 +12,6 @@ const inflight = new Map<string, Promise<string | null>>();
 const MAX_AUDIO_CACHE = 80;
 const SPEECH_VERSION = "v14-andrew";
 const FETCH_TIMEOUT_MS = 12_000;
-const BRIDGE_WAIT_MS = 450;
 const SILENT_WAV =
   "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
 
@@ -315,9 +314,8 @@ export async function prefetchSpeechQueue(rawValues: string[], options?: { lang?
 
 /**
  * Cache hit → Andrew instantly.
- * Miss → fetch Andrew; after ~450ms start male OS bridge (never Zira).
- * When Andrew lands, stop bridge and play neural.
- * If Andrew fails → keep male bridge, or last-resort male speak.
+ * Miss → wait for Andrew only (no robotic OS bridge).
+ * Browser voice only if the neural request truly fails.
  */
 export function speakText(
   rawValue: string,
@@ -340,20 +338,12 @@ export function speakText(
     return;
   }
 
-  let bridged = false;
-  const bridgeId = window.setTimeout(() => {
-    if (token !== speakToken || bridged) return;
-    bridged = speakBrowserFallback(value, options, accent);
-  }, BRIDGE_WAIT_MS);
-
   void fetchNeuralUrl(value, accent).then((url) => {
-    window.clearTimeout(bridgeId);
     if (token !== speakToken) return;
     if (url) {
-      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
       playBlobUrl(url, token, value, options, accent);
       return;
     }
-    if (!bridged) speakBrowserFallback(value, options, accent);
+    speakBrowserFallback(value, options, accent);
   });
 }
