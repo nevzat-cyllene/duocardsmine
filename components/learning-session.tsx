@@ -41,8 +41,8 @@ function matchesFilter(card: Card, filter: CardFilter) {
 function ExampleLine({ example, target, rate, lang }: { example: string; target: string; rate: number; lang: string }) {
   const parts = highlightTarget(example, spokenText(target));
   return (
-    <div className="flex w-full justify-center px-3">
-      <div className="flex max-w-[22rem] items-start gap-1.5">
+    <div className="flex w-full items-center justify-center px-3">
+      <div className="inline-flex max-w-[22rem] items-start justify-center gap-1.5">
         <SpeakButton
           text={example}
           size={15}
@@ -51,7 +51,7 @@ function ExampleLine({ example, target, rate, lang }: { example: string; target:
           rate={rate}
           lang={lang}
         />
-        <p className="min-w-0 text-left text-[14.5px] font-medium leading-[1.5] tracking-[-0.01em] text-[#4A4A4A]">
+        <p className="min-w-0 text-center text-[14.5px] font-medium leading-[1.5] tracking-[-0.01em] text-[#4A4A4A]">
           {parts.map((part, index) => (
             <span key={`${part.text}-${index}`} className={part.highlight ? "font-bold text-[#E08A3C]" : undefined}>
               {part.text}
@@ -109,8 +109,8 @@ function DeckPeek({ depth }: { depth: 1 | 2 }) {
 /** Speaker stays on the first line, same pattern as the example sentence. */
 function CenteredWord({ text, rate, lang }: { text: string; rate: number; lang: string }) {
   return (
-    <div className="flex w-full justify-center px-3">
-      <div className="flex max-w-full items-start justify-center gap-1.5">
+    <div className="flex w-full items-center justify-center px-3">
+      <div className="inline-flex max-w-full items-start justify-center gap-1.5">
         <SpeakButton
           text={text}
           size={18}
@@ -118,7 +118,7 @@ function CenteredWord({ text, rate, lang }: { text: string; rate: number; lang: 
           lang={lang}
           className="mt-0.5 shrink-0 text-[#64B5F6]"
         />
-        <p className="min-w-0 text-left text-[22px] font-medium leading-snug text-[#333]">{text}</p>
+        <p className="min-w-0 text-center text-[22px] font-medium leading-snug text-[#333]">{text}</p>
       </div>
     </div>
   );
@@ -535,22 +535,22 @@ export function LearningSession({
             </div>
 
             <div
-              className={`absolute inset-0 flex flex-col justify-end overflow-hidden rounded-[24px] border border-[#E2E7ED] bg-white px-5 pb-3.5 pt-6 text-center shadow-[0_6px_22px_rgba(38,50,56,0.09)] [backface-visibility:hidden] ${flipped ? "" : "pointer-events-none"}`}
+              className={`absolute inset-0 flex flex-col items-center justify-center overflow-hidden rounded-[24px] border border-[#E2E7ED] bg-white px-5 py-5 text-center shadow-[0_6px_22px_rgba(38,50,56,0.09)] [backface-visibility:hidden] ${flipped ? "" : "pointer-events-none"}`}
               style={{ transform: "rotateY(180deg)" }}
             >
-              {options.showImages ? (
-                <div className="mb-3.5 flex shrink-0 justify-center">
-                  <CardFaceIcon
-                    iconKey={enriched?.iconKey}
-                    target={card.target}
-                    meaningHint={enriched?.definition || enriched?.definitionTurkish || card.definition || card.translation}
-                    partOfSpeech={enriched?.partOfSpeech}
-                    size="back"
-                  />
-                </div>
-              ) : null}
+              <div className="flex w-full max-w-full flex-col items-center justify-center">
+                {options.showImages ? (
+                  <div className="mb-3 flex shrink-0 justify-center">
+                    <CardFaceIcon
+                      iconKey={enriched?.iconKey}
+                      target={card.target}
+                      meaningHint={enriched?.definition || enriched?.definitionTurkish || card.definition || card.translation}
+                      partOfSpeech={enriched?.partOfSpeech}
+                      size="back"
+                    />
+                  </div>
+                ) : null}
 
-              <div className="flex w-full shrink-0 flex-col items-center">
                 <div className="mx-auto max-w-full rounded-full bg-[#F3F8FC] px-3.5 py-1 text-[14px] font-medium leading-5 text-[#7A8792]">
                   {card.translation || "—"}
                 </div>
@@ -690,12 +690,12 @@ function CardIcons({
   }
   return (
     <div
-      className="relative z-20 mt-2.5 flex shrink-0 items-center justify-center gap-2 text-[#64B5F6]"
+      className="relative z-20 mt-2 flex shrink-0 items-center justify-center gap-0.5 text-[#64B5F6]"
       onPointerDown={stop}
       onClick={stop}
     >
-      <button type="button" aria-label="Sözlük" onPointerDown={stop} onClick={(event) => { stop(event); onDefinition(); }} className="flex h-10 w-10 items-center justify-center transition active:scale-85">
-        <BookOpen size={22} strokeWidth={1.65} />
+      <button type="button" aria-label="Sözlük" onPointerDown={stop} onClick={(event) => { stop(event); onDefinition(); }} className="flex h-8 w-8 items-center justify-center transition active:scale-85">
+        <BookOpen size={17} strokeWidth={1.7} />
       </button>
       <button
         type="button"
@@ -704,19 +704,19 @@ function CardIcons({
         disabled={translating}
         onPointerDown={stop}
         onClick={(event) => { stop(event); onTranslation(); }}
-        className="flex h-10 w-10 items-center justify-center transition active:scale-85 disabled:opacity-70"
+        className="flex h-8 w-8 items-center justify-center transition active:scale-85 disabled:opacity-70"
       >
         {translating ? (
-          <LoaderCircle size={21} strokeWidth={1.85} className="animate-spin text-[#64B5F6]" />
+          <LoaderCircle size={16} strokeWidth={1.9} className="animate-spin text-[#64B5F6]" />
         ) : (
-          <Languages size={22} strokeWidth={1.65} />
+          <Languages size={17} strokeWidth={1.7} />
         )}
       </button>
-      <Link href={`/cards/${cardId}`} aria-label="Yorum" onPointerDown={stop} onClick={stop} className="flex h-10 w-10 items-center justify-center transition active:scale-85">
-        <MessageCircleMore size={22} strokeWidth={1.65} />
+      <Link href={`/cards/${cardId}`} aria-label="Yorum" onPointerDown={stop} onClick={stop} className="flex h-8 w-8 items-center justify-center transition active:scale-85">
+        <MessageCircleMore size={17} strokeWidth={1.7} />
       </Link>
-      <Link href={`/cards/${cardId}/edit`} aria-label="Düzenle" onPointerDown={stop} onClick={stop} className="flex h-10 w-10 items-center justify-center transition active:scale-85">
-        <Pencil size={22} strokeWidth={1.65} />
+      <Link href={`/cards/${cardId}/edit`} aria-label="Düzenle" onPointerDown={stop} onClick={stop} className="flex h-8 w-8 items-center justify-center transition active:scale-85">
+        <Pencil size={17} strokeWidth={1.7} />
       </Link>
     </div>
   );
