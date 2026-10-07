@@ -535,12 +535,11 @@ export function LearningSession({
             </div>
 
             <div
-              className={`absolute inset-0 flex flex-col overflow-hidden rounded-[24px] border border-[#E2E7ED] bg-white px-5 pb-3 pt-4 text-center shadow-[0_6px_22px_rgba(38,50,56,0.09)] [backface-visibility:hidden] ${flipped ? "" : "pointer-events-none"}`}
+              className={`absolute inset-0 flex flex-col justify-end overflow-hidden rounded-[24px] border border-[#E2E7ED] bg-white px-5 pb-3.5 pt-6 text-center shadow-[0_6px_22px_rgba(38,50,56,0.09)] [backface-visibility:hidden] ${flipped ? "" : "pointer-events-none"}`}
               style={{ transform: "rotateY(180deg)" }}
             >
-              {/* Image sits higher; meaning block is pinned toward the bottom. */}
-              <div className="flex shrink-0 justify-center pt-1">
-                {options.showImages ? (
+              {options.showImages ? (
+                <div className="mb-3.5 flex shrink-0 justify-center">
                   <CardFaceIcon
                     iconKey={enriched?.iconKey}
                     target={card.target}
@@ -548,26 +547,22 @@ export function LearningSession({
                     partOfSpeech={enriched?.partOfSpeech}
                     size="back"
                   />
-                ) : (
-                  <div className="h-2" aria-hidden />
-                )}
-              </div>
+                </div>
+              ) : null}
 
-              <div className="min-h-3 flex-1" aria-hidden />
-
-              <div className="flex w-full shrink-0 flex-col items-center pb-0.5">
+              <div className="flex w-full shrink-0 flex-col items-center">
                 <div className="mx-auto max-w-full rounded-full bg-[#F3F8FC] px-3.5 py-1 text-[14px] font-medium leading-5 text-[#7A8792]">
                   {card.translation || "—"}
                 </div>
 
-                <div className="mt-2.5 w-full">
+                <div className="mt-2 w-full">
                   <CenteredWord text={card.target} rate={rate} lang={speakLang} />
                 </div>
                 <p className="mt-0.5 min-h-[15px] w-full text-center font-mono text-[12px] tracking-wide text-[#9AA3AD]">
                   {options.showPronunciation && phonetic ? phonetic : "\u00A0"}
                 </p>
 
-                <div className="mx-auto my-2 h-1 w-8 rounded-full bg-[#E5EBF0]" />
+                <div className="mx-auto my-1.5 h-1 w-8 rounded-full bg-[#E5EBF0]" />
 
                 <div className="max-h-[7.5rem] w-full min-h-0 overflow-y-auto">
                   {card.example ? (
