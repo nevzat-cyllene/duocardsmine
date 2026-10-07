@@ -41,17 +41,17 @@ function matchesFilter(card: Card, filter: CardFilter) {
 function ExampleLine({ example, target, rate, lang }: { example: string; target: string; rate: number; lang: string }) {
   const parts = highlightTarget(example, spokenText(target));
   return (
-    <div className="flex w-full justify-center px-4">
-      <div className="flex max-w-full items-start gap-1.5">
+    <div className="flex w-full justify-center px-3">
+      <div className="flex max-w-[22rem] items-start gap-1.5">
         <SpeakButton
           text={example}
-          size={16}
-          className="mt-[3px] shrink-0 text-[#64B5F6]"
+          size={15}
+          className="mt-[2px] shrink-0 text-[#64B5F6]"
           label="Cümleyi dinle"
           rate={rate}
           lang={lang}
         />
-        <p className="min-w-0 text-left text-[15px] leading-[1.55] text-[#4A4A4A]">
+        <p className="min-w-0 text-left text-[14.5px] font-medium leading-[1.5] tracking-[-0.01em] text-[#4A4A4A]">
           {parts.map((part, index) => (
             <span key={`${part.text}-${index}`} className={part.highlight ? "font-bold text-[#E08A3C]" : undefined}>
               {part.text}
@@ -535,40 +535,47 @@ export function LearningSession({
             </div>
 
             <div
-              className={`absolute inset-0 flex flex-col overflow-hidden rounded-[24px] border border-[#E2E7ED] bg-white px-5 pb-4 pt-7 text-center shadow-[0_6px_22px_rgba(38,50,56,0.09)] [backface-visibility:hidden] ${flipped ? "" : "pointer-events-none"}`}
+              className={`absolute inset-0 flex flex-col overflow-hidden rounded-[24px] border border-[#E2E7ED] bg-white px-5 pb-3 pt-4 text-center shadow-[0_6px_22px_rgba(38,50,56,0.09)] [backface-visibility:hidden] ${flipped ? "" : "pointer-events-none"}`}
               style={{ transform: "rotateY(180deg)" }}
             >
-              <div className="flex min-h-0 flex-1 flex-col">
+              {/* Image sits higher; meaning block is pinned toward the bottom. */}
+              <div className="flex shrink-0 justify-center pt-1">
                 {options.showImages ? (
-                  <div className="mx-auto shrink-0">
-                    <CardFaceIcon
-                      iconKey={enriched?.iconKey}
-                      target={card.target}
-                      meaningHint={enriched?.definition || enriched?.definitionTurkish || card.definition || card.translation}
-                      partOfSpeech={enriched?.partOfSpeech}
-                      size="back"
-                    />
-                  </div>
-                ) : null}
+                  <CardFaceIcon
+                    iconKey={enriched?.iconKey}
+                    target={card.target}
+                    meaningHint={enriched?.definition || enriched?.definitionTurkish || card.definition || card.translation}
+                    partOfSpeech={enriched?.partOfSpeech}
+                    size="back"
+                  />
+                ) : (
+                  <div className="h-2" aria-hidden />
+                )}
+              </div>
 
-                <div className={`mx-auto max-w-full shrink-0 rounded-full bg-[#F3F8FC] px-3 py-1 text-[14px] leading-5 text-[#7A8792] ${options.showImages ? "mt-2.5" : "mt-6"}`}>
+              <div className="min-h-3 flex-1" aria-hidden />
+
+              <div className="flex w-full shrink-0 flex-col items-center pb-0.5">
+                <div className="mx-auto max-w-full rounded-full bg-[#F3F8FC] px-3.5 py-1 text-[14px] font-medium leading-5 text-[#7A8792]">
                   {card.translation || "—"}
                 </div>
 
-                <div className="mt-2 w-full shrink-0">
+                <div className="mt-2.5 w-full">
                   <CenteredWord text={card.target} rate={rate} lang={speakLang} />
                 </div>
-                <p className="mt-0.5 min-h-[16px] w-full shrink-0 text-center font-mono text-[12px] tracking-wide text-[#9AA3AD]">
+                <p className="mt-0.5 min-h-[15px] w-full text-center font-mono text-[12px] tracking-wide text-[#9AA3AD]">
                   {options.showPronunciation && phonetic ? phonetic : "\u00A0"}
                 </p>
 
-                <div className="mx-auto my-2.5 h-1 w-9 shrink-0 rounded-full bg-[#E5EBF0]" />
+                <div className="mx-auto my-2 h-1 w-8 rounded-full bg-[#E5EBF0]" />
 
-                <div className="min-h-0 shrink overflow-y-auto">
-                  {card.example && <ExampleLine example={card.example} target={card.target} rate={rate} lang={speakLang} />}
-                  {showExampleTranslation && exampleTranslation && (
-                    <p className="mt-1.5 px-3 text-center text-[14px] leading-5 text-[#8A8A8A]">{exampleTranslation}</p>
-                  )}
+                <div className="max-h-[7.5rem] w-full min-h-0 overflow-y-auto">
+                  {card.example ? (
+                    <ExampleLine example={card.example} target={card.target} rate={rate} lang={speakLang} />
+                  ) : null}
+                  {showExampleTranslation && exampleTranslation ? (
+                    <p className="mt-1.5 px-4 text-center text-[13px] leading-5 text-[#8A8A8A]">{exampleTranslation}</p>
+                  ) : null}
                 </div>
 
                 <CardIcons
@@ -688,12 +695,12 @@ function CardIcons({
   }
   return (
     <div
-      className="relative z-20 mt-4 flex shrink-0 items-center justify-center gap-6 pt-1 text-[#64B5F6]"
+      className="relative z-20 mt-2.5 flex shrink-0 items-center justify-center gap-2 text-[#64B5F6]"
       onPointerDown={stop}
       onClick={stop}
     >
-      <button type="button" aria-label="Sözlük" onPointerDown={stop} onClick={(event) => { stop(event); onDefinition(); }} className="flex h-11 w-11 items-center justify-center transition active:scale-85">
-        <BookOpen size={23} strokeWidth={1.65} />
+      <button type="button" aria-label="Sözlük" onPointerDown={stop} onClick={(event) => { stop(event); onDefinition(); }} className="flex h-10 w-10 items-center justify-center transition active:scale-85">
+        <BookOpen size={22} strokeWidth={1.65} />
       </button>
       <button
         type="button"
@@ -702,19 +709,19 @@ function CardIcons({
         disabled={translating}
         onPointerDown={stop}
         onClick={(event) => { stop(event); onTranslation(); }}
-        className="flex h-11 w-11 items-center justify-center transition active:scale-85 disabled:opacity-70"
+        className="flex h-10 w-10 items-center justify-center transition active:scale-85 disabled:opacity-70"
       >
         {translating ? (
-          <LoaderCircle size={22} strokeWidth={1.85} className="animate-spin text-[#64B5F6]" />
+          <LoaderCircle size={21} strokeWidth={1.85} className="animate-spin text-[#64B5F6]" />
         ) : (
-          <Languages size={23} strokeWidth={1.65} />
+          <Languages size={22} strokeWidth={1.65} />
         )}
       </button>
-      <Link href={`/cards/${cardId}`} aria-label="Yorum" onPointerDown={stop} onClick={stop} className="flex h-11 w-11 items-center justify-center transition active:scale-85">
-        <MessageCircleMore size={23} strokeWidth={1.65} />
+      <Link href={`/cards/${cardId}`} aria-label="Yorum" onPointerDown={stop} onClick={stop} className="flex h-10 w-10 items-center justify-center transition active:scale-85">
+        <MessageCircleMore size={22} strokeWidth={1.65} />
       </Link>
-      <Link href={`/cards/${cardId}/edit`} aria-label="Düzenle" onPointerDown={stop} onClick={stop} className="flex h-11 w-11 items-center justify-center transition active:scale-85">
-        <Pencil size={23} strokeWidth={1.65} />
+      <Link href={`/cards/${cardId}/edit`} aria-label="Düzenle" onPointerDown={stop} onClick={stop} className="flex h-10 w-10 items-center justify-center transition active:scale-85">
+        <Pencil size={22} strokeWidth={1.65} />
       </Link>
     </div>
   );
