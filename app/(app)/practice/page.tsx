@@ -37,6 +37,7 @@ export default function PracticePage() {
 
   useEffect(() => {
     router.prefetch("/practice/test");
+    router.prefetch("/practice/match");
     router.prefetch("/practice/ask");
     router.prefetch("/practice/listen");
     router.prefetch("/practice/speak");
