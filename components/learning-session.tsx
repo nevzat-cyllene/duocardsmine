@@ -71,16 +71,18 @@ function ExampleLine({
   target,
   rate,
   lang,
+  translation,
 }: {
   example: string;
   target: string;
   rate: number;
   lang: string;
+  translation?: string | null;
 }) {
   const parts = highlightTarget(example, spokenText(target));
   return (
     <div className="flex w-full justify-center px-3">
-      {/* Icon on first line; long wraps hang as a paragraph with a slight lead-in */}
+      {/* Icon on first line; EN + TR share the same text column (aligned under each other). */}
       <div className="speak-prose w-full max-w-[22rem]">
         <SpeakButton
           text={example}
@@ -90,18 +92,25 @@ function ExampleLine({
           rate={rate}
           lang={lang}
         />
-        <p className="speak-prose-text text-[14.5px] font-medium leading-[1.5] tracking-[-0.01em] text-[#4A4A4A]">
-          {parts.map((part, index) => (
-            <span
-              key={`${part.text}-${index}`}
-              className={
-                part.highlight ? "font-bold text-[#E08A3C]" : undefined
-              }
-            >
-              {part.text}
-            </span>
-          ))}
-        </p>
+        <div className="min-w-0 flex-1">
+          <p className="speak-prose-text text-[14.5px] font-medium leading-[1.5] tracking-[-0.01em] text-[#4A4A4A]">
+            {parts.map((part, index) => (
+              <span
+                key={`${part.text}-${index}`}
+                className={
+                  part.highlight ? "font-bold text-[#E08A3C]" : undefined
+                }
+              >
+                {part.text}
+              </span>
+            ))}
+          </p>
+          {translation ? (
+            <p className="speak-prose-text mt-1.5 text-[13px] leading-5 text-[#8A8A8A]">
+              {translation}
+            </p>
+          ) : null}
+        </div>
       </div>
     </div>
   );
@@ -699,12 +708,10 @@ export function LearningSession({
                       target={card.target}
                       rate={rate}
                       lang={speakLang}
+                      translation={
+                        showExampleTranslation ? exampleTranslation : null
+                      }
                     />
-                  ) : null}
-                  {showExampleTranslation && exampleTranslation ? (
-                    <p className="prose-sentence mt-1.5 px-4 text-left text-[13px] leading-5 text-[#8A8A8A]">
-                      {exampleTranslation}
-                    </p>
                   ) : null}
                 </div>
 
