@@ -1,21 +1,25 @@
-import Image from "next/image";
-
 type AppLogoProps = {
   size?: number;
   className?: string;
   priority?: boolean;
 };
 
-/** Cyllene column mark — bars + pillar only. */
+/**
+ * Plain <img> (not next/image) so login/PWA never depend on the image optimizer
+ * or auth middleware blocking /brand/*.
+ */
 export function AppLogo({ size = 40, className = "", priority = false }: AppLogoProps) {
   return (
-    <Image
-      src="/brand/logo-transparent.png"
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src="/icons/logo.png"
       alt="CylleneCards"
       width={size}
       height={size}
-      priority={priority}
+      decoding="async"
+      {...(priority ? { fetchPriority: "high" as const } : {})}
       className={`object-contain ${className}`}
+      style={{ width: size, height: size }}
     />
   );
 }

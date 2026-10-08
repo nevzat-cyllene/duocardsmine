@@ -2,11 +2,16 @@
 
 import { useEffect } from "react";
 
+const BUILD_ID =
+  process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA ||
+  process.env.NEXT_PUBLIC_BUILD_ID ||
+  "dev";
+
+const SW_URL = `/pwa-sw.js?v=${encodeURIComponent(BUILD_ID)}`;
+
 /**
  * Keeps the installed PWA on the latest deploy without reinstalling.
- * - Checks for a new /sw.js on load, focus, and every 60s
- * - Activates waiting workers immediately
- * - Reloads once when the new worker takes control
+ * Cache-busts the SW URL with the git commit so every Vercel deploy is a new script.
  */
 export function PwaUpdater() {
   useEffect(() => {
@@ -22,8 +27,21 @@ export function PwaUpdater() {
 
     async function registerAndWatch() {
       try {
-        // New path so older SW versions that cache-first'd /sw.js cannot block updates.
-        const registration = await navigator.serviceWorker.register("/pwa-sw.js", {
+        // Drop stale registrations (old /sw.js, previous pwa-sw.js without ?v=).
+        const existing = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(
+          existing.map(async (reg) => {
+            const script = reg.active?.scriptURL || reg.waiting?.scriptURL || reg.installing?.scriptURL || "";
+            if (!script.includes("pwa-sw.js") || !script.includes(`v=${encodeURIComponent(BUILD_ID)}`)) {
+              // Keep the matching current worker; unregister everything else.
+              if (!script.includes(`v=${encodeURIComponent(BUILD_ID)}`)) {
+                await reg.unregister().catch(() => undefined);
+              }
+            }
+          }),
+        );
+
+        const registration = await navigator.serviceWorker.register(SW_URL, {
           scope: "/",
           updateViaCache: "none",
         });
@@ -41,7 +59,6 @@ export function PwaUpdater() {
           if (!installing) return;
           installing.addEventListener("statechange", () => {
             if (installing.state === "installed") {
-              // New worker ready — activate even if an older one is controlling the page.
               if (registration.waiting) registration.waiting.postMessage("SKIP_WAITING");
               else installing.postMessage("SKIP_WAITING");
             }
@@ -53,19 +70,20 @@ export function PwaUpdater() {
         };
 
         check();
-        const interval = window.setInterval(check, 60_000);
+        const interval = window.setInterval(check, 30_000);
 
         const onVisible = () => {
           if (document.visibilityState === "visible") check();
         };
-        const onFocus = () => check();
         document.addEventListener("visibilitychange", onVisible);
-        window.addEventListener("focus", onFocus);
+        window.addEventListener("focus", check);
+        window.addEventListener("online", check);
 
         return () => {
           window.clearInterval(interval);
           document.removeEventListener("visibilitychange", onVisible);
-          window.removeEventListener("focus", onFocus);
+          window.removeEventListener("focus", check);
+          window.removeEventListener("online", check);
         };
       } catch {
         return undefined;
