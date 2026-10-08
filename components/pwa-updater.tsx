@@ -7,7 +7,8 @@ const CLIENT_BUILD =
   process.env.NEXT_PUBLIC_BUILD_ID ||
   "dev";
 
-const SW_URL = "/pwa-sw.js";
+// Cache-bust registration per deploy; static file stays installable on Android.
+const SW_URL = `/pwa-sw.js?v=${encodeURIComponent(CLIENT_BUILD)}`;
 
 /**
  * Forces installed PWAs onto the latest Vercel deploy:

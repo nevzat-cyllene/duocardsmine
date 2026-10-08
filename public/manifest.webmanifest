@@ -3,7 +3,7 @@
   "name": "CylleneCards",
   "short_name": "CylleneCards",
   "description": "CylleneCards — kişisel dil öğrenme alanı",
-  "start_url": "/",
+  "start_url": "/?source=pwa",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait-primary",
@@ -12,6 +12,7 @@
   "lang": "tr",
   "dir": "ltr",
   "categories": ["education", "productivity"],
+  "prefer_related_applications": false,
   "icons": [
     {
       "src": "/icons/icon-192.png",

@@ -1,13 +1,13 @@
 import { AuthForm } from "@/components/auth-form";
-import { AppLogo } from "@/components/app-logo";
+import { AuthBrandLogo } from "@/components/app-logo";
 
 export default function RegisterPage() {
   return (
     <main className="flex min-h-screen items-center justify-center bg-background px-4">
       <div className="w-full max-w-sm">
         <div className="mb-8 text-center">
-          <div className="mx-auto mb-3 flex justify-center">
-            <AppLogo size={216} priority />
+          <div className="mx-auto mb-4 flex justify-center">
+            <AuthBrandLogo priority />
           </div>
           <p className="text-sm font-semibold tracking-wide">
             Cyllene<span className="text-[#1565C0]">Cards</span>

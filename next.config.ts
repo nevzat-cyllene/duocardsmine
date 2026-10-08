@@ -28,13 +28,8 @@ const nextConfig: NextConfig = {
       { protocol: "https", hostname: "commons.wikimedia.org" },
     ],
   },
-  async rewrites() {
-    // public/pwa-sw.js removed — serve dynamic SW so bytes change every deploy.
-    return [
-      { source: "/pwa-sw.js", destination: "/api/pwa-sw" },
-      { source: "/sw.js", destination: "/api/pwa-sw" },
-    ];
-  },
+  // Static public/pwa-sw.js is the installable worker (rewrites to /api broke some Android installs).
+  // App freshness still comes from /api/build polling in PwaUpdater.
   async headers() {
     return [
       {
@@ -42,6 +37,7 @@ const nextConfig: NextConfig = {
         headers: [
           { key: "Cache-Control", value: "public, max-age=0, must-revalidate" },
           { key: "Service-Worker-Allowed", value: "/" },
+          { key: "Content-Type", value: "application/javascript; charset=utf-8" },
         ],
       },
       {
@@ -49,13 +45,7 @@ const nextConfig: NextConfig = {
         headers: [
           { key: "Cache-Control", value: "public, max-age=0, must-revalidate" },
           { key: "Service-Worker-Allowed", value: "/" },
-        ],
-      },
-      {
-        source: "/api/pwa-sw",
-        headers: [
-          { key: "Cache-Control", value: "public, max-age=0, must-revalidate" },
-          { key: "Service-Worker-Allowed", value: "/" },
+          { key: "Content-Type", value: "application/javascript; charset=utf-8" },
         ],
       },
       {

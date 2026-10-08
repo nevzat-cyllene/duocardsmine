@@ -24,6 +24,22 @@ export function AppLogo({ size = 40, className = "", priority = false }: AppLogo
   );
 }
 
+/** Login/register hero — full columns, proportional (never stretched). */
+export function AuthBrandLogo({ priority = false }: { priority?: boolean }) {
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src="/brand/logo-transparent.png"
+      alt="CylleneCards"
+      width={1600}
+      height={1208}
+      decoding="async"
+      {...(priority ? { fetchPriority: "high" as const } : {})}
+      className="mx-auto h-auto w-[min(92vw,22.5rem)] max-w-full object-contain"
+    />
+  );
+}
+
 export function AppWordmark({ className = "" }: { className?: string }) {
   return (
     <span className={`inline-flex items-center gap-2 ${className}`}>
