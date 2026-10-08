@@ -10,9 +10,10 @@ import { pickPracticeSet, softShuffle } from "@/lib/practice-priority";
 
 /** Fit 7 pairs on one screen. */
 const PAIR_COUNT = 7;
-/** Keep matched pair visible so the learner can read it. */
-const MATCH_HOLD_MS = 980;
-const MATCH_FADE_MS = 280;
+/** Brief hold so the pair is readable — keep the game snappy. */
+const MATCH_HOLD_MS = 280;
+const MATCH_FADE_MS = 140;
+const WRONG_MS = 260;
 
 type Tile = {
   id: string;
@@ -21,81 +22,20 @@ type Tile = {
   side: "word" | "meaning";
 };
 
-type PairTone = {
-  idleBg: string;
-  idleBorder: string;
-  idleText: string;
-  activeBg: string;
-  activeBorder: string;
-  activeText: string;
-  glow: string;
+/** One shared look for every idle tile. */
+const TILE = {
+  idleBg: "#EAF4FF",
+  idleBorder: "#B3D4FC",
+  idleText: "#1E3A5F",
+  activeBg: "#BBDEFB",
+  activeBorder: "#1E88E5",
+  activeText: "#0D47A1",
+  glow: "rgba(30,136,229,0.32)",
+  matchedBg: "#C8E6C9",
+  matchedBorder: "#43A047",
+  matchedText: "#1B5E20",
+  matchedGlow: "rgba(67,160,71,0.28)",
 };
-
-const PAIR_TONES: PairTone[] = [
-  {
-    idleBg: "#EAF4FF",
-    idleBorder: "#B3D4FC",
-    idleText: "#1E3A5F",
-    activeBg: "#BBDEFB",
-    activeBorder: "#1E88E5",
-    activeText: "#0D47A1",
-    glow: "rgba(30,136,229,0.35)",
-  },
-  {
-    idleBg: "#E8F8EF",
-    idleBorder: "#A5D6A7",
-    idleText: "#1B4332",
-    activeBg: "#C8E6C9",
-    activeBorder: "#43A047",
-    activeText: "#1B5E20",
-    glow: "rgba(67,160,71,0.35)",
-  },
-  {
-    idleBg: "#FFF6E8",
-    idleBorder: "#FFCC80",
-    idleText: "#5D4037",
-    activeBg: "#FFE0B2",
-    activeBorder: "#FB8C00",
-    activeText: "#E65100",
-    glow: "rgba(251,140,0,0.35)",
-  },
-  {
-    idleBg: "#F7ECFB",
-    idleBorder: "#CE93D8",
-    idleText: "#4A148C",
-    activeBg: "#E1BEE7",
-    activeBorder: "#8E24AA",
-    activeText: "#6A1B9A",
-    glow: "rgba(142,36,170,0.35)",
-  },
-  {
-    idleBg: "#E6F9FB",
-    idleBorder: "#80DEEA",
-    idleText: "#006064",
-    activeBg: "#B2EBF2",
-    activeBorder: "#00ACC1",
-    activeText: "#006064",
-    glow: "rgba(0,172,193,0.35)",
-  },
-  {
-    idleBg: "#FFECF2",
-    idleBorder: "#F48FB1",
-    idleText: "#880E4F",
-    activeBg: "#F8BBD0",
-    activeBorder: "#E91E63",
-    activeText: "#AD1457",
-    glow: "rgba(233,30,99,0.35)",
-  },
-  {
-    idleBg: "#EEF0FB",
-    idleBorder: "#9FA8DA",
-    idleText: "#1A237E",
-    activeBg: "#C5CAE9",
-    activeBorder: "#5C6BC0",
-    activeText: "#283593",
-    glow: "rgba(92,107,192,0.35)",
-  },
-];
 
 function pickPool(cards: PracticeCard[], excludeIds: string[] = []) {
   return pickPracticeSet(cards, PAIR_COUNT, {
@@ -126,7 +66,7 @@ function buildRound(pool: PracticeCard[]) {
   };
 }
 
-/* ——— Punchier game SFX ——— */
+/* ——— Cheerful, polished game SFX ——— */
 let sharedCtx: AudioContext | null = null;
 
 function audioCtx() {
@@ -140,54 +80,72 @@ function audioCtx() {
   return sharedCtx;
 }
 
-function tone(
+function chime(
   freq: number,
   start: number,
   dur: number,
-  gain = 0.08,
+  gain = 0.07,
   type: OscillatorType = "sine",
 ) {
   const ctx = audioCtx();
   if (!ctx) return;
   const osc = ctx.createOscillator();
+  const harm = ctx.createOscillator();
   const g = ctx.createGain();
+  const filter = ctx.createBiquadFilter();
+
   osc.type = type;
+  harm.type = "triangle";
   osc.frequency.setValueAtTime(freq, start);
+  harm.frequency.setValueAtTime(freq * 2, start);
+
+  filter.type = "lowpass";
+  filter.frequency.setValueAtTime(4200, start);
+  filter.Q.setValueAtTime(0.7, start);
+
   g.gain.setValueAtTime(0.0001, start);
-  g.gain.exponentialRampToValueAtTime(gain, start + 0.01);
+  g.gain.exponentialRampToValueAtTime(gain, start + 0.012);
+  g.gain.exponentialRampToValueAtTime(gain * 0.55, start + dur * 0.35);
   g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
-  osc.connect(g);
+
+  osc.connect(filter);
+  harm.connect(filter);
+  filter.connect(g);
   g.connect(ctx.destination);
   osc.start(start);
-  osc.stop(start + dur + 0.03);
+  harm.start(start);
+  osc.stop(start + dur + 0.04);
+  harm.stop(start + dur + 0.04);
 }
 
-/** Bright “ding-ding” — lively match confirm. */
+/** Bright major sparkle — cheerful match confirm. */
 function playCorrect() {
   const ctx = audioCtx();
   if (!ctx) return;
   const t = ctx.currentTime;
-  tone(988, t, 0.07, 0.09, "square");
-  tone(1319, t + 0.06, 0.1, 0.08, "sine");
-  tone(1760, t + 0.14, 0.14, 0.07, "sine");
+  chime(523.25, t, 0.11, 0.055, "triangle"); // C5
+  chime(659.25, t + 0.05, 0.12, 0.06, "sine"); // E5
+  chime(783.99, t + 0.1, 0.14, 0.065, "sine"); // G5
+  chime(1046.5, t + 0.16, 0.2, 0.05, "triangle"); // C6
 }
 
 function playWrong() {
   const ctx = audioCtx();
   if (!ctx) return;
   const t = ctx.currentTime;
-  tone(196, t, 0.09, 0.07, "sawtooth");
-  tone(147, t + 0.08, 0.14, 0.055, "triangle");
+  chime(220, t, 0.1, 0.045, "triangle");
+  chime(185, t + 0.07, 0.12, 0.035, "sine");
 }
 
 function playWin() {
   const ctx = audioCtx();
   if (!ctx) return;
   const t = ctx.currentTime;
-  tone(784, t, 0.08, 0.08, "square");
-  tone(988, t + 0.09, 0.08, 0.08, "sine");
-  tone(1175, t + 0.18, 0.09, 0.08, "sine");
-  tone(1568, t + 0.28, 0.18, 0.09, "sine");
+  chime(523.25, t, 0.1, 0.055, "triangle");
+  chime(659.25, t + 0.08, 0.1, 0.06, "sine");
+  chime(783.99, t + 0.16, 0.11, 0.06, "sine");
+  chime(1046.5, t + 0.24, 0.22, 0.07, "triangle");
+  chime(1318.5, t + 0.34, 0.26, 0.045, "sine");
 }
 
 export function MatchSession({ cards }: { cards: PracticeCard[] }) {
@@ -198,13 +156,13 @@ export function MatchSession({ cards }: { cards: PracticeCard[] }) {
   const [meanings, setMeanings] = useState(initial.meanings);
   const [total, setTotal] = useState(initial.total);
   const [selected, setSelected] = useState<Tile | null>(null);
-  const [activeTone, setActiveTone] = useState<PairTone>(PAIR_TONES[0]);
   const [wrongIds, setWrongIds] = useState<string[]>([]);
   const [matchedIds, setMatchedIds] = useState<string[]>([]);
+  const [clearedIds, setClearedIds] = useState<string[]>([]);
   const [leavingIds, setLeavingIds] = useState<string[]>([]);
   const [locked, setLocked] = useState(false);
   const [matchedCount, setMatchedCount] = useState(0);
-  const done = total > 0 && words.length === 0 && meanings.length === 0;
+  const done = total > 0 && matchedCount >= total;
 
   function applyRound(round: ReturnType<typeof buildRound>) {
     previousIds.current = round.ids;
@@ -214,15 +172,14 @@ export function MatchSession({ cards }: { cards: PracticeCard[] }) {
     setSelected(null);
     setWrongIds([]);
     setMatchedIds([]);
+    setClearedIds([]);
     setLeavingIds([]);
     setMatchedCount(0);
     setLocked(false);
-    setActiveTone(PAIR_TONES[0]);
   }
 
   useEffect(() => {
     applyRound(buildRound(pickPool(cards)));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cards]);
 
   useEffect(() => {
@@ -234,7 +191,14 @@ export function MatchSession({ cards }: { cards: PracticeCard[] }) {
   }
 
   function pick(tile: Tile) {
-    if (locked || leavingIds.includes(tile.id) || matchedIds.includes(tile.id)) return;
+    if (
+      locked ||
+      leavingIds.includes(tile.id) ||
+      matchedIds.includes(tile.id) ||
+      clearedIds.includes(tile.id)
+    ) {
+      return;
+    }
 
     if (selected?.id === tile.id) {
       setSelected(null);
@@ -249,7 +213,6 @@ export function MatchSession({ cards }: { cards: PracticeCard[] }) {
 
     if (!selected) {
       setSelected(tile);
-      setActiveTone(PAIR_TONES[matchedCount % PAIR_TONES.length]);
       setWrongIds([]);
       return;
     }
@@ -262,12 +225,11 @@ export function MatchSession({ cards }: { cards: PracticeCard[] }) {
       playCorrect();
       setMatchedIds([a.id, b.id]);
       setSelected(null);
-      // Hold so the learner can read the pair, then pop away.
       window.setTimeout(() => {
         setLeavingIds([a.id, b.id]);
         window.setTimeout(() => {
-          setWords((items) => items.filter((item) => item.cardId !== a.cardId));
-          setMeanings((items) => items.filter((item) => item.cardId !== a.cardId));
+          // Keep slots so remaining tiles never resize.
+          setClearedIds((ids) => [...ids, a.id, b.id]);
           setMatchedIds([]);
           setLeavingIds([]);
           setMatchedCount((value) => value + 1);
@@ -283,7 +245,7 @@ export function MatchSession({ cards }: { cards: PracticeCard[] }) {
       setWrongIds([]);
       setSelected(null);
       setLocked(false);
-    }, 420);
+    }, WRONG_MS);
   }
 
   if (!total) {
@@ -349,32 +311,36 @@ export function MatchSession({ cards }: { cards: PracticeCard[] }) {
       ) : (
         <div className="flex min-h-0 flex-1 flex-col">
           <div className="grid min-h-0 flex-1 grid-cols-2 gap-2.5">
-            <div className="flex min-h-0 flex-col gap-2">
-              {words.map((tile, index) => (
+            <div
+              className="grid min-h-0 flex-1 gap-2"
+              style={{ gridTemplateRows: `repeat(${total}, minmax(0, 1fr))` }}
+            >
+              {words.map((tile) => (
                 <MatchTile
                   key={tile.id}
                   tile={tile}
-                  idleTone={PAIR_TONES[index % PAIR_TONES.length]}
                   selected={selected?.id === tile.id}
                   wrong={wrongIds.includes(tile.id)}
                   matched={matchedIds.includes(tile.id)}
                   leaving={leavingIds.includes(tile.id)}
-                  tone={activeTone}
+                  cleared={clearedIds.includes(tile.id)}
                   onPick={() => pick(tile)}
                 />
               ))}
             </div>
-            <div className="flex min-h-0 flex-col gap-2">
-              {meanings.map((tile, index) => (
+            <div
+              className="grid min-h-0 flex-1 gap-2"
+              style={{ gridTemplateRows: `repeat(${total}, minmax(0, 1fr))` }}
+            >
+              {meanings.map((tile) => (
                 <MatchTile
                   key={tile.id}
                   tile={tile}
-                  idleTone={PAIR_TONES[(index + 3) % PAIR_TONES.length]}
                   selected={selected?.id === tile.id}
                   wrong={wrongIds.includes(tile.id)}
                   matched={matchedIds.includes(tile.id)}
                   leaving={leavingIds.includes(tile.id)}
-                  tone={activeTone}
+                  cleared={clearedIds.includes(tile.id)}
                   onPick={() => pick(tile)}
                 />
               ))}
@@ -393,23 +359,25 @@ export function MatchSession({ cards }: { cards: PracticeCard[] }) {
 
 function MatchTile({
   tile,
-  idleTone,
   selected,
   wrong,
   matched,
   leaving,
-  tone,
+  cleared,
   onPick,
 }: {
   tile: Tile;
-  idleTone: PairTone;
   selected: boolean;
   wrong: boolean;
   matched: boolean;
   leaving: boolean;
-  tone: PairTone;
+  cleared: boolean;
   onPick: () => void;
 }) {
+  if (cleared) {
+    return <div className="min-h-0 w-full" aria-hidden />;
+  }
+
   const highlighted = selected || matched;
 
   return (
@@ -417,33 +385,40 @@ function MatchTile({
       type="button"
       onClick={onPick}
       className={[
-        "box-border flex min-h-0 w-full flex-1 items-center rounded-[14px] border px-3 text-left text-[13px] font-semibold leading-snug transition-all duration-300",
+        "box-border flex min-h-0 w-full items-center rounded-[14px] border px-3 text-left text-[13px] font-semibold leading-snug transition-[transform,opacity,box-shadow] duration-150",
         leaving
-          ? "scale-90 opacity-0"
+          ? "pointer-events-none scale-[0.96] opacity-0"
           : wrong
-            ? "animate-[shake_0.35s_ease-in-out] border-red-400 bg-red-50 text-red-700"
+            ? "animate-[shake_0.28s_ease-in-out] border-red-400 bg-red-50 text-red-700"
             : matched
-              ? "scale-[1.02]"
+              ? "scale-[1.01]"
               : selected
-                ? "scale-[1.015]"
+                ? "scale-[1.01]"
                 : "active:scale-[.985]",
       ].join(" ")}
       style={
         wrong
           ? undefined
-          : highlighted
+          : matched
             ? {
-                background: tone.activeBg,
-                borderColor: tone.activeBorder,
-                color: tone.activeText,
-                boxShadow: `0 10px 24px ${tone.glow}`,
+                background: TILE.matchedBg,
+                borderColor: TILE.matchedBorder,
+                color: TILE.matchedText,
+                boxShadow: `0 8px 18px ${TILE.matchedGlow}`,
               }
-            : {
-                background: idleTone.idleBg,
-                borderColor: idleTone.idleBorder,
-                color: idleTone.idleText,
-                boxShadow: "0 4px 14px rgba(15,23,42,0.08)",
-              }
+            : highlighted
+              ? {
+                  background: TILE.activeBg,
+                  borderColor: TILE.activeBorder,
+                  color: TILE.activeText,
+                  boxShadow: `0 8px 18px ${TILE.glow}`,
+                }
+              : {
+                  background: TILE.idleBg,
+                  borderColor: TILE.idleBorder,
+                  color: TILE.idleText,
+                  boxShadow: "0 3px 12px rgba(15,23,42,0.07)",
+                }
       }
     >
       <span className="line-clamp-2 w-full">{tile.text}</span>
