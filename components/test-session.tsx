@@ -28,8 +28,8 @@ type ChatItem =
       kind: "feedback";
       correct: boolean;
       correctAnswer: string;
-      translationBlank: string | null;
-      translationFull: string | null;
+      /** Turkish gloss of the correct answer word only — not the sentence. */
+      answerTranslation: string | null;
       showTranslation: boolean;
     };
 
@@ -109,6 +109,8 @@ async function translateKeepingBlanks(text: string, answerEn: string, answerTr: 
     .replace(/\[\s*BLANK\s*\]/gi, BLANK)
     .replace(/\(\s*BLANK\s*\)/gi, BLANK)
     .replace(/⟦\s*BLANK\s*⟧/gi, BLANK)
+    .replace(/\bBLANK\b/gi, BLANK)
+    .replace(/_{2,}/g, BLANK)
     .trim();
   return stripAnswerHints(restored, answerEn, answerTr);
 }
@@ -176,12 +178,8 @@ function pickNextCard(
   return anyOther || ranked[0] || null;
 }
 
-function displayQuestionTranslation(item: {
-  revealAnswer: boolean;
-  translationBlank: string | null;
-  translationFull: string | null;
-}) {
-  if (item.revealAnswer) return item.translationFull || item.translationBlank;
+/** Question translate always keeps the answer slot as ___ — never reveal the gloss. */
+function displayQuestionTranslation(item: { translationBlank: string | null }) {
   return item.translationBlank || null;
 }
 
@@ -319,8 +317,7 @@ export function TestSession({ cards }: { cards: PracticeCard[] }) {
         kind: "feedback",
         correct,
         correctAnswer: answeredCard.target,
-        translationBlank: cached?.blank ?? activeBlankTr,
-        translationFull: cached?.full ?? activeFullTr,
+        answerTranslation: (answeredCard.translation || "").trim() || null,
         showTranslation: false,
       },
     ]);
@@ -344,9 +341,6 @@ export function TestSession({ cards }: { cards: PracticeCard[] }) {
         setChat((items) =>
           items.map((item) => {
             if (item.id === qId && item.kind === "question") {
-              return { ...item, translationBlank: result.blank, translationFull: result.full };
-            }
-            if (item.id === fId && item.kind === "feedback") {
               return { ...item, translationBlank: result.blank, translationFull: result.full };
             }
             return item;
@@ -377,6 +371,7 @@ export function TestSession({ cards }: { cards: PracticeCard[] }) {
   }
 
   const done = remaining <= 0 && !locked;
+  // Active question translate: blanked Turkish only (answer slot stays ___).
   const activeTranslationText = activeBlankTr;
 
   return (
@@ -433,9 +428,8 @@ export function TestSession({ cards }: { cards: PracticeCard[] }) {
           const feedbackSpeak = item.correct
             ? feedbackLabel
             : `${feedbackLabel}. ${t(language, "correctIs")} ${item.correctAnswer}`;
-          const feedbackTr = item.correct
-            ? (item.translationFull || item.translationBlank)
-            : item.translationBlank;
+          // Feedback translate = only the correct answer's Turkish gloss.
+          const feedbackTr = item.answerTranslation;
 
           return (
             <div key={item.id} className="flex items-start gap-2">
@@ -458,8 +452,10 @@ export function TestSession({ cards }: { cards: PracticeCard[] }) {
                     <Languages size={16} />
                   </button>
                 </div>
-                {item.showTranslation && feedbackTr && (
-                  <p className="mt-2 text-[14px] text-[#555]">{feedbackTr}</p>
+                {item.showTranslation && (
+                  <p className="mt-2 text-[14px] text-[#555]">
+                    {feedbackTr || (language === "tr" ? "Çeviri yok." : "No translation.")}
+                  </p>
                 )}
               </div>
             </div>
