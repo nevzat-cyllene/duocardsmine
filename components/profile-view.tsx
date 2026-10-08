@@ -26,8 +26,8 @@ export function ProfileView({ profile }: { profile: ProfileData }) {
       </header>
       <div className="app-card p-5">
         <div className="flex items-center gap-4">
-          <div className="flex h-14 w-14 items-center justify-center rounded-full bg-white ring-1 ring-[#E3E8EF]">
-            <AppLogo size={36} />
+          <div className="flex h-16 w-16 items-center justify-center rounded-full bg-white ring-1 ring-[#E3E8EF]">
+            <AppLogo size={48} />
           </div>
           <div className="min-w-0">
             <p className="truncate font-semibold">{profile.email ?? (tr ? "Oturum bulunamadı" : "Not signed in")}</p>

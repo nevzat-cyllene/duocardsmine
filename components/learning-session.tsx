@@ -81,36 +81,32 @@ function ExampleLine({
 }) {
   const parts = highlightTarget(example, spokenText(target));
   return (
-    <div className="flex w-full justify-center px-3">
-      {/* Icon on first line; EN + TR share the same text column (aligned under each other). */}
-      <div className="speak-prose w-full max-w-[22rem] text-[14.5px]">
+    <div className="w-full px-3">
+      {/* Speaker centered on first EN line; TR sits in the same text column. */}
+      <div className="speak-prose text-[14.5px]">
         <SpeakButton
           text={example}
-          size={20}
+          size={18}
           className="text-[#64B5F6]"
           label="Cümleyi dinle"
           rate={rate}
           lang={lang}
         />
-        <div className="min-w-0 flex-1">
-          <p className="speak-prose-text text-[14.5px] font-medium tracking-[-0.01em] text-[#4A4A4A]">
-            {parts.map((part, index) => (
-              <span
-                key={`${part.text}-${index}`}
-                className={
-                  part.highlight ? "font-bold text-[#E08A3C]" : undefined
-                }
-              >
-                {part.text}
-              </span>
-            ))}
-          </p>
-          {translation ? (
-            <p className="mt-1.5 text-left text-[13px] leading-5 text-[#8A8A8A]">
-              {translation}
-            </p>
-          ) : null}
-        </div>
+        <p className="speak-prose-text text-[14.5px] font-medium tracking-[-0.01em] text-[#4A4A4A]">
+          {parts.map((part, index) => (
+            <span
+              key={`${part.text}-${index}`}
+              className={
+                part.highlight ? "font-bold text-[#E08A3C]" : undefined
+              }
+            >
+              {part.text}
+            </span>
+          ))}
+        </p>
+        {translation ? (
+          <p className="speak-prose-tr text-[13px] text-[#8A8A8A]">{translation}</p>
+        ) : null}
       </div>
     </div>
   );
@@ -162,30 +158,37 @@ function DeckPeek({ depth }: { depth: 1 | 2 }) {
   );
 }
 
-/** Speaker centered on the word’s vertical midline. */
+/**
+ * Speaker on the left, mirrored spacer on the right so the word stays
+ * optically centered (matches TR line above on the card back).
+ */
 function CenteredWord({
   text,
   rate,
   lang,
+  size = 22,
 }: {
   text: string;
   rate: number;
   lang: string;
+  size?: number;
 }) {
   return (
-    <div className="flex w-full items-center justify-center px-3">
-      <div className="inline-flex max-w-full items-center justify-center gap-1.5">
-        <SpeakButton
-          text={text}
-          size={18}
-          rate={rate}
-          lang={lang}
-          className="shrink-0 self-center text-[#64B5F6]"
-        />
-        <p className="min-w-0 text-center text-[22px] font-medium leading-snug text-[#333]">
-          {text}
-        </p>
-      </div>
+    <div className="mx-auto grid w-full max-w-[20rem] grid-cols-[28px_minmax(0,1fr)_28px] items-center gap-x-0.5 px-1">
+      <SpeakButton
+        text={text}
+        size={18}
+        rate={rate}
+        lang={lang}
+        className="justify-self-center self-center text-[#64B5F6]"
+      />
+      <p
+        className="min-w-0 text-center font-medium leading-snug text-[#333]"
+        style={{ fontSize: size }}
+      >
+        {text}
+      </p>
+      <span aria-hidden className="h-7 w-7 justify-self-center" />
     </div>
   );
 }
@@ -701,20 +704,22 @@ export function LearningSession({
                   </div>
                 ) : null}
 
-                <div className="mx-auto max-w-full rounded-full bg-[#F3F8FC] px-3.5 py-1 text-[14px] font-medium leading-5 text-[#7A8792]">
-                  {card.translation || "—"}
+                {/* TR + EN share one centered column under the visual. */}
+                <div className="mx-auto w-full max-w-[20rem]">
+                  <p className="px-8 text-center text-[14px] font-medium leading-5 text-[#7A8792]">
+                    {card.translation || "—"}
+                  </p>
+                  <div className="mt-1.5">
+                    <CenteredWord
+                      text={card.target}
+                      rate={rate}
+                      lang={speakLang}
+                    />
+                  </div>
+                  <p className="mt-0.5 min-h-[15px] w-full text-center font-mono text-[12px] tracking-wide text-[#9AA3AD]">
+                    {options.showPronunciation && phonetic ? phonetic : "\u00A0"}
+                  </p>
                 </div>
-
-                <div className="mt-2 w-full">
-                  <CenteredWord
-                    text={card.target}
-                    rate={rate}
-                    lang={speakLang}
-                  />
-                </div>
-                <p className="mt-0.5 min-h-[15px] w-full text-center font-mono text-[12px] tracking-wide text-[#9AA3AD]">
-                  {options.showPronunciation && phonetic ? phonetic : "\u00A0"}
-                </p>
 
                 <div className="mx-auto my-1.5 h-1 w-8 rounded-full bg-[#E5EBF0]" />
 
