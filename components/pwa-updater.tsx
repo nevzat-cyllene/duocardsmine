@@ -86,6 +86,7 @@ export function PwaUpdater() {
       try {
         // Drop broken/legacy workers so a clean /pwa-sw.js can control the page.
         const existing = await navigator.serviceWorker.getRegistrations();
+        let droppedLegacy = false;
         await Promise.all(
           existing.map(async (reg) => {
             const script =
@@ -99,6 +100,7 @@ export function PwaUpdater() {
               script.includes("/api/pwa-sw") ||
               (script.includes("/pwa-sw.js") && script.includes("?"))
             ) {
+              droppedLegacy = true;
               await reg.unregister().catch(() => undefined);
             }
           }),
@@ -108,6 +110,12 @@ export function PwaUpdater() {
           scope: "/",
           updateViaCache: "none",
         });
+
+        // After swapping workers, Chrome needs a controlled page for installability.
+        if (droppedLegacy && !navigator.serviceWorker.controller) {
+          hardReload();
+          return undefined;
+        }
 
         const activateWaiting = () => {
           if (registration.waiting) registration.waiting.postMessage("SKIP_WAITING");

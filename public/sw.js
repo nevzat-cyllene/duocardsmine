@@ -1,5 +1,5 @@
 /* CylleneCards service worker — keep fetch handler for installability. */
-const CACHE_NAME = "cyllenecards-shell-v8";
+const CACHE_NAME = "cyllenecards-shell-v9";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(self.skipWaiting());
