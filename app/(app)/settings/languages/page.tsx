@@ -21,7 +21,6 @@ export default function LanguageSettingsPage() {
   const [ui, setUi] = useState<UiLanguage>(uiLanguage);
   const [native, setNative] = useState<AppLanguage>(nativeLanguage);
   const [target, setTarget] = useState<AppLanguage>(targetLanguage);
-  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (!ready) return;
@@ -30,17 +29,19 @@ export default function LanguageSettingsPage() {
     setTarget(targetLanguage);
   }, [ready, uiLanguage, nativeLanguage, targetLanguage]);
 
+  useEffect(() => {
+    router.prefetch("/");
+  }, [router]);
+
   function pickUi(code: UiLanguage) {
     setUi(code);
     setUiLanguage(code); // apply immediately so whole UI switches
   }
 
-  async function save() {
-    setSaving(true);
-    await saveLanguages({ uiLanguage: ui, nativeLanguage: native, targetLanguage: target });
-    setSaving(false);
-    router.push("/");
-    router.refresh();
+  function save() {
+    // Persist locally + sync profile in background; leave instantly (no refresh flash).
+    void saveLanguages({ uiLanguage: ui, nativeLanguage: native, targetLanguage: target });
+    router.replace("/");
   }
 
   return (
@@ -100,8 +101,8 @@ export default function LanguageSettingsPage() {
         </div>
       </section>
 
-      <button type="button" disabled={saving} onClick={() => void save()} className="duo-btn">
-        {saving ? t(language, "saving") : t(language, "save")}
+      <button type="button" onClick={save} className="duo-btn">
+        {t(language, "save")}
       </button>
     </div>
   );

@@ -81,21 +81,20 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
   }, [setUiLanguage, uiLanguage]);
 
   const saveLanguages = useCallback(async (next: { uiLanguage?: UiLanguage; nativeLanguage?: AppLanguage; targetLanguage?: AppLanguage }) => {
+    const native = next.nativeLanguage ?? nativeLanguage;
+    const target = next.targetLanguage ?? targetLanguage;
+    // Local first — UI / next screen must never wait on the network.
     if (next.uiLanguage) setUiLanguage(next.uiLanguage);
     if (next.nativeLanguage) setNativeLanguage(next.nativeLanguage);
     if (next.targetLanguage) setTargetLanguage(next.targetLanguage);
-    try {
-      await fetch("/api/profile", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          native_language: next.nativeLanguage ?? nativeLanguage,
-          target_language: next.targetLanguage ?? targetLanguage,
-        }),
-      });
-    } catch {
-      /* local state already updated */
-    }
+    void fetch("/api/profile", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        native_language: native,
+        target_language: target,
+      }),
+    }).catch(() => undefined);
   }, [nativeLanguage, setNativeLanguage, setTargetLanguage, setUiLanguage, targetLanguage]);
 
   return (
