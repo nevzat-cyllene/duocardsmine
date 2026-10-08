@@ -112,8 +112,12 @@ async function translateText(text: string) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ text: clean.slice(0, 200), from: "en", to: "tr" }),
     });
-    const data = await response.json();
-    return String(data.translation || "").trim();
+    const data = (await response.json()) as { translation?: string; code?: string };
+    const translation = String(data.translation || "").trim();
+    // Never surface MyMemory quota spam as "translation".
+    if (!translation || data.code === "QUOTA") return "";
+    if (/MYMEMORY WARNING/i.test(translation)) return "";
+    return translation;
   } catch {
     return "";
   }

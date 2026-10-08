@@ -374,8 +374,21 @@ export function LearningSession({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text: card.example, from: "en", to: "tr" }),
       });
-      const data = await response.json();
-      if (data.translation) setExampleTranslation(data.translation);
+      const data = (await response.json()) as {
+        translation?: string;
+        code?: string;
+        error?: string;
+      };
+      if (data.translation) {
+        setExampleTranslation(data.translation);
+      } else if (data.code === "QUOTA" || response.status === 429) {
+        setExampleTranslation(
+          data.error ||
+            (language === "tr"
+              ? "Günlük ücretsiz çeviri kotası doldu. Sınırsız çeviri için Pro moda geç."
+              : "Daily free translation quota reached. Upgrade to Pro for unlimited translations."),
+        );
+      }
     } catch {
       /* leave the line empty */
     } finally {

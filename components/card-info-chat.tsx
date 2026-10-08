@@ -69,10 +69,12 @@ async function translateToTr(text: string) {
     const response = await fetch("/api/translate", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: text.slice(0, 500), from: "en", to: "tr" }),
+      body: JSON.stringify({ text: text.slice(0, 400), from: "en", to: "tr" }),
     });
-    const data = await response.json();
-    return String(data.translation || "").trim() || null;
+    const data = (await response.json()) as { translation?: string; code?: string };
+    const translation = String(data.translation || "").trim();
+    if (!translation || data.code === "QUOTA" || /MYMEMORY WARNING/i.test(translation)) return null;
+    return translation;
   } catch {
     return null;
   }
