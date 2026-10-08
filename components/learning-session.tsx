@@ -663,10 +663,14 @@ export function LearningSession({
             </div>
 
             <div
-              className={`absolute inset-0 flex flex-col items-center justify-center overflow-hidden rounded-[24px] border border-[#E2E7ED] bg-white px-5 py-5 text-center shadow-[0_6px_22px_rgba(38,50,56,0.09)] [backface-visibility:hidden] ${flipped ? "" : "pointer-events-none"}`}
-              style={{ transform: "rotateY(180deg)" }}
+              className={`absolute inset-0 flex flex-col items-center overflow-hidden rounded-[24px] border border-[#E2E7ED] bg-white px-5 py-5 text-center shadow-[0_6px_22px_rgba(38,50,56,0.09)] [backface-visibility:hidden] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${flipped ? "" : "pointer-events-none"}`}
+              style={{
+                transform: "rotateY(180deg)",
+                // Center when it fits; if it would overflow, pin to the top (no scrollbar).
+                justifyContent: "safe center",
+              }}
             >
-              <div className="flex w-full max-w-full flex-col items-center justify-center">
+              <div className="flex w-full max-w-full flex-col items-center">
                 {options.showImages ? (
                   <div className="mb-3 flex shrink-0 justify-center">
                     <CardFaceIcon
@@ -701,7 +705,8 @@ export function LearningSession({
 
                 <div className="mx-auto my-1.5 h-1 w-8 rounded-full bg-[#E5EBF0]" />
 
-                <div className="max-h-[7.5rem] w-full min-h-0 overflow-y-auto">
+                {/* Natural height — never a side scrollbar; overflow handled by safe-center above */}
+                <div className="w-full">
                   {card.example ? (
                     <ExampleLine
                       example={card.example}
