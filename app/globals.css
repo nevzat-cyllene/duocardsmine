@@ -75,4 +75,23 @@ button, input, textarea { font: inherit; }
     color: hsl(var(--highlight));
     font-weight: 700;
   }
+  /* Long sentences: slight first-line lead-in so wraps read as a paragraph. */
+  .prose-sentence {
+    text-indent: 0.55em;
+    text-wrap: pretty;
+    overflow-wrap: anywhere;
+  }
+  /* Speaker + wrapping sentence: icon on first line, text hangs cleanly. */
+  .speak-prose {
+    @apply flex w-full items-start gap-2;
+  }
+  .speak-prose > .speak-btn {
+    @apply mt-[0.18em] shrink-0;
+  }
+  .speak-prose-text {
+    @apply min-w-0 flex-1 text-left;
+    text-indent: 0.35em;
+    text-wrap: pretty;
+    overflow-wrap: anywhere;
+  }
 }

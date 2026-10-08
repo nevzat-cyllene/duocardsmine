@@ -397,7 +397,7 @@ export function TestSession({ cards }: { cards: PracticeCard[] }) {
                 <MammothAvatar />
                 <div className="min-w-0 flex-1 overflow-hidden rounded-[16px] bg-white shadow-soft">
                   <div className="px-3.5 py-3">
-                    <p className="text-[17px] leading-7 text-[#333]">{item.prompt}</p>
+                    <p className="prose-sentence text-[17px] leading-7 text-[#333]">{item.prompt}</p>
                     <div className="mt-2 flex gap-3 text-icon-blue">
                       <SpeakButton text={item.speakText} size={18} cloze />
                       <button type="button" aria-label="Translate" onClick={() => toggleChatTranslation(item.id)} className="transition active:scale-85">
@@ -407,7 +407,7 @@ export function TestSession({ cards }: { cards: PracticeCard[] }) {
                   </div>
                   {item.showTranslation && shown && (
                     <div className="border-t border-[#E3F2FD] bg-[#F5FAFF] px-3.5 py-2.5 text-[14px] text-[#555]">
-                      {shown}
+                      <p className="prose-sentence">{shown}</p>
                     </div>
                   )}
                 </div>
@@ -468,7 +468,7 @@ export function TestSession({ cards }: { cards: PracticeCard[] }) {
               <MammothAvatar />
               <div className="min-w-0 flex-1 overflow-hidden rounded-[16px] bg-white shadow-soft">
                 <div className="px-3.5 py-3">
-                  <p className="text-[17px] leading-7 text-[#333]">{prompt}</p>
+                  <p className="prose-sentence text-[17px] leading-7 text-[#333]">{prompt}</p>
                   <div className="mt-2 flex gap-3 text-icon-blue">
                     <SpeakButton text={prompt} size={18} cloze />
                     <button
@@ -483,9 +483,11 @@ export function TestSession({ cards }: { cards: PracticeCard[] }) {
                 </div>
                 {activeShowTranslation && (
                   <div className="border-t border-[#E3F2FD] bg-[#F5FAFF] px-3.5 py-2.5 text-[14px] text-[#555]">
-                    {translating && !activeTranslationText
-                      ? (language === "tr" ? "Çeviriliyor…" : "Translating…")
-                      : (activeTranslationText || (language === "tr" ? "Çeviri bulunamadı." : "No translation."))}
+                    <p className="prose-sentence">
+                      {translating && !activeTranslationText
+                        ? (language === "tr" ? "Çeviriliyor…" : "Translating…")
+                        : (activeTranslationText || (language === "tr" ? "Çeviri bulunamadı." : "No translation."))}
+                    </p>
                   </div>
                 )}
               </div>

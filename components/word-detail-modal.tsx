@@ -257,12 +257,12 @@ export function WordDetailModal({
               <div className="mt-2.5 space-y-3">
                 {examples.length > 0 ? (
                   examples.map((example) => (
-                    <div key={example.english} className="flex items-center gap-2">
-                      <SpeakButton text={example.english} size={16} className="shrink-0 self-center" />
-                      <div className="min-w-0">
-                        <p className="example-dotted text-[13px] leading-5 text-[#555]">{example.english}</p>
+                    <div key={example.english} className="speak-prose">
+                      <SpeakButton text={example.english} size={16} />
+                      <div className="min-w-0 flex-1">
+                        <p className="speak-prose-text example-dotted text-[13px] leading-5 text-[#555]">{example.english}</p>
                         {defLang === "tr" && example.turkish ? (
-                          <p className="mt-1 text-[12px] leading-4 text-[#9AA3AD]">{example.turkish}</p>
+                          <p className="prose-sentence mt-1 text-[12px] leading-4 text-[#9AA3AD]">{example.turkish}</p>
                         ) : null}
                       </div>
                     </div>

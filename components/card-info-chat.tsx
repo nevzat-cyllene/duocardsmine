@@ -233,7 +233,7 @@ export function CardInfoChat({
               <MammothAvatar size={40} />
               <div className="min-w-0 max-w-[82%] overflow-hidden rounded-[18px] bg-white shadow-[0_2px_10px_rgba(38,50,56,0.08)]">
                 <div className="px-3.5 py-3">
-                  <p className="text-[15px] leading-6 text-[#333]">
+                  <p className="prose-sentence text-[15px] leading-6 text-[#333]">
                     {highlightTarget(bubble.text, target)}
                   </p>
                   <div className="mt-2.5 flex items-center gap-3 text-[#64B5F6]">

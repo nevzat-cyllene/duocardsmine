@@ -120,8 +120,8 @@ export function MyCardsPanel({ initialCards, onCardsChange }: { initialCards: Ca
                       <p className="truncate text-[14px] font-medium leading-5 text-[#333]">{card.translation || "—"}</p>
                       {card.example ? (
                         <>
-                          <SpeakButton text={card.example} size={14} className="justify-self-center self-center" label="Play example" />
-                          <p className="line-clamp-3 text-[14px] leading-5 text-[#9E9E9E]">{card.example}</p>
+                          <SpeakButton text={card.example} size={14} className="mt-[0.18em] justify-self-start self-start" label="Play example" />
+                          <p className="prose-sentence line-clamp-3 text-[14px] leading-5 text-[#9E9E9E]">{card.example}</p>
                         </>
                       ) : null}
                     </div>

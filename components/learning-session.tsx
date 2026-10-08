@@ -80,17 +80,17 @@ function ExampleLine({
   const parts = highlightTarget(example, spokenText(target));
   return (
     <div className="flex w-full justify-center px-3">
-      {/* Speaker vertically centered with the full sentence block */}
-      <div className="flex w-full max-w-[22rem] items-center gap-2">
+      {/* Icon on first line; long wraps hang as a paragraph with a slight lead-in */}
+      <div className="speak-prose w-full max-w-[22rem]">
         <SpeakButton
           text={example}
           size={20}
-          className="shrink-0 self-center text-[#64B5F6]"
+          className="text-[#64B5F6]"
           label="Cümleyi dinle"
           rate={rate}
           lang={lang}
         />
-        <p className="min-w-0 flex-1 text-left text-[14.5px] font-medium leading-[1.5] tracking-[-0.01em] text-[#4A4A4A]">
+        <p className="speak-prose-text text-[14.5px] font-medium leading-[1.5] tracking-[-0.01em] text-[#4A4A4A]">
           {parts.map((part, index) => (
             <span
               key={`${part.text}-${index}`}
@@ -702,7 +702,7 @@ export function LearningSession({
                     />
                   ) : null}
                   {showExampleTranslation && exampleTranslation ? (
-                    <p className="mt-1.5 px-4 text-center text-[13px] leading-5 text-[#8A8A8A]">
+                    <p className="prose-sentence mt-1.5 px-4 text-left text-[13px] leading-5 text-[#8A8A8A]">
                       {exampleTranslation}
                     </p>
                   ) : null}

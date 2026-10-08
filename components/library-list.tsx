@@ -49,7 +49,7 @@ export function LibraryList({ cards }: { cards: Card[] }) {
               {card.example ? (
                 <>
                   <span aria-hidden className="h-0" />
-                  <p className="mt-0.5 line-clamp-3 text-[14px] leading-5 text-[#9E9E9E]">{card.example}</p>
+                  <p className="prose-sentence mt-0.5 line-clamp-3 text-[14px] leading-5 text-[#9E9E9E]">{card.example}</p>
                 </>
               ) : null}
             </div>
