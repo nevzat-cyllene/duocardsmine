@@ -130,7 +130,7 @@ function markAnswerInEnglish(example: string, answerEn: string, sentinel: string
     answerEn.endsWith("y") ? `${answerEn.slice(0, -1)}ies` : "",
   ).sort((a, b) => b.length - a.length);
 
-  let marked = example;
+  const marked = example;
   for (const form of forms) {
     const next = marked.replace(new RegExp(`\\b${escapeRegExp(form)}\\b`, "i"), sentinel);
     if (next !== marked) return next;
