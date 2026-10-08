@@ -246,8 +246,8 @@ function DeckPeek({ depth }: { depth: 1 | 2 }) {
 }
 
 /**
- * Speaker glued to the start of the English word; the whole pair stays
- * centered under the TR line (layout column unchanged).
+ * EN text is centered on its own (same axis as TR above).
+ * Speaker sits just before EN and is NOT part of the centering box.
  */
 function CenteredWord({
   text,
@@ -261,17 +261,17 @@ function CenteredWord({
   size?: number;
 }) {
   return (
-    <div className="flex w-full justify-center px-1">
-      <div className="inline-flex max-w-full items-center gap-1">
+    <div className="flex w-full justify-center px-8">
+      <div className="relative inline-block max-w-full">
         <SpeakButton
           text={text}
           size={18}
           rate={rate}
           lang={lang}
-          className="shrink-0 self-center text-[#64B5F6]"
+          className="absolute right-full top-1/2 mr-1.5 -translate-y-1/2 shrink-0 text-[#64B5F6]"
         />
         <p
-          className="min-w-0 text-left font-medium leading-snug text-[#333]"
+          className="text-center font-medium leading-snug text-[#333]"
           style={{ fontSize: size }}
         >
           {text}
@@ -792,9 +792,9 @@ export function LearningSession({
                   </div>
                 ) : null}
 
-                {/* TR + EN share one centered column under the visual. */}
+                {/* TR + EN text centers share one axis; speaker hangs left of EN only. */}
                 <div className="mx-auto w-full max-w-[20rem]">
-                  <p className="text-center text-[14px] font-medium leading-5 text-[#7A8792]">
+                  <p className="px-8 text-center text-[14px] font-medium leading-5 text-[#7A8792]">
                     {card.translation || "—"}
                   </p>
                   <div className="mt-1.5">
@@ -804,7 +804,7 @@ export function LearningSession({
                       lang={speakLang}
                     />
                   </div>
-                  <p className="mt-0.5 min-h-[15px] w-full text-center font-mono text-[12px] tracking-wide text-[#9AA3AD]">
+                  <p className="mt-0.5 min-h-[15px] w-full px-8 text-center font-mono text-[12px] tracking-wide text-[#9AA3AD]">
                     {options.showPronunciation && phonetic ? phonetic : "\u00A0"}
                   </p>
                 </div>
