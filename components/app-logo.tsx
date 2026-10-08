@@ -29,8 +29,8 @@ export function AppLogo({ size = 40, className = "", priority = false }: AppLogo
 /** Auth mark — full logo visible, no hero crop. */
 export function AuthBrandLogo({ priority = false }: { priority?: boolean }) {
   return (
-    <div className="mx-auto flex h-[96px] w-[96px] items-center justify-center overflow-visible">
-      <AppLogo size={96} priority={priority} />
+    <div className="mx-auto flex h-[288px] w-[288px] max-w-full items-center justify-center overflow-visible">
+      <AppLogo size={288} priority={priority} />
     </div>
   );
 }
