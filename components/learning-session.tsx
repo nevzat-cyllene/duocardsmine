@@ -66,6 +66,34 @@ function matchesFilter(card: Card, filter: CardFilter) {
   return true;
 }
 
+function HighlightedText({
+  text,
+  target,
+  className = "",
+}: {
+  text: string;
+  target: string;
+  className?: string;
+}) {
+  const parts = highlightTarget(text, spokenText(target));
+  return (
+    <span className={className}>
+      {parts.map((part, index) => (
+        <span
+          key={`${part.text}-${index}`}
+          className={part.highlight ? "font-bold text-[#E08A3C]" : undefined}
+        >
+          {part.text}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/**
+ * First line packs as many words as fit (with speaker).
+ * Wrapped lines are fully centered — not left-ragged under the first line.
+ */
 function ExampleLine({
   example,
   target,
@@ -79,35 +107,94 @@ function ExampleLine({
   lang: string;
   translation?: string | null;
 }) {
-  const parts = highlightTarget(example, spokenText(target));
+  const rowRef = useRef<HTMLDivElement>(null);
+  const probeRef = useRef<HTMLSpanElement>(null);
+  const [firstLine, setFirstLine] = useState(example.trim());
+  const [restLine, setRestLine] = useState("");
+
+  const splitExample = useCallback(() => {
+    const row = rowRef.current;
+    const probe = probeRef.current;
+    const full = example.trim();
+    if (!row || !probe || !full) {
+      setFirstLine(full);
+      setRestLine("");
+      return;
+    }
+
+    const words = full.split(/\s+/).filter(Boolean);
+    if (words.length <= 1) {
+      setFirstLine(full);
+      setRestLine("");
+      return;
+    }
+
+    const styles = window.getComputedStyle(row);
+    const gap = Number.parseFloat(styles.columnGap || styles.gap || "8") || 8;
+    const speaker = row.querySelector(".speak-btn") as HTMLElement | null;
+    const speakerW = speaker?.offsetWidth || 22;
+    const available = Math.max(40, row.clientWidth - speakerW - gap);
+
+    let fit = 0;
+    for (let i = 1; i <= words.length; i += 1) {
+      probe.textContent = words.slice(0, i).join(" ");
+      if (probe.offsetWidth <= available) fit = i;
+      else break;
+    }
+
+    if (fit <= 0) fit = 1;
+    if (fit >= words.length) {
+      setFirstLine(full);
+      setRestLine("");
+      return;
+    }
+
+    setFirstLine(words.slice(0, fit).join(" "));
+    setRestLine(words.slice(fit).join(" "));
+  }, [example]);
+
+  useEffect(() => {
+    splitExample();
+    const row = rowRef.current;
+    if (!row || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => splitExample());
+    ro.observe(row);
+    return () => ro.disconnect();
+  }, [splitExample]);
+
   return (
     <div className="w-full px-3">
-      {/* Speaker centered on first EN line; TR sits in the same text column. */}
-      <div className="speak-prose text-[14.5px]">
+      <span
+        ref={probeRef}
+        aria-hidden
+        className="pointer-events-none invisible absolute whitespace-nowrap text-[14.5px] font-medium tracking-[-0.01em]"
+      />
+      <div
+        ref={rowRef}
+        className="mx-auto grid max-w-[22rem] grid-cols-[1.5em_minmax(0,1fr)] items-start gap-x-1.5 text-[14.5px]"
+      >
         <SpeakButton
           text={example}
           size={18}
-          className="text-[#64B5F6]"
+          className="h-[1.5em] w-[1.5em] justify-self-center self-start text-[#64B5F6]"
           label="Cümleyi dinle"
           rate={rate}
           lang={lang}
         />
-        <p className="speak-prose-text text-[14.5px] font-medium tracking-[-0.01em] text-[#4A4A4A]">
-          {parts.map((part, index) => (
-            <span
-              key={`${part.text}-${index}`}
-              className={
-                part.highlight ? "font-bold text-[#E08A3C]" : undefined
-              }
-            >
-              {part.text}
-            </span>
-          ))}
+        <p className="min-w-0 text-left text-[14.5px] font-medium leading-[1.5] tracking-[-0.01em] text-[#4A4A4A]">
+          <HighlightedText text={firstLine} target={target} />
         </p>
-        {translation ? (
-          <p className="speak-prose-tr text-[13px] text-[#8A8A8A]">{translation}</p>
-        ) : null}
       </div>
+      {restLine ? (
+        <p className="mx-auto mt-0.5 max-w-[22rem] text-center text-[14.5px] font-medium leading-[1.5] tracking-[-0.01em] text-[#4A4A4A]">
+          <HighlightedText text={restLine} target={target} />
+        </p>
+      ) : null}
+      {translation ? (
+        <p className="mx-auto mt-1.5 max-w-[22rem] text-center text-[13px] leading-5 text-[#8A8A8A]">
+          {translation}
+        </p>
+      ) : null}
     </div>
   );
 }
