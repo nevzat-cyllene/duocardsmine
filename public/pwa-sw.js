@@ -1,5 +1,5 @@
 /* CylleneCards service worker — keep fetch handler for installability. */
-const CACHE_NAME = "cyllenecards-shell-v9";
+const CACHE_NAME = "cyllenecards-shell-v10";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(self.skipWaiting());
@@ -33,11 +33,19 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Navigations: network-first (required for fresh deploys + installability signal).
+  // Navigations: follow redirects (auth / → /login must not yield opaque redirect).
   if (event.request.mode === "navigate") {
     event.respondWith(
-      fetch(event.request, { cache: "no-store" }).catch(
-        () => new Response("Offline", { status: 503, statusText: "Offline" }),
+      fetch(event.request.url, {
+        cache: "no-store",
+        credentials: "same-origin",
+        redirect: "follow",
+      }).catch(
+        () =>
+          new Response("<!doctype html><title>Offline</title><h1>Offline</h1>", {
+            status: 503,
+            headers: { "Content-Type": "text/html; charset=utf-8" },
+          }),
       ),
     );
     return;

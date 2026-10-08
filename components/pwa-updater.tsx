@@ -17,7 +17,7 @@ type BeforeInstallPromptEvent = Event & {
 
 /**
  * Registers an installable SW + auto-refresh via /api/build.
- * Also surfaces a native install button when Chrome fires beforeinstallprompt.
+ * Surfaces a native install button when Chrome fires beforeinstallprompt.
  */
 export function PwaUpdater() {
   const [installEvent, setInstallEvent] = useState<BeforeInstallPromptEvent | null>(null);
@@ -28,14 +28,15 @@ export function PwaUpdater() {
 
     const standalone =
       window.matchMedia("(display-mode: standalone)").matches ||
-      // iOS Safari
       Boolean((navigator as Navigator & { standalone?: boolean }).standalone);
     if (standalone) setInstalled(true);
 
     let refreshing = false;
     function hardReload() {
       if (refreshing) return;
+      if (sessionStorage.getItem("pwa-reloaded") === "1") return;
       refreshing = true;
+      sessionStorage.setItem("pwa-reloaded", "1");
       window.location.reload();
     }
 
@@ -49,6 +50,7 @@ export function PwaUpdater() {
         const data = (await response.json()) as { build?: string };
         const serverBuild = String(data.build || "").trim();
         if (serverBuild && CLIENT_BUILD && serverBuild !== CLIENT_BUILD) {
+          sessionStorage.removeItem("pwa-reloaded");
           hardReload();
         }
       } catch {
@@ -57,6 +59,7 @@ export function PwaUpdater() {
     }
 
     function onBip(event: Event) {
+      // Keep Chrome's menu install AND capture for in-app button.
       event.preventDefault();
       setInstallEvent(event as BeforeInstallPromptEvent);
     }
@@ -78,15 +81,17 @@ export function PwaUpdater() {
     }
 
     function onControllerChange() {
-      hardReload();
+      // Only reload once per intentional update (flag set by checkServerBuild / skipWaiting path).
+      if (sessionStorage.getItem("pwa-pending-reload") === "1") {
+        sessionStorage.removeItem("pwa-pending-reload");
+        hardReload();
+      }
     }
     navigator.serviceWorker.addEventListener("controllerchange", onControllerChange);
 
     async function registerAndWatch() {
       try {
-        // Drop broken/legacy workers so a clean /pwa-sw.js can control the page.
         const existing = await navigator.serviceWorker.getRegistrations();
-        let droppedLegacy = false;
         await Promise.all(
           existing.map(async (reg) => {
             const script =
@@ -94,13 +99,11 @@ export function PwaUpdater() {
               reg.waiting?.scriptURL ||
               reg.installing?.scriptURL ||
               "";
-            // Unregister old query-string or /sw.js /api/pwa-sw registrations.
             if (
               script.includes("/sw.js") ||
               script.includes("/api/pwa-sw") ||
               (script.includes("/pwa-sw.js") && script.includes("?"))
             ) {
-              droppedLegacy = true;
               await reg.unregister().catch(() => undefined);
             }
           }),
@@ -111,14 +114,11 @@ export function PwaUpdater() {
           updateViaCache: "none",
         });
 
-        // After swapping workers, Chrome needs a controlled page for installability.
-        if (droppedLegacy && !navigator.serviceWorker.controller) {
-          hardReload();
-          return undefined;
-        }
-
         const activateWaiting = () => {
-          if (registration.waiting) registration.waiting.postMessage("SKIP_WAITING");
+          if (registration.waiting) {
+            sessionStorage.setItem("pwa-pending-reload", "1");
+            registration.waiting.postMessage("SKIP_WAITING");
+          }
         };
         activateWaiting();
 
@@ -126,9 +126,8 @@ export function PwaUpdater() {
           const installing = registration.installing;
           if (!installing) return;
           installing.addEventListener("statechange", () => {
-            if (installing.state === "installed") {
+            if (installing.state === "installed" && registration.waiting) {
               activateWaiting();
-              installing.postMessage("SKIP_WAITING");
             }
           });
         });
@@ -138,7 +137,7 @@ export function PwaUpdater() {
           void checkServerBuild();
         };
         check();
-        const interval = window.setInterval(check, 15_000);
+        const interval = window.setInterval(check, 20_000);
 
         const onVisible = () => {
           if (document.visibilityState === "visible") check();
@@ -146,6 +145,9 @@ export function PwaUpdater() {
         document.addEventListener("visibilitychange", onVisible);
         window.addEventListener("focus", check);
         window.addEventListener("online", check);
+
+        // Clear one-shot reload guard after a calm load so future updates can refresh.
+        window.setTimeout(() => sessionStorage.removeItem("pwa-reloaded"), 4000);
 
         return () => {
           window.clearInterval(interval);

@@ -24,19 +24,21 @@ export function AppLogo({ size = 40, className = "", priority = false }: AppLogo
   );
 }
 
-/** Login/register hero — full columns, proportional (never stretched). */
+/** Login/register hero — full columns including bases, proportional (never cropped). */
 export function AuthBrandLogo({ priority = false }: { priority?: boolean }) {
   return (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      src="/brand/logo-transparent.png"
-      alt="CylleneCards"
-      width={1600}
-      height={1208}
-      decoding="async"
-      {...(priority ? { fetchPriority: "high" as const } : {})}
-      className="mx-auto h-auto w-[min(92vw,22.5rem)] max-w-full object-contain"
-    />
+    <div className="mx-auto w-[min(92vw,22.5rem)] max-w-full overflow-visible px-1 pb-3">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src="/brand/logo-transparent.png"
+        alt="CylleneCards"
+        width={1600}
+        height={1562}
+        decoding="async"
+        {...(priority ? { fetchPriority: "high" as const } : {})}
+        className="mx-auto block h-auto w-full object-contain object-center"
+      />
+    </div>
   );
 }
 

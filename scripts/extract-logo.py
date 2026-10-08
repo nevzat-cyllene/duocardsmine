@@ -14,8 +14,8 @@ PUBLIC = ROOT / "public"
 LOG = ROOT / "scripts" / "extract-logo.log"
 
 # Manual crop of the five rising columns (4 blue bars + classical pillar),
-# measured on the 1024x1024 source — includes capitals and bases/shadows.
-COLUMN_BOX = (300, 220, 760, 575)  # left, top, right, bottom
+# measured on the 1024x1024 source — capitals + full bases/shadows (stop before CYLLENE TECH text ~y640).
+COLUMN_BOX = (295, 205, 765, 622)  # left, top, right, bottom
 
 
 def log(msg: str) -> None:
@@ -115,13 +115,18 @@ def main() -> None:
 
     cropped = src.crop(COLUMN_BOX)
     mark = make_transparent(cropped)
-    mark = trim_alpha(mark, pad=20)
+    mark = trim_alpha(mark, pad=28)
+    # Extra bottom breathing room so bases never sit on the frame edge
+    bottom_pad = max(36, mark.height // 18)
+    padded = Image.new("RGBA", (mark.width, mark.height + bottom_pad), (0, 0, 0, 0))
+    padded.paste(mark, (0, 0), mark)
+    mark = padded
     log(f"mark={mark.size}")
 
     # Wide hero asset (native aspect)
     scale = 1600 / mark.width
     hero = mark.resize((1600, max(1, int(mark.height * scale))), Image.Resampling.LANCZOS)
-    square = fit_square(mark, 1024, pad_ratio=0.06)
+    square = fit_square(mark, 1024, pad_ratio=0.08)
 
     targets = {
         BRAND / "logo-mark.png": square,

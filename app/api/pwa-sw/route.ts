@@ -52,11 +52,19 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // HTML navigations: network-first so every open can pick up a new deploy.
+  // HTML navigations: follow redirects so auth / → /login stays installable.
   if (event.request.mode === "navigate") {
     event.respondWith(
-      fetch(event.request, { cache: "no-store" }).catch(
-        () => new Response("Offline", { status: 503, statusText: "Offline" }),
+      fetch(event.request.url, {
+        cache: "no-store",
+        credentials: "same-origin",
+        redirect: "follow",
+      }).catch(
+        () =>
+          new Response("<!doctype html><title>Offline</title><h1>Offline</h1>", {
+            status: 503,
+            headers: { "Content-Type": "text/html; charset=utf-8" },
+          }),
       ),
     );
     return;
