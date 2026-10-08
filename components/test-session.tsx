@@ -42,21 +42,47 @@ function escapeRegExp(value: string) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-function answerPieces(answerEn: string, answerTr: string | null) {
-  return [answerTr, answerEn]
-    .filter((value): value is string => Boolean(value && value.trim()))
-    .map((value) => value.trim())
-    .sort((a, b) => b.length - a.length);
+function uniquePieces(...values: Array<string | null | undefined>) {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const value of values) {
+    const clean = String(value || "").trim();
+    if (!clean) continue;
+    const key = clean.toLocaleLowerCase("tr-TR");
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(clean);
+  }
+  return out.sort((a, b) => b.length - a.length);
+}
+
+function answerPieces(answerEn: string, answerTr: string | null, ...extraGlosses: string[]) {
+  return uniquePieces(answerTr, answerEn, ...extraGlosses);
+}
+
+function normalizeClozeSpacing(text: string) {
+  return text
+    .replace(/_{2,}/g, BLANK)
+    .replace(/(?:\s*____\s*)+/g, ` ${BLANK} `)
+    .replace(/\s{2,}/g, " ")
+    .replace(/\s+([,.!?…])/g, "$1")
+    .replace(/\(\s*\)/g, "")
+    .replace(/\{\s*\}/g, "")
+    .trim();
 }
 
 /**
- * Force the answer slot to plain ____ only.
- * Strips [], (), {}, BLANK tokens, and the EN/TR answer words — nothing else in that slot.
+ * Replace every answer gloss / EN leak with ____ (including Turkish suffixes).
+ * Unanswered translations MUST keep a blank — never leak the filled sentence.
  */
-function sanitizeBlankedTranslation(text: string, answerEn: string, answerTr: string | null) {
+function sanitizeBlankedTranslation(
+  text: string,
+  answerEn: string,
+  answerTr: string | null,
+  extraGlosses: string[] = [],
+) {
   let out = text;
 
-  // Translator often turns placeholders into [], [ ], [BLANK], (BLANK), etc.
   out = out.replace(/\[\s*\]/g, BLANK);
   out = out.replace(/\(\s*\)/g, BLANK);
   out = out.replace(/\{\s*\}/g, BLANK);
@@ -66,30 +92,50 @@ function sanitizeBlankedTranslation(text: string, answerEn: string, answerTr: st
   out = out.replace(/\([^)]*BLANK[^)]*\)/gi, BLANK);
   out = out.replace(/⟦[^⟧]*BLANK[^⟧]*⟧/gi, BLANK);
   out = out.replace(/\bBLANK\b/gi, BLANK);
-  // Any remaining square-bracket chunk is a leak — never keep [] in cloze TR.
   out = out.replace(/\[[^\]]*\]/g, BLANK);
 
-  for (const piece of answerPieces(answerEn, answerTr)) {
+  for (const piece of answerPieces(answerEn, answerTr, ...extraGlosses)) {
     const esc = escapeRegExp(piece);
     out = out.replace(new RegExp(`[\\(\\{]\\s*${esc}\\s*[\\)\\}]`, "ig"), BLANK);
-    // Blank the gloss/answer plus any attached letters (özellikleri → ____, traits → ____).
+    // özellik / özelliği / özelliklerinden / traits → ____
     out = out.replace(new RegExp(`${esc}[a-zA-ZçğıöşüÇĞİÖŞÜ]*`, "ig"), BLANK);
   }
 
-  // ____ (gloss) / (gloss) ____ → ____
   out = out.replace(/_{2,}\s*[\(\{][^)\}]{0,48}[\)\}]/g, BLANK);
   out = out.replace(/[\(\{][^)\}]{0,48}[\)\}]\s*_{2,}/g, BLANK);
 
-  // Normalize every blank run to exactly ____
-  out = out.replace(/_{2,}/g, BLANK);
-  out = out.replace(/(?:\s*____\s*)+/g, ` ${BLANK} `);
+  return normalizeClozeSpacing(out);
+}
 
-  return out
-    .replace(/\s{2,}/g, " ")
-    .replace(/\s+([,.!?…])/g, "$1")
-    .replace(/\(\s*\)/g, "")
-    .replace(/\{\s*\}/g, "")
-    .trim();
+/** Last-resort hide: blank any token that starts with the gloss/answer stem. */
+function forceBlankAnswer(text: string, answerEn: string, answerTr: string | null, extraGlosses: string[] = []) {
+  let out = sanitizeBlankedTranslation(text, answerEn, answerTr, extraGlosses);
+  if (out.includes(BLANK)) return out;
+
+  const stems = answerPieces(answerEn, answerTr, ...extraGlosses)
+    .map((piece) => piece.slice(0, Math.min(piece.length, Math.max(3, piece.length - 1))))
+    .filter((stem) => stem.length >= 3);
+
+  for (const stem of stems) {
+    const esc = escapeRegExp(stem);
+    out = out.replace(new RegExp(`${esc}[a-zA-ZçğıöşüÇĞİÖŞÜ]*`, "ig"), BLANK);
+  }
+  return normalizeClozeSpacing(out);
+}
+
+function markAnswerInEnglish(example: string, answerEn: string, sentinel: string) {
+  const forms = uniquePieces(
+    answerEn,
+    answerEn.endsWith("s") ? answerEn.slice(0, -1) : `${answerEn}s`,
+    answerEn.endsWith("y") ? `${answerEn.slice(0, -1)}ies` : "",
+  ).sort((a, b) => b.length - a.length);
+
+  let marked = example;
+  for (const form of forms) {
+    const next = marked.replace(new RegExp(`\\b${escapeRegExp(form)}\\b`, "i"), sentinel);
+    if (next !== marked) return next;
+  }
+  return marked;
 }
 
 function blankExample(card: PracticeCard) {
@@ -122,12 +168,15 @@ async function translateText(text: string) {
   }
 }
 
+const TRANSLATION_CACHE_VER = "blank-v3";
+
 /**
- * Always translate the complete English sentence first, then blank only the
- * answer's Turkish (or English leak). Never split-translate around ____ —
- * that produced nonsense like "biri ____ s onun…".
+ * 1) Translate the complete English sentence (filled answer).
+ * 2) For unanswered UI: hide the answer's Turkish with ____.
+ * Never split-translate around ____ (that made nonsense fragments).
  */
 async function resolveQuestionTranslations(card: PracticeCard, _prompt: string) {
+  const answerEn = (card.target || "").trim();
   const answerTr = (card.translation || "").trim() || null;
   const storedFull = (card.example_translation || "").trim();
 
@@ -136,9 +185,38 @@ async function resolveQuestionTranslations(card: PracticeCard, _prompt: string) 
     full = await translateText(fullExample(card));
   }
 
-  const blank = full
-    ? sanitizeBlankedTranslation(full, card.target, answerTr)
-    : "";
+  // Extra gloss from translating the EN answer alone — catches synonym forms in the sentence TR.
+  const liveGloss = answerEn ? await translateText(answerEn) : "";
+  const extraGlosses = uniquePieces(liveGloss).filter(
+    (g) => g.toLocaleLowerCase("tr-TR") !== (answerTr || "").toLocaleLowerCase("tr-TR"),
+  );
+
+  let blank = full ? forceBlankAnswer(full, answerEn, answerTr, extraGlosses) : "";
+
+  // If gloss wasn't found in the sentence TR, re-translate with a sentinel in the EN blank slot.
+  if (full && !blank.includes(BLANK)) {
+    const SENTINEL = "XQBLANKX";
+    const markedEn = markAnswerInEnglish(fullExample(card), answerEn, SENTINEL);
+    if (markedEn.includes(SENTINEL)) {
+      const markedTr = await translateText(markedEn);
+      if (markedTr) {
+        blank = normalizeClozeSpacing(
+          markedTr
+            .replace(new RegExp(escapeRegExp(SENTINEL), "gi"), BLANK)
+            .replace(/XQ\s*BLANK\s*X/gi, BLANK),
+        );
+        blank = forceBlankAnswer(blank, answerEn, answerTr, extraGlosses);
+      }
+    }
+  }
+
+  // Unanswered UI must never receive a filled sentence.
+  if (full && blank && !blank.includes(BLANK)) {
+    blank = forceBlankAnswer(full, answerEn, answerTr, extraGlosses);
+  }
+  if (blank && !blank.includes(BLANK)) {
+    blank = "";
+  }
 
   return {
     blank: blank || null,
@@ -184,9 +262,8 @@ function pickNextCard(
 }
 
 /**
- * Active / unanswered: blanked TR (____).
- * After a correct answer: full sentence TR (blank filled).
- * Wrong answers stay blanked — don't spoil the gloss in the question bubble.
+ * answered (revealAnswer=true, correct): full sentence TR.
+ * unanswered / wrong: blanked TR only — never leak the filled gloss.
  */
 function displayQuestionTranslation(item: {
   translationBlank: string | null;
@@ -196,7 +273,10 @@ function displayQuestionTranslation(item: {
   if (item.revealAnswer) {
     return item.translationFull || item.translationBlank || null;
   }
-  return item.translationBlank || null;
+  const blank = item.translationBlank;
+  if (!blank) return null;
+  // Unanswered: only show text that still hides the answer.
+  return blank.includes(BLANK) ? blank : null;
 }
 
 export function TestSession({ cards }: { cards: PracticeCard[] }) {
@@ -216,6 +296,10 @@ export function TestSession({ cards }: { cards: PracticeCard[] }) {
   const started = useRef(false);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
   const translationCache = useRef<Record<string, { blank: string | null; full: string | null }>>({});
+
+  function cacheKey(cardId: string) {
+    return `${TRANSLATION_CACHE_VER}:${cardId}`;
+  }
 
   useEffect(() => {
     if (started.current || !pool.length) return;
@@ -243,7 +327,7 @@ export function TestSession({ cards }: { cards: PracticeCard[] }) {
       return;
     }
     setActiveShowTranslation(false);
-    const cached = translationCache.current[current.id];
+    const cached = translationCache.current[cacheKey(current.id)];
     if (cached) {
       setActiveBlankTr(cached.blank);
       setActiveFullTr(cached.full);
@@ -253,7 +337,7 @@ export function TestSession({ cards }: { cards: PracticeCard[] }) {
     setTranslating(true);
     void resolveQuestionTranslations(current, blankExample(current)).then((result) => {
       if (cancelled) return;
-      translationCache.current[current.id] = result;
+      translationCache.current[cacheKey(current.id)] = result;
       setActiveBlankTr(result.blank);
       setActiveFullTr(result.full);
       setTranslating(false);
@@ -264,10 +348,11 @@ export function TestSession({ cards }: { cards: PracticeCard[] }) {
   }, [current?.id]);
 
   async function ensureTranslations(card: PracticeCard, blankPrompt: string) {
-    const cached = translationCache.current[card.id];
+    const key = cacheKey(card.id);
+    const cached = translationCache.current[key];
     if (cached) return cached;
     const result = await resolveQuestionTranslations(card, blankPrompt);
-    translationCache.current[card.id] = result;
+    translationCache.current[key] = result;
     return result;
   }
 
@@ -313,7 +398,7 @@ export function TestSession({ cards }: { cards: PracticeCard[] }) {
       [answeredId]: { box: nextBox, dueStep: nextStep + gap },
     };
     const nextRecent = [...recentIds, answeredId].slice(-12);
-    const cached = translationCache.current[answeredId];
+    const cached = translationCache.current[cacheKey(answeredId)];
 
     setChat((items) => [
       ...items,
@@ -324,6 +409,7 @@ export function TestSession({ cards }: { cards: PracticeCard[] }) {
         speakText: answeredPrompt,
         translationBlank: cached?.blank ?? activeBlankTr,
         translationFull: cached?.full ?? activeFullTr,
+        // answered + correct → full TR; unanswered path never uses revealAnswer
         revealAnswer: correct,
         showTranslation: activeShowTranslation,
       },
@@ -386,8 +472,14 @@ export function TestSession({ cards }: { cards: PracticeCard[] }) {
   }
 
   const done = remaining <= 0 && !locked;
-  // Active question translate: blanked Turkish only (answer slot stays ___).
-  const activeTranslationText = activeBlankTr;
+  // Active question = unanswered → only blanked TR (must contain ____).
+  const activeTranslationText = (() => {
+    if (!activeBlankTr) return null;
+    if (activeBlankTr.includes(BLANK)) return activeBlankTr;
+    if (!current) return null;
+    const forced = forceBlankAnswer(activeBlankTr, current.target, current.translation);
+    return forced.includes(BLANK) ? forced : null;
+  })();
 
   return (
     <div className="mx-auto flex h-[calc(100dvh-5.5rem)] max-h-[calc(100dvh-5.5rem)] max-w-md flex-col">
