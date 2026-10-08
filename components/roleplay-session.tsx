@@ -28,7 +28,30 @@ const SCENARIOS: Scenario[] = [
   { id: "emergency", title: "Emergency situation", prompt: "You are an emergency operator. Ask what happened.", icon: "emergency" },
 ];
 
-type Bubble = { id: string; role: "assistant" | "user"; text: string; showTranslation?: boolean };
+type Bubble = {
+  id: string;
+  role: "assistant" | "user";
+  text: string;
+  showTranslation?: boolean;
+  translation?: string | null;
+  translating?: boolean;
+};
+
+async function translateBubble(text: string) {
+  try {
+    const response = await fetch("/api/translate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: text.slice(0, 400), from: "en", to: "tr" }),
+    });
+    const data = (await response.json()) as { translation?: string; code?: string };
+    const translation = String(data.translation || "").trim();
+    if (!translation || data.code === "QUOTA" || /MYMEMORY WARNING/i.test(translation)) return null;
+    return translation;
+  } catch {
+    return null;
+  }
+}
 
 function ScenarioIcon({ type }: { type: Scenario["icon"] }) {
   if (type === "plus") {
@@ -221,7 +244,31 @@ export function RoleplaySession({ cards }: { cards: PracticeCard[] }) {
                   <button
                     type="button"
                     aria-label="Translate"
-                    onClick={() => setBubbles((items) => items.map((item) => item.id === bubble.id ? { ...item, showTranslation: !item.showTranslation } : item))}
+                    onClick={() => {
+                      void (async () => {
+                        const opening = !bubble.showTranslation;
+                        setBubbles((items) =>
+                          items.map((item) =>
+                            item.id === bubble.id
+                              ? {
+                                  ...item,
+                                  showTranslation: !item.showTranslation,
+                                  translating: opening && !item.translation,
+                                }
+                              : item,
+                          ),
+                        );
+                        if (!opening || bubble.translation || bubble.translating) return;
+                        const translation = await translateBubble(bubble.text);
+                        setBubbles((items) =>
+                          items.map((item) =>
+                            item.id === bubble.id
+                              ? { ...item, translation, translating: false }
+                              : item,
+                          ),
+                        );
+                      })();
+                    }}
                     className="transition active:scale-85"
                   >
                     <Languages size={18} />
@@ -229,8 +276,10 @@ export function RoleplaySession({ cards }: { cards: PracticeCard[] }) {
                 </div>
               </div>
               {bubble.showTranslation && (
-                <div className="border-t border-[#E3F2FD] bg-[#F5FAFF] px-3.5 py-2.5 text-[12px] text-[#555]">
-                  {t(language, "translateHint")}
+                <div className="border-t border-[#E3F2FD] bg-[#F5FAFF] px-3.5 py-2.5 text-[13px] text-[#555]">
+                  {bubble.translating
+                    ? (language === "tr" ? "Çeviriliyor…" : "Translating…")
+                    : (bubble.translation || (language === "tr" ? "Çeviri bulunamadı." : "No translation."))}
                 </div>
               )}
             </div>
