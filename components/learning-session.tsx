@@ -690,12 +690,12 @@ function CardIcons({
   }
   return (
     <div
-      className="relative z-20 mt-2 flex shrink-0 items-center justify-center gap-0.5 text-[#64B5F6]"
+      className="relative z-20 mt-3 flex shrink-0 items-center justify-center gap-5 text-[#64B5F6]"
       onPointerDown={stop}
       onClick={stop}
     >
-      <button type="button" aria-label="Sözlük" onPointerDown={stop} onClick={(event) => { stop(event); onDefinition(); }} className="flex h-8 w-8 items-center justify-center transition active:scale-85">
-        <BookOpen size={17} strokeWidth={1.7} />
+      <button type="button" aria-label="Sözlük" onPointerDown={stop} onClick={(event) => { stop(event); onDefinition(); }} className="flex h-11 w-11 items-center justify-center transition active:scale-85">
+        <BookOpen size={23} strokeWidth={1.65} />
       </button>
       <button
         type="button"
@@ -704,19 +704,19 @@ function CardIcons({
         disabled={translating}
         onPointerDown={stop}
         onClick={(event) => { stop(event); onTranslation(); }}
-        className="flex h-8 w-8 items-center justify-center transition active:scale-85 disabled:opacity-70"
+        className="flex h-11 w-11 items-center justify-center transition active:scale-85 disabled:opacity-70"
       >
         {translating ? (
-          <LoaderCircle size={16} strokeWidth={1.9} className="animate-spin text-[#64B5F6]" />
+          <LoaderCircle size={22} strokeWidth={1.9} className="animate-spin text-[#64B5F6]" />
         ) : (
-          <Languages size={17} strokeWidth={1.7} />
+          <Languages size={23} strokeWidth={1.65} />
         )}
       </button>
-      <Link href={`/cards/${cardId}`} aria-label="Yorum" onPointerDown={stop} onClick={stop} className="flex h-8 w-8 items-center justify-center transition active:scale-85">
-        <MessageCircleMore size={17} strokeWidth={1.7} />
+      <Link href={`/cards/${cardId}`} aria-label="Yorum" onPointerDown={stop} onClick={stop} className="flex h-11 w-11 items-center justify-center transition active:scale-85">
+        <MessageCircleMore size={23} strokeWidth={1.65} />
       </Link>
-      <Link href={`/cards/${cardId}/edit`} aria-label="Düzenle" onPointerDown={stop} onClick={stop} className="flex h-8 w-8 items-center justify-center transition active:scale-85">
-        <Pencil size={17} strokeWidth={1.7} />
+      <Link href={`/cards/${cardId}/edit`} aria-label="Düzenle" onPointerDown={stop} onClick={stop} className="flex h-11 w-11 items-center justify-center transition active:scale-85">
+        <Pencil size={23} strokeWidth={1.65} />
       </Link>
     </div>
   );
