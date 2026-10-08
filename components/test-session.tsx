@@ -35,8 +35,8 @@ type ChatItem =
 
 /** Intervening questions before a card can return (mirrors learn SRS boxes, session-scale). */
 const RETURN_AFTER = [2, 3, 5, 8, 12, 18, 24];
-const BLANK_TOKEN = "⟦BLANK⟧";
-const BLANK = "___";
+/** Only allowed answer slot in prompts / TR translations. */
+const BLANK = "____";
 
 type CardSchedule = { box: number; dueStep: number };
 
@@ -44,38 +44,58 @@ function escapeRegExp(value: string) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-/** Keep only a bare underline for the answer slot — never (answer) / [answer]. */
-function stripAnswerHints(text: string, answerEn: string, answerTr: string | null) {
-  let out = text;
-  const pieces = [answerTr, answerEn]
+function answerPieces(answerEn: string, answerTr: string | null) {
+  return [answerTr, answerEn]
     .filter((value): value is string => Boolean(value && value.trim()))
     .map((value) => value.trim())
     .sort((a, b) => b.length - a.length);
+}
 
-  // `___ (gloss)` / `___ [gloss]` → `___`
-  out = out.replace(/_{2,}\s*[\(\[\{][^)\]\}]*[\)\]\}]/g, BLANK);
+/**
+ * Force the answer slot to plain ____ only.
+ * Strips [], (), {}, BLANK tokens, and the EN/TR answer words — nothing else in that slot.
+ */
+function sanitizeBlankedTranslation(text: string, answerEn: string, answerTr: string | null) {
+  let out = text;
 
-  for (const piece of pieces) {
+  // Translator often turns placeholders into [], [ ], [BLANK], (BLANK), etc.
+  out = out.replace(/\[\s*\]/g, BLANK);
+  out = out.replace(/\(\s*\)/g, BLANK);
+  out = out.replace(/\{\s*\}/g, BLANK);
+  out = out.replace(/⟦\s*⟧/g, BLANK);
+  out = out.replace(/«\s*»/g, BLANK);
+  out = out.replace(/\[[^\]]*BLANK[^\]]*\]/gi, BLANK);
+  out = out.replace(/\([^)]*BLANK[^)]*\)/gi, BLANK);
+  out = out.replace(/⟦[^⟧]*BLANK[^⟧]*⟧/gi, BLANK);
+  out = out.replace(/\bBLANK\b/gi, BLANK);
+  // Any remaining square-bracket chunk is a leak — never keep [] in cloze TR.
+  out = out.replace(/\[[^\]]*\]/g, BLANK);
+
+  for (const piece of answerPieces(answerEn, answerTr)) {
     const esc = escapeRegExp(piece);
+    out = out.replace(new RegExp(`[\\(\\{]\\s*${esc}\\s*[\\)\\}]`, "ig"), BLANK);
     out = out.replace(new RegExp(esc, "ig"), BLANK);
-    out = out.replace(new RegExp(`[\\(\\[\\{]\\s*${esc}\\s*[\\)\\]\\}]`, "ig"), "");
   }
 
-  // Any leftover paren/bracket gloss glued to a blank
-  out = out.replace(/_{2,}\s*[\(\[\{][^)\]\}]*[\)\]\}]/g, BLANK);
-  // Collapse repeated blanks
-  out = out.replace(/(?:_{2,}\s*){2,}/g, `${BLANK} `);
+  // ____ (gloss) / (gloss) ____ → ____
+  out = out.replace(/_{2,}\s*[\(\{][^)\}]{0,48}[\)\}]/g, BLANK);
+  out = out.replace(/[\(\{][^)\}]{0,48}[\)\}]\s*_{2,}/g, BLANK);
+
+  // Normalize every blank run to exactly ____
+  out = out.replace(/_{2,}/g, BLANK);
+  out = out.replace(/(?:\s*____\s*)+/g, ` ${BLANK} `);
+
   return out
     .replace(/\s{2,}/g, " ")
-    .replace(/\s+([,.!?])/g, "$1")
+    .replace(/\s+([,.!?…])/g, "$1")
     .replace(/\(\s*\)/g, "")
-    .replace(/\[\s*\]/g, "")
+    .replace(/\{\s*\}/g, "")
     .trim();
 }
 
 function blankExample(card: PracticeCard) {
   const example = card.example || `Please use the word "${card.target}" in this sentence.`;
-  const blanked = stripAnswerHints(example, card.target, card.translation);
+  const blanked = sanitizeBlankedTranslation(example, card.target, card.translation);
   return blanked.includes(BLANK) ? blanked : `${BLANK} — ${example}`;
 }
 
@@ -99,20 +119,36 @@ async function translateText(text: string) {
   }
 }
 
-/** Translate while keeping ___ blanks (never invents the answer into the blank). */
+/**
+ * Translate cloze without sending a blank token (those become [] in MyMemory).
+ * Split on ____, translate each side, rejoin with ____ only.
+ */
 async function translateKeepingBlanks(text: string, answerEn: string, answerTr: string | null) {
-  const masked = text.replace(/_{2,}|___+/g, BLANK_TOKEN);
-  const translated = await translateText(masked);
-  if (!translated) return "";
-  const restored = translated
-    .replace(new RegExp(escapeRegExp(BLANK_TOKEN), "g"), BLANK)
-    .replace(/\[\s*BLANK\s*\]/gi, BLANK)
-    .replace(/\(\s*BLANK\s*\)/gi, BLANK)
-    .replace(/⟦\s*BLANK\s*⟧/gi, BLANK)
-    .replace(/\bBLANK\b/gi, BLANK)
-    .replace(/_{2,}/g, BLANK)
-    .trim();
-  return stripAnswerHints(restored, answerEn, answerTr);
+  const parts = text.split(/_{2,}/);
+  if (parts.length <= 1) {
+    const translated = await translateText(text);
+    return translated ? sanitizeBlankedTranslation(translated, answerEn, answerTr) : "";
+  }
+
+  const translatedParts = await Promise.all(
+    parts.map(async (part) => {
+      const clean = part.trim();
+      if (!clean) return "";
+      return translateText(clean);
+    }),
+  );
+
+  let out = "";
+  for (let i = 0; i < translatedParts.length; i += 1) {
+    if (i > 0) {
+      out = out.replace(/\s+$/, "");
+      out += out ? ` ${BLANK} ` : `${BLANK} `;
+    }
+    const piece = translatedParts[i];
+    if (piece) out += piece;
+  }
+
+  return sanitizeBlankedTranslation(out.trim(), answerEn, answerTr);
 }
 
 async function resolveQuestionTranslations(card: PracticeCard, prompt: string) {
@@ -126,14 +162,17 @@ async function resolveQuestionTranslations(card: PracticeCard, prompt: string) {
 
   let blank = await translateKeepingBlanks(prompt, card.target, answerTr);
   if (!blank && full) {
-    blank = stripAnswerHints(full, card.target, answerTr);
+    blank = sanitizeBlankedTranslation(full, card.target, answerTr);
   }
   if (blank) {
-    blank = stripAnswerHints(blank, card.target, answerTr);
+    blank = sanitizeBlankedTranslation(blank, card.target, answerTr);
   }
   if (full && !blank) {
-    blank = stripAnswerHints(full, card.target, answerTr);
+    blank = sanitizeBlankedTranslation(full, card.target, answerTr);
   }
+
+  // Final hard guarantee: no brackets / answer words in the shown TR cloze.
+  if (blank) blank = sanitizeBlankedTranslation(blank, card.target, answerTr);
 
   return {
     blank: blank || null,
