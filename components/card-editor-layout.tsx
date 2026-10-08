@@ -350,8 +350,8 @@ export function CardEditorLayout({
               <h3 className="mt-5 text-[15px] font-bold leading-snug text-[#333]">{examplesTitle}</h3>
               <div className="mt-2.5 space-y-3">
                 {visibleExamples.map((item) => (
-                  <div key={item.english} className="flex items-start gap-2">
-                    <SpeakButton text={item.english} size={18} className="mt-0.5 shrink-0" />
+                  <div key={item.english} className="flex items-center gap-2">
+                    <SpeakButton text={item.english} size={18} className="shrink-0 self-center" />
                     <div className="min-w-0">
                       <p className="example-dotted text-[13px] leading-5 text-[#555]">{item.english}</p>
                       {tr && item.turkish ? (

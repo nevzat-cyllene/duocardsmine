@@ -1,15 +1,11 @@
-import { createClient } from "@/lib/supabase/server";
-import { PracticeMode } from "@/components/practice-mode";
+import { PracticeModeEntry } from "@/components/practice-mode-entry";
 
-export const dynamic = "force-dynamic";
-
-export default async function PracticeModePage({ params }: { params: Promise<{ mode: string }> }) {
+/** Static shell: cards come from client cache (home/practice prefetch) + /api/practice/cards. */
+export default async function PracticeModePage({
+  params,
+}: {
+  params: Promise<{ mode: string }>;
+}) {
   const { mode } = await params;
-  const supabase = await createClient();
-  const { data: cards } = await supabase
-    .from("cards")
-    .select("id,target,translation,example,example_translation")
-    .order("created_at", { ascending: false })
-    .limit(500);
-  return <PracticeMode mode={mode} cards={cards || []} />;
+  return <PracticeModeEntry mode={mode} />;
 }

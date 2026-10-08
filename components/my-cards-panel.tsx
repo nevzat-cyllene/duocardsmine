@@ -113,15 +113,15 @@ export function MyCardsPanel({ initialCards, onCardsChange }: { initialCards: Ca
                     <CardThumb target={card.target} stored={card.image_url} />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <div className="grid grid-cols-[20px_minmax(0,1fr)] items-start gap-x-1">
-                      <SpeakButton text={card.target} size={16} className="mt-0.5 justify-self-center" />
+                    <div className="grid grid-cols-[20px_minmax(0,1fr)] items-center gap-x-1">
+                      <SpeakButton text={card.target} size={16} className="justify-self-center self-center" />
                       <p className="truncate text-[15px] font-bold leading-5 text-[#222]">{card.target}</p>
                       <span aria-hidden className="h-0" />
                       <p className="truncate text-[14px] font-medium leading-5 text-[#333]">{card.translation || "—"}</p>
                       {card.example ? (
                         <>
-                          <SpeakButton text={card.example} size={14} className="mt-1 justify-self-center" label="Play example" />
-                          <p className="mt-0.5 line-clamp-3 text-[14px] leading-5 text-[#9E9E9E]">{card.example}</p>
+                          <SpeakButton text={card.example} size={14} className="justify-self-center self-center" label="Play example" />
+                          <p className="line-clamp-3 text-[14px] leading-5 text-[#9E9E9E]">{card.example}</p>
                         </>
                       ) : null}
                     </div>

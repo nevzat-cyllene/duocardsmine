@@ -7,14 +7,9 @@ import { SpeakButton } from "@/components/speak-button";
 import { MammothAvatar } from "@/components/mammoth-avatar";
 import { useLanguage } from "@/components/language-provider";
 import { t } from "@/lib/i18n";
+import type { PracticeCard } from "@/lib/practice-types";
 
-export type PracticeCard = {
-  id: string;
-  target: string;
-  translation: string | null;
-  example: string | null;
-  example_translation?: string | null;
-};
+export type { PracticeCard };
 
 type ChatItem =
   | {
@@ -41,6 +36,7 @@ type ChatItem =
 /** Intervening questions before a card can return (mirrors learn SRS boxes, session-scale). */
 const RETURN_AFTER = [2, 3, 5, 8, 12, 18, 24];
 const BLANK_TOKEN = "⟦BLANK⟧";
+const BLANK = "___";
 
 type CardSchedule = { box: number; dueStep: number };
 
@@ -48,24 +44,43 @@ function escapeRegExp(value: string) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+/** Keep only a bare underline for the answer slot — never (answer) / [answer]. */
+function stripAnswerHints(text: string, answerEn: string, answerTr: string | null) {
+  let out = text;
+  const pieces = [answerTr, answerEn]
+    .filter((value): value is string => Boolean(value && value.trim()))
+    .map((value) => value.trim())
+    .sort((a, b) => b.length - a.length);
+
+  // `___ (gloss)` / `___ [gloss]` → `___`
+  out = out.replace(/_{2,}\s*[\(\[\{][^)\]\}]*[\)\]\}]/g, BLANK);
+
+  for (const piece of pieces) {
+    const esc = escapeRegExp(piece);
+    out = out.replace(new RegExp(esc, "ig"), BLANK);
+    out = out.replace(new RegExp(`[\\(\\[\\{]\\s*${esc}\\s*[\\)\\]\\}]`, "ig"), "");
+  }
+
+  // Any leftover paren/bracket gloss glued to a blank
+  out = out.replace(/_{2,}\s*[\(\[\{][^)\]\}]*[\)\]\}]/g, BLANK);
+  // Collapse repeated blanks
+  out = out.replace(/(?:_{2,}\s*){2,}/g, `${BLANK} `);
+  return out
+    .replace(/\s{2,}/g, " ")
+    .replace(/\s+([,.!?])/g, "$1")
+    .replace(/\(\s*\)/g, "")
+    .replace(/\[\s*\]/g, "")
+    .trim();
+}
+
 function blankExample(card: PracticeCard) {
   const example = card.example || `Please use the word "${card.target}" in this sentence.`;
-  const blanked = example.replace(new RegExp(escapeRegExp(card.target), "ig"), "___");
-  return blanked.includes("___") ? blanked : `___ — ${example}`;
+  const blanked = stripAnswerHints(example, card.target, card.translation);
+  return blanked.includes(BLANK) ? blanked : `${BLANK} — ${example}`;
 }
 
 function fullExample(card: PracticeCard) {
   return card.example || `Please use the word "${card.target}" in this sentence.`;
-}
-
-/** Strip the answer (EN + TR gloss) from a Turkish sentence so the blank stays hidden. */
-function blankAnswerInText(text: string, answerEn: string, answerTr: string | null) {
-  let out = text;
-  const pieces = [answerTr, answerEn].filter((value): value is string => Boolean(value && value.trim()));
-  for (const piece of pieces) {
-    out = out.replace(new RegExp(escapeRegExp(piece.trim()), "ig"), "___");
-  }
-  return out.replace(/\s{2,}/g, " ").replace(/\s+([,.!?])/g, "$1").trim();
 }
 
 async function translateText(text: string) {
@@ -85,15 +100,17 @@ async function translateText(text: string) {
 }
 
 /** Translate while keeping ___ blanks (never invents the answer into the blank). */
-async function translateKeepingBlanks(text: string) {
+async function translateKeepingBlanks(text: string, answerEn: string, answerTr: string | null) {
   const masked = text.replace(/_{2,}|___+/g, BLANK_TOKEN);
   const translated = await translateText(masked);
   if (!translated) return "";
-  return translated
-    .replace(new RegExp(escapeRegExp(BLANK_TOKEN), "g"), "___")
-    .replace(/\[\s*BLANK\s*\]/gi, "___")
-    .replace(/\(\s*BLANK\s*\)/gi, "___")
+  const restored = translated
+    .replace(new RegExp(escapeRegExp(BLANK_TOKEN), "g"), BLANK)
+    .replace(/\[\s*BLANK\s*\]/gi, BLANK)
+    .replace(/\(\s*BLANK\s*\)/gi, BLANK)
+    .replace(/⟦\s*BLANK\s*⟧/gi, BLANK)
     .trim();
+  return stripAnswerHints(restored, answerEn, answerTr);
 }
 
 async function resolveQuestionTranslations(card: PracticeCard, prompt: string) {
@@ -105,16 +122,15 @@ async function resolveQuestionTranslations(card: PracticeCard, prompt: string) {
     full = await translateText(fullExample(card));
   }
 
-  // Prefer translating the blanked English prompt so the blank stays a blank.
-  let blank = await translateKeepingBlanks(prompt);
+  let blank = await translateKeepingBlanks(prompt, card.target, answerTr);
   if (!blank && full) {
-    blank = blankAnswerInText(full, card.target, answerTr);
+    blank = stripAnswerHints(full, card.target, answerTr);
   }
-  if (blank && answerTr) {
-    blank = blankAnswerInText(blank, card.target, answerTr);
+  if (blank) {
+    blank = stripAnswerHints(blank, card.target, answerTr);
   }
   if (full && !blank) {
-    blank = blankAnswerInText(full, card.target, answerTr);
+    blank = stripAnswerHints(full, card.target, answerTr);
   }
 
   return {
@@ -205,7 +221,6 @@ export function TestSession({ cards }: { cards: PracticeCard[] }) {
     [current, pool],
   );
 
-  // Prefetch blanked sentence translation for the active question (never the bare word gloss).
   useEffect(() => {
     if (!current) {
       setActiveBlankTr(null);
@@ -263,7 +278,7 @@ export function TestSession({ cards }: { cards: PracticeCard[] }) {
     setActiveShowTranslation((value) => !value);
   }
 
-  async function choose(answer: string) {
+  function choose(answer: string) {
     if (!current || locked) return;
     setLocked(true);
     const correct = answer.toLocaleLowerCase() === current.target.toLocaleLowerCase();
@@ -284,8 +299,7 @@ export function TestSession({ cards }: { cards: PracticeCard[] }) {
       [answeredId]: { box: nextBox, dueStep: nextStep + gap },
     };
     const nextRecent = [...recentIds, answeredId].slice(-12);
-
-    const translations = await ensureTranslations(answeredCard, answeredPrompt);
+    const cached = translationCache.current[answeredId];
 
     setChat((items) => [
       ...items,
@@ -294,8 +308,8 @@ export function TestSession({ cards }: { cards: PracticeCard[] }) {
         kind: "question",
         prompt: answeredPrompt,
         speakText: answeredPrompt,
-        translationBlank: translations.blank,
-        translationFull: translations.full,
+        translationBlank: cached?.blank ?? activeBlankTr,
+        translationFull: cached?.full ?? activeFullTr,
         revealAnswer: correct,
         showTranslation: activeShowTranslation,
       },
@@ -305,8 +319,8 @@ export function TestSession({ cards }: { cards: PracticeCard[] }) {
         kind: "feedback",
         correct,
         correctAnswer: answeredCard.target,
-        translationBlank: translations.blank,
-        translationFull: translations.full,
+        translationBlank: cached?.blank ?? activeBlankTr,
+        translationFull: cached?.full ?? activeFullTr,
         showTranslation: false,
       },
     ]);
@@ -325,12 +339,28 @@ export function TestSession({ cards }: { cards: PracticeCard[] }) {
       }),
     }).catch(() => undefined);
 
+    if (!cached) {
+      void ensureTranslations(answeredCard, answeredPrompt).then((result) => {
+        setChat((items) =>
+          items.map((item) => {
+            if (item.id === qId && item.kind === "question") {
+              return { ...item, translationBlank: result.blank, translationFull: result.full };
+            }
+            if (item.id === fId && item.kind === "feedback") {
+              return { ...item, translationBlank: result.blank, translationFull: result.full };
+            }
+            return item;
+          }),
+        );
+      });
+    }
+
     window.setTimeout(() => {
       const next = pickNextCard(pool, nextSchedule, nextStep, answeredId, nextRecent);
       setCurrentId(next?.id || null);
       setActiveShowTranslation(false);
       setLocked(false);
-    }, 900);
+    }, 280);
   }
 
   if (!pool.length) {
@@ -362,14 +392,15 @@ export function TestSession({ cards }: { cards: PracticeCard[] }) {
         <button type="button" aria-label="Settings" className="text-[#555]"><Settings size={20} strokeWidth={1.7} /></button>
       </header>
 
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pb-1">
+      {/* Single top-down stream — no sticky bottom panel / right answer rail */}
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pb-4 pt-1">
         {chat.map((item) => {
           if (item.kind === "question") {
             const shown = displayQuestionTranslation(item);
             return (
               <div key={item.id} className="flex items-start gap-2">
                 <MammothAvatar />
-                <div className="max-w-[82%] overflow-hidden rounded-[16px] bg-white shadow-soft">
+                <div className="min-w-0 flex-1 overflow-hidden rounded-[16px] bg-white shadow-soft">
                   <div className="px-3.5 py-3">
                     <p className="text-[17px] leading-7 text-[#333]">{item.prompt}</p>
                     <div className="mt-2 flex gap-3 text-icon-blue">
@@ -391,7 +422,7 @@ export function TestSession({ cards }: { cards: PracticeCard[] }) {
           if (item.kind === "answer") {
             return (
               <div key={item.id} className="flex justify-end">
-                <div className="max-w-[75%] rounded-[16px] rounded-br-md bg-[#B3E5FC] px-4 py-2.5 text-[16px] text-[#333] shadow-sm">
+                <div className="max-w-[85%] rounded-[16px] rounded-br-md bg-[#B3E5FC] px-4 py-2.5 text-[16px] text-[#333] shadow-sm">
                   {item.text}
                 </div>
               </div>
@@ -409,7 +440,7 @@ export function TestSession({ cards }: { cards: PracticeCard[] }) {
           return (
             <div key={item.id} className="flex items-start gap-2">
               <MammothAvatar />
-              <div className="rounded-[16px] bg-white px-3.5 py-2.5 shadow-soft">
+              <div className="min-w-0 flex-1 rounded-[16px] bg-white px-3.5 py-2.5 shadow-soft">
                 <div className="flex items-center gap-2 text-[15px] font-medium text-[#333]">
                   <span className={`flex h-5 w-5 items-center justify-center rounded text-xs text-white ${item.correct ? "bg-[#4CAF50]" : "bg-red-500"}`}>
                     {item.correct ? "✓" : "✕"}
@@ -434,65 +465,66 @@ export function TestSession({ cards }: { cards: PracticeCard[] }) {
             </div>
           );
         })}
-        <div ref={chatEndRef} />
-      </div>
 
-      {!locked && !done && current && (
-        <div className="shrink-0 border-t border-[#EEF2F6] bg-[#F5F7FA] pt-3">
-          <div className="flex items-start gap-2">
-            <MammothAvatar />
-            <div className="max-w-[82%] overflow-hidden rounded-[16px] bg-white shadow-soft">
-              <div className="px-3.5 py-3">
-                <p className="text-[17px] leading-7 text-[#333]">{prompt}</p>
-                <div className="mt-2 flex gap-3 text-icon-blue">
-                  <SpeakButton text={prompt} size={18} cloze />
-                  <button
-                    type="button"
-                    aria-label="Translate"
-                    onClick={() => { void toggleActiveTranslation(); }}
-                    className="transition active:scale-85"
-                  >
-                    <Languages size={18} />
-                  </button>
+        {!locked && !done && current && (
+          <>
+            <div className="flex items-start gap-2">
+              <MammothAvatar />
+              <div className="min-w-0 flex-1 overflow-hidden rounded-[16px] bg-white shadow-soft">
+                <div className="px-3.5 py-3">
+                  <p className="text-[17px] leading-7 text-[#333]">{prompt}</p>
+                  <div className="mt-2 flex gap-3 text-icon-blue">
+                    <SpeakButton text={prompt} size={18} cloze />
+                    <button
+                      type="button"
+                      aria-label="Translate"
+                      onClick={() => { void toggleActiveTranslation(); }}
+                      className="transition active:scale-85"
+                    >
+                      <Languages size={18} />
+                    </button>
+                  </div>
                 </div>
+                {activeShowTranslation && (
+                  <div className="border-t border-[#E3F2FD] bg-[#F5FAFF] px-3.5 py-2.5 text-[14px] text-[#555]">
+                    {translating && !activeTranslationText
+                      ? (language === "tr" ? "Çeviriliyor…" : "Translating…")
+                      : (activeTranslationText || (language === "tr" ? "Çeviri bulunamadı." : "No translation."))}
+                  </div>
+                )}
               </div>
-              {activeShowTranslation && (
-                <div className="border-t border-[#E3F2FD] bg-[#F5FAFF] px-3.5 py-2.5 text-[14px] text-[#555]">
-                  {translating && !activeTranslationText
-                    ? (language === "tr" ? "Çeviriliyor…" : "Translating…")
-                    : (activeTranslationText || (language === "tr" ? "Çeviri bulunamadı." : "No translation."))}
-                </div>
-              )}
             </div>
-          </div>
 
-          <div className="mt-3 pb-2">
-            <p className="mb-1.5 text-center text-[12px] text-muted">
-              {t(language, "remaining")}: {remaining} | <button type="button" className="underline">{t(language, "moreInfo")}</button>
-            </p>
-            <p className="mb-2 text-right text-[11px] font-semibold uppercase tracking-wide text-[#A0AEC0]">{t(language, "selectAnswer")}</p>
-            <div className="flex w-full flex-col items-end gap-2">
+            <div className="space-y-2 pl-12">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-[#A0AEC0]">
+                {t(language, "selectAnswer")}
+                <span className="ml-2 font-normal normal-case tracking-normal text-muted">
+                  · {t(language, "remaining")}: {remaining}
+                </span>
+              </p>
               {options.map((option, index) => (
                 <button
                   key={`${option}-${index}`}
                   type="button"
-                  onClick={() => { void choose(option); }}
-                  className="w-auto max-w-[88%] rounded-[14px] border border-[#E2E8F0] bg-white px-4 py-3.5 text-right text-[16px] leading-snug text-[#333] shadow-sm transition active:scale-[.98]"
+                  onClick={() => { choose(option); }}
+                  className="w-full rounded-[14px] border border-[#E2E8F0] bg-white px-4 py-3.5 text-left text-[16px] leading-snug text-[#333] shadow-sm transition active:scale-[.98]"
                 >
                   {option}
                 </button>
               ))}
             </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
 
-      {done && (
-        <div className="shrink-0 py-6 text-center">
-          <p className="text-[17px] font-semibold text-[#333]">{t(language, "dailyDone")}</p>
-          <Link href="/practice" className="duo-btn mt-4 inline-flex !mt-4 w-44">{t(language, "practice")}</Link>
-        </div>
-      )}
+        {done && (
+          <div className="py-8 text-center">
+            <p className="text-[17px] font-semibold text-[#333]">{t(language, "dailyDone")}</p>
+            <Link href="/practice" className="duo-btn mt-4 inline-flex w-44">{t(language, "practice")}</Link>
+          </div>
+        )}
+
+        <div ref={chatEndRef} />
+      </div>
     </div>
   );
 }

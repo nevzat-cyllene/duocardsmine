@@ -2,6 +2,13 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  // Keep soft navigations snappy (learn / practice / test feel instant on repeat taps).
+  experimental: {
+    staleTimes: {
+      dynamic: 30,
+      static: 180,
+    },
+  },
   // Expose commit SHA so the PWA can cache-bust its service worker on every deploy.
   env: {
     NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA:

@@ -1,14 +1,42 @@
 "use client";
 
 import Link from "next/link";
-import { PointerEvent, SyntheticEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BookOpen, Check, ChevronLeft, Keyboard, Languages, LoaderCircle, MessageCircleMore, Mic, Pencil, Plus, Settings } from "lucide-react";
+import {
+  PointerEvent,
+  SyntheticEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import {
+  BookOpen,
+  Check,
+  ChevronLeft,
+  Keyboard,
+  Languages,
+  LoaderCircle,
+  MessageCircleMore,
+  Mic,
+  Pencil,
+  Plus,
+  Settings,
+} from "lucide-react";
 import { SpeakButton } from "@/components/speak-button";
-import { WordDetailModal, type EnrichedPayload } from "@/components/word-detail-modal";
+import {
+  WordDetailModal,
+  type EnrichedPayload,
+} from "@/components/word-detail-modal";
 import { LearnOptionsModal } from "@/components/learn-options-modal";
 import { CardFaceIcon } from "@/components/card-face-icon";
 import { useLanguage } from "@/components/language-provider";
-import { prefetchSpeechQueue, speakText, spokenText, unlockSpeech } from "@/lib/speech";
+import {
+  prefetchSpeechQueue,
+  speakText,
+  spokenText,
+  unlockSpeech,
+} from "@/lib/speech";
 import { highlightTarget } from "@/lib/highlight";
 import {
   type CardFilter,
@@ -38,23 +66,38 @@ function matchesFilter(card: Card, filter: CardFilter) {
   return true;
 }
 
-function ExampleLine({ example, target, rate, lang }: { example: string; target: string; rate: number; lang: string }) {
+function ExampleLine({
+  example,
+  target,
+  rate,
+  lang,
+}: {
+  example: string;
+  target: string;
+  rate: number;
+  lang: string;
+}) {
   const parts = highlightTarget(example, spokenText(target));
   return (
     <div className="flex w-full justify-center px-3">
-      {/* Speaker pinned to the first line start; text wraps beside it */}
-      <div className="flex w-full max-w-[22rem] items-start gap-2">
+      {/* Speaker vertically centered with the full sentence block */}
+      <div className="flex w-full max-w-[22rem] items-center gap-2">
         <SpeakButton
           text={example}
           size={20}
-          className="mt-[2px] shrink-0 text-[#64B5F6]"
+          className="shrink-0 self-center text-[#64B5F6]"
           label="Cümleyi dinle"
           rate={rate}
           lang={lang}
         />
         <p className="min-w-0 flex-1 text-left text-[14.5px] font-medium leading-[1.5] tracking-[-0.01em] text-[#4A4A4A]">
           {parts.map((part, index) => (
-            <span key={`${part.text}-${index}`} className={part.highlight ? "font-bold text-[#E08A3C]" : undefined}>
+            <span
+              key={`${part.text}-${index}`}
+              className={
+                part.highlight ? "font-bold text-[#E08A3C]" : undefined
+              }
+            >
               {part.text}
             </span>
           ))}
@@ -81,7 +124,9 @@ function usePhonetic(word: string, stored: string | null, enabled: boolean) {
       const text = await fetchPhonetic(clean);
       if (!cancelled) setIpa(text || "");
     })();
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, [word, stored, enabled]);
   return ipa;
 }
@@ -99,27 +144,38 @@ function DeckPeek({ depth }: { depth: 1 | 2 }) {
         zIndex: depth === 1 ? 2 : 1,
         transform: `translate3d(0, ${y}px, 0) scale(${scale})`,
         transformOrigin: "50% 0%",
-        boxShadow: depth === 1
-          ? "0 4px 14px rgba(38,50,56,0.07)"
-          : "0 3px 10px rgba(38,50,56,0.05)",
+        boxShadow:
+          depth === 1
+            ? "0 4px 14px rgba(38,50,56,0.07)"
+            : "0 3px 10px rgba(38,50,56,0.05)",
       }}
     />
   );
 }
 
-/** Speaker stays on the first line, same pattern as the example sentence. */
-function CenteredWord({ text, rate, lang }: { text: string; rate: number; lang: string }) {
+/** Speaker centered on the word’s vertical midline. */
+function CenteredWord({
+  text,
+  rate,
+  lang,
+}: {
+  text: string;
+  rate: number;
+  lang: string;
+}) {
   return (
     <div className="flex w-full items-center justify-center px-3">
-      <div className="inline-flex max-w-full items-start justify-center gap-1.5">
+      <div className="inline-flex max-w-full items-center justify-center gap-1.5">
         <SpeakButton
           text={text}
           size={18}
           rate={rate}
           lang={lang}
-          className="mt-0.5 shrink-0 text-[#64B5F6]"
+          className="shrink-0 self-center text-[#64B5F6]"
         />
-        <p className="min-w-0 text-center text-[22px] font-medium leading-snug text-[#333]">{text}</p>
+        <p className="min-w-0 text-center text-[22px] font-medium leading-snug text-[#333]">
+          {text}
+        </p>
       </div>
     </div>
   );
@@ -149,7 +205,9 @@ export function LearningSession({
   const [undoStack, setUndoStack] = useState<UndoEntry[]>([]);
   const [todayFires, setTodayFires] = useState(initialStreak.todayFires);
   const [streakDays, setStreakDays] = useState(initialStreak.streakDays);
-  const [dictByTarget, setDictByTarget] = useState<Record<string, EnrichedPayload>>({});
+  const [dictByTarget, setDictByTarget] = useState<
+    Record<string, EnrichedPayload>
+  >({});
   const [exampleTranslation, setExampleTranslation] = useState("");
   const [translatingExample, setTranslatingExample] = useState(false);
   const dragRef = useRef({
@@ -200,7 +258,9 @@ export function LearningSession({
       const next = current + 1;
       // First time today hitting the goal → streak becomes at least 1 / +1 if continuing
       if (current < DAILY_FIRE_GOAL && next >= DAILY_FIRE_GOAL) {
-        setStreakDays((days) => Math.max(1, days + (initialStreak.todayGoalMet ? 0 : 1)));
+        setStreakDays((days) =>
+          Math.max(1, days + (initialStreak.todayGoalMet ? 0 : 1))
+        );
       }
       return next;
     });
@@ -212,13 +272,17 @@ export function LearningSession({
 
   const cards = useMemo(
     () => allCards.filter((card) => matchesFilter(card, options.filter)),
-    [allCards, options.filter],
+    [allCards, options.filter]
   );
 
   const card = cards[index];
   const rate = options.slowAudio ? 0.65 : 0.92;
   const speakLang = accentToLang(options.accent);
-  const phonetic = usePhonetic(card?.target || "", card?.phonetic || null, options.showPronunciation);
+  const phonetic = usePhonetic(
+    card?.target || "",
+    card?.phonetic || null,
+    options.showPronunciation
+  );
   const enriched = card ? dictByTarget[card.target] : undefined;
 
   // Current word first, then example, then next cards — keep the open card warm.
@@ -250,7 +314,10 @@ export function LearningSession({
     const targets = allCards
       .slice(index, index + 3)
       .map((c) => c.target)
-      .filter((t) => t && !fetchedDict.current.has(t) && !enrichInflight.current.has(t));
+      .filter(
+        (t) =>
+          t && !fetchedDict.current.has(t) && !enrichInflight.current.has(t)
+      );
     if (!targets.length) return;
     let cancelled = false;
 
@@ -278,7 +345,9 @@ export function LearningSession({
       }
     })();
 
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, [allCards, index]);
 
   async function toggleExampleTranslation() {
@@ -307,7 +376,11 @@ export function LearningSession({
 
   const detailWord = useMemo(() => {
     if (!card) return null;
-    const usage = (card.usage_note || "").split("\n").map((line) => line.trim()).filter(Boolean)[0] || null;
+    const usage =
+      (card.usage_note || "")
+        .split("\n")
+        .map((line) => line.trim())
+        .filter(Boolean)[0] || null;
     return {
       target: card.target,
       definition: card.definition,
@@ -359,13 +432,19 @@ export function LearningSession({
     const reviewed = card;
     const reviewedId = card.id;
     setExiting(result === "correct" ? "right" : "left");
-    setDragX(result === "correct" ? window.innerWidth + 80 : -(window.innerWidth + 80));
+    setDragX(
+      result === "correct" ? window.innerWidth + 80 : -(window.innerWidth + 80)
+    );
 
     // Fire-and-forget: the next card never waits for the network.
     void fetch("/api/reviews", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ cardId: reviewedId, result, direction: "target_to_native" }),
+      body: JSON.stringify({
+        cardId: reviewedId,
+        result,
+        direction: "target_to_native",
+      }),
     })
       .then((response) => {
         if (!response.ok) throw new Error();
@@ -403,7 +482,8 @@ export function LearningSession({
     if (exiting) return;
     // Don't capture swipe when tapping speaker / icons — otherwise click never fires and the card flips.
     const target = event.target as HTMLElement | null;
-    if (target?.closest("button, a, input, textarea, select, .speak-btn")) return;
+    if (target?.closest("button, a, input, textarea, select, .speak-btn"))
+      return;
     event.currentTarget.setPointerCapture(event.pointerId);
     const now = performance.now();
     dragRef.current = {
@@ -441,14 +521,25 @@ export function LearningSession({
   if (!card) {
     return (
       <div className="flex min-h-[70vh] flex-col items-center justify-center text-center">
-        <div className="flex h-20 w-20 items-center justify-center rounded-3xl bg-accent/10 text-accent"><Check size={38} /></div>
+        <div className="flex h-20 w-20 items-center justify-center rounded-3xl bg-accent/10 text-accent">
+          <Check size={38} />
+        </div>
         <h1 className="mt-6 text-2xl font-bold">{t(language, "dailyDone")}</h1>
-        <p className="mt-2 max-w-xs text-muted">{t(language, "dailyDoneHint")}</p>
+        <p className="mt-2 max-w-xs text-muted">
+          {t(language, "dailyDoneHint")}
+        </p>
         <div className="mt-6 flex gap-3">
-          <button type="button" onClick={() => setOptionsOpen(true)} className="rounded-full border border-border bg-white px-5 py-2.5 text-sm font-medium text-[#555]">
-            <Settings size={18} className="mr-2 inline" />{language === "tr" ? "Seçenekler" : "Options"}
+          <button
+            type="button"
+            onClick={() => setOptionsOpen(true)}
+            className="rounded-full border border-border bg-white px-5 py-2.5 text-sm font-medium text-[#555]"
+          >
+            <Settings size={18} className="mr-2 inline" />
+            {language === "tr" ? "Seçenekler" : "Options"}
           </button>
-          <Link href="/" className="duo-btn !mt-0 w-40">{t(language, "home")}</Link>
+          <Link href="/" className="duo-btn !mt-0 w-40">
+            {t(language, "home")}
+          </Link>
         </div>
         <LearnOptionsModal
           open={optionsOpen}
@@ -464,12 +555,18 @@ export function LearningSession({
   return (
     <div className="mx-auto flex h-[calc(100dvh-1.5rem)] max-h-[calc(100dvh-1.5rem)] w-full max-w-[420px] flex-col overflow-hidden bg-[#F5F7FA] px-3 sm:px-4">
       <header className="flex items-center justify-between px-1 pb-1 pt-2">
-        <Link href="/" aria-label={t(language, "back")} className="flex h-10 w-10 items-center justify-start text-[#333]">
+        <Link
+          href="/"
+          aria-label={t(language, "back")}
+          className="flex h-10 w-10 items-center justify-start text-[#333]"
+        >
           <ChevronLeft size={30} strokeWidth={1.6} />
         </Link>
         <div
           className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-[15px] font-bold ${
-            streakDays > 0 ? "bg-[#FFE0B2] text-[#E65100]" : "bg-[#ECEFF1] text-[#90A4AE]"
+            streakDays > 0
+              ? "bg-[#FFE0B2] text-[#E65100]"
+              : "bg-[#ECEFF1] text-[#90A4AE]"
           }`}
           title={language === "tr" ? "Günlük streak" : "Daily streak"}
         >
@@ -488,7 +585,12 @@ export function LearningSession({
           onPointerUp={pointerUp}
           onPointerCancel={pointerUp}
           onClick={(event) => {
-            if ((event.target as HTMLElement | null)?.closest("button, a, .speak-btn, input, textarea")) return;
+            if (
+              (event.target as HTMLElement | null)?.closest(
+                "button, a, .speak-btn, input, textarea"
+              )
+            )
+              return;
             if (Math.abs(dragX) < 8 && !exiting) {
               onInteract?.();
               setFlipped((value) => {
@@ -501,13 +603,18 @@ export function LearningSession({
           style={{
             transform: `translateX(${dragX}px) rotate(${dragX / 28}deg)`,
             opacity: exiting ? 0 : 1,
-            transition: dragging ? "none" : "transform 160ms cubic-bezier(.2,.9,.3,1), opacity 160ms cubic-bezier(.2,.9,.3,1)",
+            transition: dragging
+              ? "none"
+              : "transform 160ms cubic-bezier(.2,.9,.3,1), opacity 160ms cubic-bezier(.2,.9,.3,1)",
           }}
           className="absolute inset-[10px] z-10 cursor-grab select-none touch-none active:cursor-grabbing"
         >
           <div
             className="relative h-full w-full [transform-style:preserve-3d]"
-            style={{ transform: flipped ? "rotateY(180deg)" : "rotateY(0deg)", transition: "transform 360ms cubic-bezier(.2,.75,.25,1)" }}
+            style={{
+              transform: flipped ? "rotateY(180deg)" : "rotateY(0deg)",
+              transition: "transform 360ms cubic-bezier(.2,.75,.25,1)",
+            }}
           >
             <div
               className={`absolute inset-0 flex flex-col overflow-hidden rounded-[24px] border border-[#E2E7ED] bg-white px-6 py-8 text-center shadow-[0_6px_22px_rgba(38,50,56,0.09)] [backface-visibility:hidden] ${flipped ? "pointer-events-none" : ""}`}
@@ -518,7 +625,12 @@ export function LearningSession({
                     <CardFaceIcon
                       iconKey={enriched?.iconKey}
                       target={card.target}
-                      meaningHint={enriched?.definition || enriched?.definitionTurkish || card.definition || card.translation}
+                      meaningHint={
+                        enriched?.definition ||
+                        enriched?.definitionTurkish ||
+                        card.definition ||
+                        card.translation
+                      }
                       partOfSpeech={enriched?.partOfSpeech}
                       size="front"
                     />
@@ -526,9 +638,15 @@ export function LearningSession({
                     <div className="h-10" aria-hidden />
                   )}
                   <div className={options.showImages ? "mt-8" : "mt-4"}>
-                    <CenteredWord text={card.target} rate={rate} lang={speakLang} />
+                    <CenteredWord
+                      text={card.target}
+                      rate={rate}
+                      lang={speakLang}
+                    />
                     <p className="mt-2 min-h-[18px] w-full text-center font-mono text-[13px] tracking-wide text-[#9AA3AD]">
-                      {options.showPronunciation && phonetic ? phonetic : "\u00A0"}
+                      {options.showPronunciation && phonetic
+                        ? phonetic
+                        : "\u00A0"}
                     </p>
                   </div>
                 </div>
@@ -545,7 +663,12 @@ export function LearningSession({
                     <CardFaceIcon
                       iconKey={enriched?.iconKey}
                       target={card.target}
-                      meaningHint={enriched?.definition || enriched?.definitionTurkish || card.definition || card.translation}
+                      meaningHint={
+                        enriched?.definition ||
+                        enriched?.definitionTurkish ||
+                        card.definition ||
+                        card.translation
+                      }
                       partOfSpeech={enriched?.partOfSpeech}
                       size="back"
                     />
@@ -557,7 +680,11 @@ export function LearningSession({
                 </div>
 
                 <div className="mt-2 w-full">
-                  <CenteredWord text={card.target} rate={rate} lang={speakLang} />
+                  <CenteredWord
+                    text={card.target}
+                    rate={rate}
+                    lang={speakLang}
+                  />
                 </div>
                 <p className="mt-0.5 min-h-[15px] w-full text-center font-mono text-[12px] tracking-wide text-[#9AA3AD]">
                   {options.showPronunciation && phonetic ? phonetic : "\u00A0"}
@@ -567,10 +694,17 @@ export function LearningSession({
 
                 <div className="max-h-[7.5rem] w-full min-h-0 overflow-y-auto">
                   {card.example ? (
-                    <ExampleLine example={card.example} target={card.target} rate={rate} lang={speakLang} />
+                    <ExampleLine
+                      example={card.example}
+                      target={card.target}
+                      rate={rate}
+                      lang={speakLang}
+                    />
                   ) : null}
                   {showExampleTranslation && exampleTranslation ? (
-                    <p className="mt-1.5 px-4 text-center text-[13px] leading-5 text-[#8A8A8A]">{exampleTranslation}</p>
+                    <p className="mt-1.5 px-4 text-center text-[13px] leading-5 text-[#8A8A8A]">
+                      {exampleTranslation}
+                    </p>
                   ) : null}
                 </div>
 
@@ -578,7 +712,9 @@ export function LearningSession({
                   cardId={card.id}
                   translating={translatingExample}
                   onDefinition={() => setDetailOpen(true)}
-                  onTranslation={() => { void toggleExampleTranslation(); }}
+                  onTranslation={() => {
+                    void toggleExampleTranslation();
+                  }}
                 />
               </div>
             </div>
@@ -587,7 +723,9 @@ export function LearningSession({
 
         <div
           className="pointer-events-none absolute -left-1 top-24 z-20 rounded-xl bg-red-500 px-3 py-2 text-xs font-bold text-white"
-          style={{ opacity: dragX < -20 ? Math.min(1, Math.abs(dragX) / 70) : 0 }}
+          style={{
+            opacity: dragX < -20 ? Math.min(1, Math.abs(dragX) / 70) : 0,
+          }}
         >
           {t(language, "studyAgain")}
         </div>
@@ -642,7 +780,11 @@ export function LearningSession({
         </Link>
       </div>
 
-      {message && <p role="alert" className="pb-2 text-center text-sm text-red-600">{message}</p>}
+      {message && (
+        <p role="alert" className="pb-2 text-center text-sm text-red-600">
+          {message}
+        </p>
+      )}
       <WordDetailModal
         open={detailOpen}
         onClose={() => setDetailOpen(false)}
@@ -691,11 +833,20 @@ function CardIcons({
   }
   return (
     <div
-      className="relative z-20 mt-3 flex shrink-0 items-center justify-center gap-3 text-[#64B5F6]"
+      className="relative z-20 mt-3 flex shrink-0 items-center justify-center gap-1 text-[#64B5F6]"
       onPointerDown={stop}
       onClick={stop}
     >
-      <button type="button" aria-label="Sözlük" onPointerDown={stop} onClick={(event) => { stop(event); onDefinition(); }} className="flex h-10 w-10 items-center justify-center transition active:scale-85">
+      <button
+        type="button"
+        aria-label="Sözlük"
+        onPointerDown={stop}
+        onClick={(event) => {
+          stop(event);
+          onDefinition();
+        }}
+        className="flex h-10 w-10 items-center justify-center transition active:scale-85"
+      >
         <BookOpen size={20} strokeWidth={1.7} />
       </button>
       <button
@@ -704,19 +855,38 @@ function CardIcons({
         aria-busy={translating || undefined}
         disabled={translating}
         onPointerDown={stop}
-        onClick={(event) => { stop(event); onTranslation(); }}
+        onClick={(event) => {
+          stop(event);
+          onTranslation();
+        }}
         className="flex h-10 w-10 items-center justify-center transition active:scale-85 disabled:opacity-70"
       >
         {translating ? (
-          <LoaderCircle size={20} strokeWidth={1.9} className="animate-spin text-[#64B5F6]" />
+          <LoaderCircle
+            size={20}
+            strokeWidth={1.9}
+            className="animate-spin text-[#64B5F6]"
+          />
         ) : (
           <Languages size={20} strokeWidth={1.7} />
         )}
       </button>
-      <Link href={`/cards/${cardId}`} aria-label="Yorum" onPointerDown={stop} onClick={stop} className="flex h-10 w-10 items-center justify-center transition active:scale-85">
+      <Link
+        href={`/cards/${cardId}`}
+        aria-label="Yorum"
+        onPointerDown={stop}
+        onClick={stop}
+        className="flex h-10 w-10 items-center justify-center transition active:scale-85"
+      >
         <MessageCircleMore size={20} strokeWidth={1.7} />
       </Link>
-      <Link href={`/cards/${cardId}/edit`} aria-label="Düzenle" onPointerDown={stop} onClick={stop} className="flex h-10 w-10 items-center justify-center transition active:scale-85">
+      <Link
+        href={`/cards/${cardId}/edit`}
+        aria-label="Düzenle"
+        onPointerDown={stop}
+        onClick={stop}
+        className="flex h-10 w-10 items-center justify-center transition active:scale-85"
+      >
         <Pencil size={20} strokeWidth={1.7} />
       </Link>
     </div>

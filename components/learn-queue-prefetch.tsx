@@ -3,10 +3,18 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { writeLearnCache } from "@/lib/learn-cache";
+import { writePracticeCache } from "@/lib/practice-cache";
 import type { LearnQueuePayload } from "@/lib/learn-types";
+import type { PracticeCard } from "@/lib/practice-types";
 
-/** Home page drops the learn queue into the client cache so START LEARNING paints the first card instantly. */
-export function LearnQueuePrefetch({ payload }: { payload: LearnQueuePayload }) {
+/** Home seeds learn + practice caches and prefetches hot routes for instant taps. */
+export function LearnQueuePrefetch({
+  payload,
+  practiceCards,
+}: {
+  payload: LearnQueuePayload;
+  practiceCards?: PracticeCard[];
+}) {
   const router = useRouter();
 
   useEffect(() => {
@@ -14,7 +22,13 @@ export function LearnQueuePrefetch({ payload }: { payload: LearnQueuePayload }) 
   }, [payload]);
 
   useEffect(() => {
+    if (practiceCards?.length) writePracticeCache(practiceCards);
+  }, [practiceCards]);
+
+  useEffect(() => {
     router.prefetch("/learn");
+    router.prefetch("/practice");
+    router.prefetch("/practice/test");
   }, [router]);
 
   return null;

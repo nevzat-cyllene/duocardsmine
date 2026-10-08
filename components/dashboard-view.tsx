@@ -116,7 +116,7 @@ export function DashboardView({ cards: initialCards, streakStats }: { cards: Car
       </section>
 
       <div className="flex w-full justify-center px-2">
-        <Link href="/learn" className="duo-btn w-[92%] max-w-md">
+        <Link href="/learn" prefetch className="duo-btn w-[92%] max-w-md">
           {t(language, "startLearning")}
         </Link>
       </div>

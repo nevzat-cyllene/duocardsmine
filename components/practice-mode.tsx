@@ -7,8 +7,9 @@ import { AskSession } from "@/components/ask-session";
 import { ListenSession } from "@/components/listen-session";
 import { RoleplaySession } from "@/components/roleplay-session";
 import { SpeakSession } from "@/components/speak-session";
-import { TestSession, type PracticeCard } from "@/components/test-session";
+import { TestSession } from "@/components/test-session";
 import { useLanguage } from "@/components/language-provider";
+import type { PracticeCard } from "@/lib/practice-types";
 
 export function PracticeMode({ mode, cards }: { mode: string; cards: PracticeCard[] }) {
   const [message, setMessage] = useState("");

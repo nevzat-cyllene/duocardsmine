@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect } from "react";
+import { useRouter } from "next/navigation";
 import { BookOpen, Coffee, Headphones, ListChecks, MessageCircle, Mic, PenLine, RotateCcw, Shuffle } from "lucide-react";
 import { useLanguage } from "@/components/language-provider";
 import { t } from "@/lib/i18n";
@@ -19,6 +21,7 @@ const modes = [
 
 export default function PracticePage() {
   const { language } = useLanguage();
+  const router = useRouter();
   const tr = language === "tr";
   const localized: Record<string, string> = {
     ASK: "Her şeyi eğitmene sor",
@@ -32,6 +35,14 @@ export default function PracticePage() {
     "SENTENCE BUILDER": "Doğal cümleler kur",
   };
 
+  useEffect(() => {
+    router.prefetch("/practice/test");
+    router.prefetch("/practice/ask");
+    router.prefetch("/practice/listen");
+    router.prefetch("/practice/speak");
+    router.prefetch("/practice/roleplay");
+  }, [router]);
+
   return (
     <div className="space-y-3">
       <header className="-mx-3 bg-white px-5 pb-4 pt-3 text-center shadow-sm">
@@ -43,6 +54,7 @@ export default function PracticePage() {
           <Link
             href={`/practice/${title.toLowerCase().replaceAll(" ", "-")}`}
             key={title}
+            prefetch
             className="flex items-center gap-4 rounded-[16px] bg-white px-4 py-3.5 shadow-soft transition active:scale-[.99]"
           >
             <div className="flex h-[64px] w-[64px] shrink-0 items-center justify-center rounded-full bg-[#E8F5E9]">

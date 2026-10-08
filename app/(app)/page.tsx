@@ -31,10 +31,18 @@ export default async function DashboardPage() {
     state: stateById.get(card.id) || "NEW",
   }));
 
+  const practiceCards = cards.map((card) => ({
+    id: card.id,
+    target: card.target,
+    translation: card.translation,
+    example: card.example,
+    example_translation: card.example_translation,
+  }));
+
   return (
     <>
       <AutoImportDuo />
-      <LearnQueuePrefetch payload={learnPayload} />
+      <LearnQueuePrefetch payload={learnPayload} practiceCards={practiceCards} />
       <DashboardView cards={dashboardCards} streakStats={learnPayload.streakStats} />
     </>
   );
