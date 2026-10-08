@@ -6,6 +6,7 @@ import { BarChart3, ChevronDown, Palette } from "lucide-react";
 import { useLanguage } from "@/components/language-provider";
 import { MyCardsPanel } from "@/components/my-cards-panel";
 import { HomeHero } from "@/components/home-hero";
+import { AppWordmark } from "@/components/app-logo";
 import { useTheme } from "next-themes";
 import { t } from "@/lib/i18n";
 import type { StreakStats } from "@/lib/streak";
@@ -47,6 +48,9 @@ export function DashboardView({ cards: initialCards, streakStats }: { cards: Car
 
   return (
     <div className="space-y-4">
+      <div className="px-1 pt-0.5">
+        <AppWordmark />
+      </div>
       <header className="flex items-center justify-between px-1 py-1">
         <button
           type="button"

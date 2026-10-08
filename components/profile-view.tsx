@@ -3,6 +3,7 @@
 import { Settings2, ShieldCheck } from "lucide-react";
 import { LogoutButton } from "@/components/logout-button";
 import { useLanguage } from "@/components/language-provider";
+import { AppLogo } from "@/components/app-logo";
 import { t } from "@/lib/i18n";
 
 type ProfileData = {
@@ -25,8 +26,8 @@ export function ProfileView({ profile }: { profile: ProfileData }) {
       </header>
       <div className="app-card p-5">
         <div className="flex items-center gap-4">
-          <div className="flex h-14 w-14 items-center justify-center rounded-full bg-accent text-xl font-bold text-white">
-            {profile.email?.[0]?.toUpperCase() ?? "W"}
+          <div className="flex h-14 w-14 items-center justify-center rounded-full bg-white ring-1 ring-[#E3E8EF]">
+            <AppLogo size={36} />
           </div>
           <div className="min-w-0">
             <p className="truncate font-semibold">{profile.email ?? (tr ? "Oturum bulunamadı" : "Not signed in")}</p>
