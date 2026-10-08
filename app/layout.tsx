@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Roboto } from "next/font/google";
 import "./globals.css";
 import { ThemeProvider } from "@/components/theme-provider";
+import { PwaUpdater } from "@/components/pwa-updater";
 
 const roboto = Roboto({
   subsets: ["latin", "latin-ext"],
@@ -45,11 +46,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       </head>
       <body className="font-sans">
         <ThemeProvider>{children}</ThemeProvider>
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `if('serviceWorker' in navigator){window.addEventListener('load',()=>{navigator.serviceWorker.register('/sw.js',{scope:'/'}).catch(()=>{});});}`,
-          }}
-        />
+        <PwaUpdater />
       </body>
     </html>
   );
