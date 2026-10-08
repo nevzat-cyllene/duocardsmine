@@ -3,6 +3,7 @@ import { accentToLang, readLearnOptions, type Accent } from "@/lib/learn-options
 let cachedVoice: SpeechSynthesisVoice | null | undefined;
 let cachedAccent: Accent | null = null;
 let currentAudio: HTMLAudioElement | null = null;
+let currentBufferSource: AudioBufferSourceNode | null = null;
 let unlockAudio: HTMLAudioElement | null = null;
 let speakToken = 0;
 let audioUnlocked = false;
@@ -172,6 +173,10 @@ function stopAll() {
     currentAudio.pause();
     try { currentAudio.src = ""; } catch { /* ignore */ }
     currentAudio = null;
+  }
+  if (currentBufferSource) {
+    try { currentBufferSource.stop(); } catch { /* ignore */ }
+    currentBufferSource = null;
   }
 }
 
@@ -344,6 +349,91 @@ function playBlobUrlAwait(
   });
 }
 
+type AudioCtxCtor = typeof AudioContext;
+
+function getAudioCtxCtor(): AudioCtxCtor | null {
+  if (typeof window === "undefined") return null;
+  return (
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext?: AudioCtxCtor }).webkitAudioContext ||
+    null
+  );
+}
+
+/** Trim neural TTS pad so cloze blanks don't sit inside a long silent hole. */
+function trimBounds(buffer: AudioBuffer, threshold = 0.018) {
+  const data = buffer.getChannelData(0);
+  let start = 0;
+  let end = data.length - 1;
+  while (start < data.length && Math.abs(data[start]) < threshold) start += 1;
+  while (end > start && Math.abs(data[end]) < threshold) end -= 1;
+  const pad = Math.floor(buffer.sampleRate * 0.012);
+  start = Math.max(0, start - pad);
+  end = Math.min(data.length - 1, end + pad);
+  return { offset: start / buffer.sampleRate, duration: Math.max(0.04, (end - start) / buffer.sampleRate) };
+}
+
+/** Cloze-only playback: skip leading/trailing silence on each spoken chunk. */
+function playBlobUrlTight(
+  url: string,
+  token: number,
+  value: string,
+  options?: { lang?: string; rate?: number },
+  accent?: Accent,
+): Promise<void> {
+  return new Promise((resolve) => {
+    if (token !== speakToken) {
+      resolve();
+      return;
+    }
+    const Ctor = getAudioCtxCtor();
+    if (!Ctor) {
+      void playBlobUrlAwait(url, token, value, options, accent).then(resolve);
+      return;
+    }
+
+    void (async () => {
+      let ctx: AudioContext | null = null;
+      try {
+        const response = await fetch(url);
+        const raw = await response.arrayBuffer();
+        if (token !== speakToken) {
+          resolve();
+          return;
+        }
+        ctx = new Ctor();
+        const buffer = await ctx.decodeAudioData(raw.slice(0));
+        if (token !== speakToken) {
+          void ctx.close().catch(() => undefined);
+          resolve();
+          return;
+        }
+        const { offset, duration } = trimBounds(buffer);
+        const rate = playbackRate(options);
+        const source = ctx.createBufferSource();
+        source.buffer = buffer;
+        source.playbackRate.value = rate;
+        source.connect(ctx.destination);
+        currentBufferSource = source;
+        let settled = false;
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          if (currentBufferSource === source) currentBufferSource = null;
+          void ctx?.close().catch(() => undefined);
+          resolve();
+        };
+        source.onended = finish;
+        source.start(0, offset, duration);
+        window.setTimeout(finish, Math.ceil((duration / rate) * 1000) + 80);
+      } catch {
+        void ctx?.close().catch(() => undefined);
+        void playBlobUrlAwait(url, token, value, options, accent).then(resolve);
+      }
+    })();
+  });
+}
+
 /** Short water-drop blip for cloze blanks — never speak the answer. */
 function playDropBeep(token: number): Promise<void> {
   return new Promise((resolve) => {
@@ -352,27 +442,32 @@ function playDropBeep(token: number): Promise<void> {
       return;
     }
     try {
-      const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      const ctx = new Ctx();
+      const Ctor = getAudioCtxCtor();
+      if (!Ctor) {
+        resolve();
+        return;
+      }
+      const ctx = new Ctor();
       const now = ctx.currentTime;
       const master = ctx.createGain();
+      // Tight blip (~70ms) — previous 160–180ms felt like a long blank hole.
       master.gain.setValueAtTime(0.0001, now);
-      master.gain.exponentialRampToValueAtTime(0.22, now + 0.012);
-      master.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
+      master.gain.exponentialRampToValueAtTime(0.2, now + 0.006);
+      master.gain.exponentialRampToValueAtTime(0.0001, now + 0.07);
       master.connect(ctx.destination);
 
       const osc = ctx.createOscillator();
       osc.type = "sine";
-      osc.frequency.setValueAtTime(880, now);
-      osc.frequency.exponentialRampToValueAtTime(420, now + 0.14);
+      osc.frequency.setValueAtTime(920, now);
+      osc.frequency.exponentialRampToValueAtTime(480, now + 0.06);
       osc.connect(master);
       osc.start(now);
-      osc.stop(now + 0.16);
+      osc.stop(now + 0.07);
 
       window.setTimeout(() => {
         void ctx.close().catch(() => undefined);
         resolve();
-      }, 180);
+      }, 85);
     } catch {
       resolve();
     }
@@ -384,23 +479,25 @@ async function speakSegment(
   token: number,
   options?: { lang?: string; rate?: number },
   accent?: Accent,
+  tight = false,
 ) {
   if (!value || token !== speakToken) return;
   const cached = audioUrlCache.get(cacheKeyFor(value, accent || resolveAccent(options)));
   const resolvedAccent = accent || resolveAccent(options);
+  const play = tight ? playBlobUrlTight : playBlobUrlAwait;
   if (cached) {
-    await playBlobUrlAwait(cached, token, value, options, resolvedAccent);
+    await play(cached, token, value, options, resolvedAccent);
     return;
   }
   const url = await fetchNeuralUrl(value, resolvedAccent);
   if (token !== speakToken) return;
   if (url) {
-    await playBlobUrlAwait(url, token, value, options, resolvedAccent);
+    await play(url, token, value, options, resolvedAccent);
     return;
   }
   speakBrowserFallback(value, options, resolvedAccent);
   await new Promise<void>((resolve) => {
-    window.setTimeout(resolve, Math.min(4000, Math.max(600, value.length * 55)));
+    window.setTimeout(resolve, Math.min(tight ? 1800 : 4000, Math.max(tight ? 280 : 600, value.length * (tight ? 42 : 55))));
   });
 }
 
@@ -451,7 +548,8 @@ export function speakClozePrompt(
     for (let i = 0; i < parts.length; i += 1) {
       if (token !== speakToken) return;
       const segment = spokenText(parts[i] || "");
-      if (segment) await speakSegment(segment, token, options, accent);
+      // tight=true trims TTS silence pads so the blank beep isn't surrounded by a long hole
+      if (segment) await speakSegment(segment, token, options, accent, true);
       if (i < parts.length - 1) {
         if (token !== speakToken) return;
         await playDropBeep(token);
