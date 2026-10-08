@@ -2,7 +2,7 @@
 
 import { FormEvent, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Languages, Plus, Send } from "lucide-react";
+import { ArrowLeft, Languages, LoaderCircle, Plus, Send } from "lucide-react";
 import { MammothAvatar } from "@/components/mammoth-avatar";
 import { PracticeChatShell } from "@/components/practice-chat-shell";
 import { SpeakButton } from "@/components/speak-button";
@@ -244,6 +244,8 @@ export function RoleplaySession({ cards }: { cards: PracticeCard[] }) {
                   <button
                     type="button"
                     aria-label="Translate"
+                    aria-busy={bubble.translating || undefined}
+                    disabled={bubble.translating}
                     onClick={() => {
                       void (async () => {
                         const opening = !bubble.showTranslation;
@@ -269,17 +271,19 @@ export function RoleplaySession({ cards }: { cards: PracticeCard[] }) {
                         );
                       })();
                     }}
-                    className="transition active:scale-85"
+                    className="flex h-[18px] w-[18px] items-center justify-center transition active:scale-85 disabled:opacity-70"
                   >
-                    <Languages size={18} />
+                    {bubble.translating ? (
+                      <LoaderCircle size={18} strokeWidth={2} className="animate-spin text-[#64B5F6]" />
+                    ) : (
+                      <Languages size={18} />
+                    )}
                   </button>
                 </div>
               </div>
-              {bubble.showTranslation && (
+              {bubble.showTranslation && !bubble.translating && (
                 <div className="border-t border-[#E3F2FD] bg-[#F5FAFF] px-3.5 py-2.5 text-[13px] text-[#555]">
-                  {bubble.translating
-                    ? (language === "tr" ? "Çeviriliyor…" : "Translating…")
-                    : (bubble.translation || (language === "tr" ? "Çeviri bulunamadı." : "No translation."))}
+                  {bubble.translation || (language === "tr" ? "Çeviri bulunamadı." : "No translation.")}
                 </div>
               )}
             </div>
