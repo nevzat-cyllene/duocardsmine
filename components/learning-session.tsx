@@ -41,17 +41,18 @@ function matchesFilter(card: Card, filter: CardFilter) {
 function ExampleLine({ example, target, rate, lang }: { example: string; target: string; rate: number; lang: string }) {
   const parts = highlightTarget(example, spokenText(target));
   return (
-    <div className="flex w-full items-center justify-center px-3">
-      <div className="inline-flex max-w-[22rem] items-start justify-center gap-1.5">
+    <div className="flex w-full justify-center px-3">
+      {/* Speaker pinned to the first line start; text wraps beside it */}
+      <div className="flex w-full max-w-[22rem] items-start gap-2">
         <SpeakButton
           text={example}
-          size={15}
+          size={20}
           className="mt-[2px] shrink-0 text-[#64B5F6]"
           label="Cümleyi dinle"
           rate={rate}
           lang={lang}
         />
-        <p className="min-w-0 text-center text-[14.5px] font-medium leading-[1.5] tracking-[-0.01em] text-[#4A4A4A]">
+        <p className="min-w-0 flex-1 text-left text-[14.5px] font-medium leading-[1.5] tracking-[-0.01em] text-[#4A4A4A]">
           {parts.map((part, index) => (
             <span key={`${part.text}-${index}`} className={part.highlight ? "font-bold text-[#E08A3C]" : undefined}>
               {part.text}
