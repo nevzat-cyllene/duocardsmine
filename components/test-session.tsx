@@ -74,7 +74,8 @@ function sanitizeBlankedTranslation(text: string, answerEn: string, answerTr: st
   for (const piece of answerPieces(answerEn, answerTr)) {
     const esc = escapeRegExp(piece);
     out = out.replace(new RegExp(`[\\(\\{]\\s*${esc}\\s*[\\)\\}]`, "ig"), BLANK);
-    out = out.replace(new RegExp(esc, "ig"), BLANK);
+    // Blank the gloss/answer plus any attached letters (özellikleri → ____, traits → ____).
+    out = out.replace(new RegExp(`${esc}[a-zA-ZçğıöşüÇĞİÖŞÜ]*`, "ig"), BLANK);
   }
 
   // ____ (gloss) / (gloss) ____ → ____
@@ -124,38 +125,11 @@ async function translateText(text: string) {
 }
 
 /**
- * Translate cloze without sending a blank token (those become [] in MyMemory).
- * Split on ____, translate each side, rejoin with ____ only.
+ * Always translate the complete English sentence first, then blank only the
+ * answer's Turkish (or English leak). Never split-translate around ____ —
+ * that produced nonsense like "biri ____ s onun…".
  */
-async function translateKeepingBlanks(text: string, answerEn: string, answerTr: string | null) {
-  const parts = text.split(/_{2,}/);
-  if (parts.length <= 1) {
-    const translated = await translateText(text);
-    return translated ? sanitizeBlankedTranslation(translated, answerEn, answerTr) : "";
-  }
-
-  const translatedParts = await Promise.all(
-    parts.map(async (part) => {
-      const clean = part.trim();
-      if (!clean) return "";
-      return translateText(clean);
-    }),
-  );
-
-  let out = "";
-  for (let i = 0; i < translatedParts.length; i += 1) {
-    if (i > 0) {
-      out = out.replace(/\s+$/, "");
-      out += out ? ` ${BLANK} ` : `${BLANK} `;
-    }
-    const piece = translatedParts[i];
-    if (piece) out += piece;
-  }
-
-  return sanitizeBlankedTranslation(out.trim(), answerEn, answerTr);
-}
-
-async function resolveQuestionTranslations(card: PracticeCard, prompt: string) {
+async function resolveQuestionTranslations(card: PracticeCard, _prompt: string) {
   const answerTr = (card.translation || "").trim() || null;
   const storedFull = (card.example_translation || "").trim();
 
@@ -164,23 +138,13 @@ async function resolveQuestionTranslations(card: PracticeCard, prompt: string) {
     full = await translateText(fullExample(card));
   }
 
-  let blank = await translateKeepingBlanks(prompt, card.target, answerTr);
-  if (!blank && full) {
-    blank = sanitizeBlankedTranslation(full, card.target, answerTr);
-  }
-  if (blank) {
-    blank = sanitizeBlankedTranslation(blank, card.target, answerTr);
-  }
-  if (full && !blank) {
-    blank = sanitizeBlankedTranslation(full, card.target, answerTr);
-  }
-
-  // Final hard guarantee: no brackets / answer words in the shown TR cloze.
-  if (blank) blank = sanitizeBlankedTranslation(blank, card.target, answerTr);
+  const blank = full
+    ? sanitizeBlankedTranslation(full, card.target, answerTr)
+    : "";
 
   return {
     blank: blank || null,
-    full: full || blank || null,
+    full: full || null,
   };
 }
 
