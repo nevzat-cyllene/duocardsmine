@@ -392,8 +392,8 @@ export function TestSession({ cards }: { cards: PracticeCard[] }) {
         <button type="button" aria-label="Settings" className="text-[#555]"><Settings size={20} strokeWidth={1.7} /></button>
       </header>
 
-      {/* Single top-down stream — no sticky bottom panel / right answer rail */}
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pb-4 pt-1">
+      {/* Touch-scroll only — hide the visible scrollbar gutter */}
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pb-4 pt-1 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
         {chat.map((item) => {
           if (item.kind === "question") {
             const shown = displayQuestionTranslation(item);
@@ -495,8 +495,8 @@ export function TestSession({ cards }: { cards: PracticeCard[] }) {
               </div>
             </div>
 
-            <div className="space-y-2 pl-12">
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-[#A0AEC0]">
+            <div className="flex w-full flex-col items-end gap-2">
+              <p className="w-full text-right text-[11px] font-semibold uppercase tracking-wide text-[#A0AEC0]">
                 {t(language, "selectAnswer")}
                 <span className="ml-2 font-normal normal-case tracking-normal text-muted">
                   · {t(language, "remaining")}: {remaining}
@@ -507,7 +507,7 @@ export function TestSession({ cards }: { cards: PracticeCard[] }) {
                   key={`${option}-${index}`}
                   type="button"
                   onClick={() => { choose(option); }}
-                  className="w-full rounded-[14px] border border-[#E2E8F0] bg-white px-4 py-3.5 text-left text-[16px] leading-snug text-[#333] shadow-sm transition active:scale-[.98]"
+                  className="w-auto max-w-[88%] rounded-[14px] border border-[#E2E8F0] bg-white px-4 py-3.5 text-right text-[16px] leading-snug text-[#333] shadow-sm transition active:scale-[.98]"
                 >
                   {option}
                 </button>
