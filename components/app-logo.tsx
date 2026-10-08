@@ -7,7 +7,8 @@ type AppLogoProps = {
 /**
  * Plain <img> (not next/image) so login/PWA never depend on the image optimizer
  * or auth middleware blocking /brand/*.
- * Uses /icons/logo.png only for UI — does not touch PWA manifest icons.
+ * Uses /icons/logo.png only for UI — does not touch PWA manifest install config.
+ * object-contain keeps the full mark (never crops).
  */
 export function AppLogo({ size = 40, className = "", priority = false }: AppLogoProps) {
   return (
@@ -20,16 +21,16 @@ export function AppLogo({ size = 40, className = "", priority = false }: AppLogo
       decoding="async"
       {...(priority ? { fetchPriority: "high" as const } : {})}
       className={`object-contain ${className}`}
-      style={{ width: size, height: size }}
+      style={{ width: size, height: size, objectFit: "contain" }}
     />
   );
 }
 
-/** Compact auth mark — small, square, never a full-bleed hero crop. */
+/** Compact auth mark — full logo visible, no hero crop. */
 export function AuthBrandLogo({ priority = false }: { priority?: boolean }) {
   return (
-    <div className="mx-auto flex h-16 w-16 items-center justify-center">
-      <AppLogo size={64} priority={priority} />
+    <div className="mx-auto flex h-[72px] w-[72px] items-center justify-center overflow-visible">
+      <AppLogo size={72} priority={priority} />
     </div>
   );
 }
