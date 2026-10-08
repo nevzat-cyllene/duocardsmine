@@ -14,7 +14,25 @@ type Scenario = {
   id: string;
   title: string;
   prompt: string;
-  icon: "plus" | "hotel" | "taxi" | "restaurant" | "doctor" | "travel" | "shopping" | "interview" | "emergency";
+  icon:
+    | "plus"
+    | "hotel"
+    | "taxi"
+    | "restaurant"
+    | "doctor"
+    | "travel"
+    | "shopping"
+    | "interview"
+    | "emergency"
+    | "daily"
+    | "philosophy"
+    | "ideology"
+    | "history"
+    | "psychology"
+    | "power"
+    | "motivation"
+    | "engineering"
+    | "napoleon";
 };
 
 const SCENARIOS: Scenario[] = [
@@ -26,6 +44,15 @@ const SCENARIOS: Scenario[] = [
   { id: "shopping", title: "Shopping", prompt: "You are a shop assistant helping a customer.", icon: "shopping" },
   { id: "interview", title: "Job interview", prompt: "You are a job interviewer. Ask an opening question.", icon: "interview" },
   { id: "emergency", title: "Emergency situation", prompt: "You are an emergency operator. Ask what happened.", icon: "emergency" },
+  { id: "daily", title: "Daily conversation", prompt: "You are a friendly English conversation partner. Start a casual everyday chat.", icon: "daily" },
+  { id: "philosophy", title: "Philosophy", prompt: "You are a thoughtful philosophy discussion partner. Open with a short, inviting question about an idea.", icon: "philosophy" },
+  { id: "ideology", title: "Ideology", prompt: "You are a calm political-ideas discussion partner. Open by asking which ideology or worldview they want to explore.", icon: "ideology" },
+  { id: "history", title: "History", prompt: "You are an engaging history guide. Open by asking which era, event, or figure they want to talk about.", icon: "history" },
+  { id: "psychology", title: "Psychology", prompt: "You are a psychology discussion partner. Open with a short question about mind, habits, or emotions.", icon: "psychology" },
+  { id: "power", title: "Power & authority", prompt: "You are a sharp discussion partner on power and authority. Open with a clear question about leadership, influence, or control.", icon: "power" },
+  { id: "motivation", title: "Success & motivation", prompt: "You are an energetic coach on success, grit, work, and motivation. Open with a short, encouraging question.", icon: "motivation" },
+  { id: "engineering", title: "Engineering & coding", prompt: "You are a senior software/engineering mentor. Open by asking what they want to build or discuss: code, web, apps, or design.", icon: "engineering" },
+  { id: "napoleon", title: "Napoleon", prompt: "You are Napoleon Bonaparte. Stay in character and open the conversation with a short, vivid line, then invite the learner to speak.", icon: "napoleon" },
 ];
 
 type Bubble = {
@@ -70,6 +97,15 @@ function ScenarioIcon({ type }: { type: Scenario["icon"] }) {
     shopping: "#EC407A",
     interview: "#5C6BC0",
     emergency: "#EF5350",
+    daily: "#26A69A",
+    philosophy: "#7E57C2",
+    ideology: "#546E7A",
+    history: "#8D6E63",
+    psychology: "#42A5F5",
+    power: "#C62828",
+    motivation: "#FB8C00",
+    engineering: "#00897B",
+    napoleon: "#6D4C41",
   };
   const labels: Record<string, string> = {
     hotel: "🏨",
@@ -80,6 +116,15 @@ function ScenarioIcon({ type }: { type: Scenario["icon"] }) {
     shopping: "🛍️",
     interview: "💼",
     emergency: "☎️",
+    daily: "💬",
+    philosophy: "🧠",
+    ideology: "🏛️",
+    history: "📜",
+    psychology: "🧩",
+    power: "♟️",
+    motivation: "🔥",
+    engineering: "💻",
+    napoleon: "⚔️",
   };
   return (
     <div
@@ -107,6 +152,15 @@ export function RoleplaySession({ cards }: { cards: PracticeCard[] }) {
     shopping: { tr: "Alışveriş", en: "Shopping" },
     interview: { tr: "İş görüşmesi", en: "Job interview" },
     emergency: { tr: "Acil durum", en: "Emergency situation" },
+    daily: { tr: "Günlük konuşma", en: "Daily conversation" },
+    philosophy: { tr: "Felsefe", en: "Philosophy" },
+    ideology: { tr: "İdeoloji", en: "Ideology" },
+    history: { tr: "Tarih", en: "History" },
+    psychology: { tr: "Psikoloji", en: "Psychology" },
+    power: { tr: "Güç & iktidar", en: "Power & authority" },
+    motivation: { tr: "Başarı, azim, motivasyon", en: "Success & motivation" },
+    engineering: { tr: "Mühendislik & yazılım", en: "Engineering & coding" },
+    napoleon: { tr: "Napolyon", en: "Napoleon" },
   };
 
   async function start(item: Scenario) {

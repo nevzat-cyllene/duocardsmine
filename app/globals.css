@@ -45,6 +45,12 @@ body {
 }
 button, input, textarea { font: inherit; }
 
+.scrollbar-none {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.scrollbar-none::-webkit-scrollbar { display: none; }
+
 @layer components {
   .app-card { @apply rounded-[16px] border border-border bg-surface shadow-soft; }
   .duo-card { @apply rounded-[16px] bg-white shadow-soft; }
