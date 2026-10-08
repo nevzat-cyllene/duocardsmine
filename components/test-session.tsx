@@ -17,24 +17,110 @@ export type PracticeCard = {
 };
 
 type ChatItem =
-  | { id: string; kind: "question"; prompt: string; speakText: string; translation: string | null; showTranslation: boolean }
+  | {
+      id: string;
+      kind: "question";
+      prompt: string;
+      speakText: string;
+      translationBlank: string | null;
+      translationFull: string | null;
+      revealAnswer: boolean;
+      showTranslation: boolean;
+    }
   | { id: string; kind: "answer"; text: string }
-  | { id: string; kind: "feedback"; correct: boolean; correctAnswer: string; showTranslation: boolean };
+  | {
+      id: string;
+      kind: "feedback";
+      correct: boolean;
+      correctAnswer: string;
+      translationBlank: string | null;
+      translationFull: string | null;
+      showTranslation: boolean;
+    };
 
 /** Intervening questions before a card can return (mirrors learn SRS boxes, session-scale). */
 const RETURN_AFTER = [2, 3, 5, 8, 12, 18, 24];
+const BLANK_TOKEN = "⟦BLANK⟧";
 
 type CardSchedule = { box: number; dueStep: number };
 
+function escapeRegExp(value: string) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 function blankExample(card: PracticeCard) {
   const example = card.example || `Please use the word "${card.target}" in this sentence.`;
-  const escaped = card.target.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const blanked = example.replace(new RegExp(escaped, "ig"), "___");
+  const blanked = example.replace(new RegExp(escapeRegExp(card.target), "ig"), "___");
   return blanked.includes("___") ? blanked : `___ — ${example}`;
 }
 
-function questionTranslation(card: PracticeCard) {
-  return card.example_translation || card.translation || null;
+function fullExample(card: PracticeCard) {
+  return card.example || `Please use the word "${card.target}" in this sentence.`;
+}
+
+/** Strip the answer (EN + TR gloss) from a Turkish sentence so the blank stays hidden. */
+function blankAnswerInText(text: string, answerEn: string, answerTr: string | null) {
+  let out = text;
+  const pieces = [answerTr, answerEn].filter((value): value is string => Boolean(value && value.trim()));
+  for (const piece of pieces) {
+    out = out.replace(new RegExp(escapeRegExp(piece.trim()), "ig"), "___");
+  }
+  return out.replace(/\s{2,}/g, " ").replace(/\s+([,.!?])/g, "$1").trim();
+}
+
+async function translateText(text: string) {
+  const clean = text.trim();
+  if (!clean) return "";
+  try {
+    const response = await fetch("/api/translate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: clean.slice(0, 200), from: "en", to: "tr" }),
+    });
+    const data = await response.json();
+    return String(data.translation || "").trim();
+  } catch {
+    return "";
+  }
+}
+
+/** Translate while keeping ___ blanks (never invents the answer into the blank). */
+async function translateKeepingBlanks(text: string) {
+  const masked = text.replace(/_{2,}|___+/g, BLANK_TOKEN);
+  const translated = await translateText(masked);
+  if (!translated) return "";
+  return translated
+    .replace(new RegExp(escapeRegExp(BLANK_TOKEN), "g"), "___")
+    .replace(/\[\s*BLANK\s*\]/gi, "___")
+    .replace(/\(\s*BLANK\s*\)/gi, "___")
+    .trim();
+}
+
+async function resolveQuestionTranslations(card: PracticeCard, prompt: string) {
+  const answerTr = (card.translation || "").trim() || null;
+  const storedFull = (card.example_translation || "").trim();
+
+  let full = storedFull;
+  if (!full) {
+    full = await translateText(fullExample(card));
+  }
+
+  // Prefer translating the blanked English prompt so the blank stays a blank.
+  let blank = await translateKeepingBlanks(prompt);
+  if (!blank && full) {
+    blank = blankAnswerInText(full, card.target, answerTr);
+  }
+  if (blank && answerTr) {
+    blank = blankAnswerInText(blank, card.target, answerTr);
+  }
+  if (full && !blank) {
+    blank = blankAnswerInText(full, card.target, answerTr);
+  }
+
+  return {
+    blank: blank || null,
+    full: full || blank || null,
+  };
 }
 
 function buildOptions(cards: PracticeCard[], current: PracticeCard) {
@@ -63,7 +149,6 @@ function pickNextCard(
     const bDue = schedule[b.id]?.dueStep ?? 0;
     const aBox = schedule[a.id]?.box ?? 0;
     const bBox = schedule[b.id]?.box ?? 0;
-    // Earlier due first; never-seen (no schedule) ties with dueStep 0 but prefer lower box.
     if (aDue !== bDue) return aDue - bDue;
     return aBox - bBox;
   });
@@ -75,12 +160,24 @@ function pickNextCard(
   return anyOther || ranked[0] || null;
 }
 
+function displayQuestionTranslation(item: {
+  revealAnswer: boolean;
+  translationBlank: string | null;
+  translationFull: string | null;
+}) {
+  if (item.revealAnswer) return item.translationFull || item.translationBlank;
+  return item.translationBlank || null;
+}
+
 export function TestSession({ cards }: { cards: PracticeCard[] }) {
   const { language } = useLanguage();
   const pool = useMemo(() => cards.filter((card) => card.target), [cards]);
   const [remaining, setRemaining] = useState(Math.min(10, Math.max(pool.length, 1)));
   const [chat, setChat] = useState<ChatItem[]>([]);
   const [activeShowTranslation, setActiveShowTranslation] = useState(false);
+  const [activeBlankTr, setActiveBlankTr] = useState<string | null>(null);
+  const [activeFullTr, setActiveFullTr] = useState<string | null>(null);
+  const [translating, setTranslating] = useState(false);
   const [locked, setLocked] = useState(false);
   const [step, setStep] = useState(0);
   const [schedule, setSchedule] = useState<Record<string, CardSchedule>>({});
@@ -88,6 +185,7 @@ export function TestSession({ cards }: { cards: PracticeCard[] }) {
   const [currentId, setCurrentId] = useState<string | null>(null);
   const started = useRef(false);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
+  const translationCache = useRef<Record<string, { blank: string | null; full: string | null }>>({});
 
   useEffect(() => {
     if (started.current || !pool.length) return;
@@ -98,15 +196,51 @@ export function TestSession({ cards }: { cards: PracticeCard[] }) {
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [chat.length, locked]);
+  }, [chat.length, locked, activeShowTranslation]);
 
   const current = pool.find((card) => card.id === currentId) || null;
   const prompt = current ? blankExample(current) : "";
-  const currentTranslation = current ? questionTranslation(current) : null;
   const options = useMemo(
     () => (current ? buildOptions(pool, current) : []),
     [current, pool],
   );
+
+  // Prefetch blanked sentence translation for the active question (never the bare word gloss).
+  useEffect(() => {
+    if (!current) {
+      setActiveBlankTr(null);
+      setActiveFullTr(null);
+      setActiveShowTranslation(false);
+      return;
+    }
+    setActiveShowTranslation(false);
+    const cached = translationCache.current[current.id];
+    if (cached) {
+      setActiveBlankTr(cached.blank);
+      setActiveFullTr(cached.full);
+      return;
+    }
+    let cancelled = false;
+    setTranslating(true);
+    void resolveQuestionTranslations(current, blankExample(current)).then((result) => {
+      if (cancelled) return;
+      translationCache.current[current.id] = result;
+      setActiveBlankTr(result.blank);
+      setActiveFullTr(result.full);
+      setTranslating(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [current?.id]);
+
+  async function ensureTranslations(card: PracticeCard, blankPrompt: string) {
+    const cached = translationCache.current[card.id];
+    if (cached) return cached;
+    const result = await resolveQuestionTranslations(card, blankPrompt);
+    translationCache.current[card.id] = result;
+    return result;
+  }
 
   function toggleChatTranslation(id: string) {
     setChat((items) => items.map((item) => {
@@ -117,7 +251,19 @@ export function TestSession({ cards }: { cards: PracticeCard[] }) {
     }));
   }
 
-  function choose(answer: string) {
+  async function toggleActiveTranslation() {
+    if (!current) return;
+    if (!activeBlankTr && !activeFullTr) {
+      setTranslating(true);
+      const result = await ensureTranslations(current, prompt);
+      setActiveBlankTr(result.blank);
+      setActiveFullTr(result.full);
+      setTranslating(false);
+    }
+    setActiveShowTranslation((value) => !value);
+  }
+
+  async function choose(answer: string) {
     if (!current || locked) return;
     setLocked(true);
     const correct = answer.toLocaleLowerCase() === current.target.toLocaleLowerCase();
@@ -125,6 +271,8 @@ export function TestSession({ cards }: { cards: PracticeCard[] }) {
     const aId = `a-${Date.now()}`;
     const fId = `f-${Date.now()}`;
     const answeredId = current.id;
+    const answeredCard = current;
+    const answeredPrompt = prompt;
     const prevBox = schedule[answeredId]?.box ?? 0;
     const nextBox = correct
       ? Math.min(prevBox + 1, RETURN_AFTER.length - 1)
@@ -137,25 +285,36 @@ export function TestSession({ cards }: { cards: PracticeCard[] }) {
     };
     const nextRecent = [...recentIds, answeredId].slice(-12);
 
+    const translations = await ensureTranslations(answeredCard, answeredPrompt);
+
     setChat((items) => [
       ...items,
       {
         id: qId,
         kind: "question",
-        prompt,
-        speakText: prompt,
-        translation: currentTranslation,
+        prompt: answeredPrompt,
+        speakText: answeredPrompt,
+        translationBlank: translations.blank,
+        translationFull: translations.full,
+        revealAnswer: correct,
         showTranslation: activeShowTranslation,
       },
       { id: aId, kind: "answer", text: answer },
-      { id: fId, kind: "feedback", correct, correctAnswer: current.target, showTranslation: false },
+      {
+        id: fId,
+        kind: "feedback",
+        correct,
+        correctAnswer: answeredCard.target,
+        translationBlank: translations.blank,
+        translationFull: translations.full,
+        showTranslation: false,
+      },
     ]);
     setRemaining((value) => Math.max(0, value - 1));
     setSchedule(nextSchedule);
     setRecentIds(nextRecent);
     setStep(nextStep);
 
-    // Same SRS backend as learn swipes — correct waits, again comes back soon.
     void fetch("/api/reviews", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -188,6 +347,7 @@ export function TestSession({ cards }: { cards: PracticeCard[] }) {
   }
 
   const done = remaining <= 0 && !locked;
+  const activeTranslationText = activeBlankTr;
 
   return (
     <div className="mx-auto flex h-[calc(100dvh-5.5rem)] max-h-[calc(100dvh-5.5rem)] max-w-md flex-col">
@@ -205,6 +365,7 @@ export function TestSession({ cards }: { cards: PracticeCard[] }) {
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pb-1">
         {chat.map((item) => {
           if (item.kind === "question") {
+            const shown = displayQuestionTranslation(item);
             return (
               <div key={item.id} className="flex items-start gap-2">
                 <MammothAvatar />
@@ -218,9 +379,9 @@ export function TestSession({ cards }: { cards: PracticeCard[] }) {
                       </button>
                     </div>
                   </div>
-                  {item.showTranslation && item.translation && (
+                  {item.showTranslation && shown && (
                     <div className="border-t border-[#E3F2FD] bg-[#F5FAFF] px-3.5 py-2.5 text-[14px] text-[#555]">
-                      {item.translation}
+                      {shown}
                     </div>
                   )}
                 </div>
@@ -241,6 +402,9 @@ export function TestSession({ cards }: { cards: PracticeCard[] }) {
           const feedbackSpeak = item.correct
             ? feedbackLabel
             : `${feedbackLabel}. ${t(language, "correctIs")} ${item.correctAnswer}`;
+          const feedbackTr = item.correct
+            ? (item.translationFull || item.translationBlank)
+            : item.translationBlank;
 
           return (
             <div key={item.id} className="flex items-start gap-2">
@@ -263,12 +427,8 @@ export function TestSession({ cards }: { cards: PracticeCard[] }) {
                     <Languages size={16} />
                   </button>
                 </div>
-                {item.showTranslation && (
-                  <p className="mt-2 text-[14px] text-[#555]">
-                    {item.correct
-                      ? t(language === "tr" ? "en" : "tr", "correct")
-                      : `${t(language === "tr" ? "en" : "tr", "wrong")}. ${t(language === "tr" ? "en" : "tr", "correctIs")} ${item.correctAnswer}`}
-                  </p>
+                {item.showTranslation && feedbackTr && (
+                  <p className="mt-2 text-[14px] text-[#555]">{feedbackTr}</p>
                 )}
               </div>
             </div>
@@ -289,16 +449,18 @@ export function TestSession({ cards }: { cards: PracticeCard[] }) {
                   <button
                     type="button"
                     aria-label="Translate"
-                    onClick={() => setActiveShowTranslation((value) => !value)}
+                    onClick={() => { void toggleActiveTranslation(); }}
                     className="transition active:scale-85"
                   >
                     <Languages size={18} />
                   </button>
                 </div>
               </div>
-              {activeShowTranslation && currentTranslation && (
+              {activeShowTranslation && (
                 <div className="border-t border-[#E3F2FD] bg-[#F5FAFF] px-3.5 py-2.5 text-[14px] text-[#555]">
-                  {currentTranslation}
+                  {translating && !activeTranslationText
+                    ? (language === "tr" ? "Çeviriliyor…" : "Translating…")
+                    : (activeTranslationText || (language === "tr" ? "Çeviri bulunamadı." : "No translation."))}
                 </div>
               )}
             </div>
@@ -314,7 +476,7 @@ export function TestSession({ cards }: { cards: PracticeCard[] }) {
                 <button
                   key={`${option}-${index}`}
                   type="button"
-                  onClick={() => choose(option)}
+                  onClick={() => { void choose(option); }}
                   className="w-auto max-w-[88%] rounded-[14px] border border-[#E2E8F0] bg-white px-4 py-3.5 text-right text-[16px] leading-snug text-[#333] shadow-sm transition active:scale-[.98]"
                 >
                   {option}
