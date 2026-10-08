@@ -159,8 +159,8 @@ function DeckPeek({ depth }: { depth: 1 | 2 }) {
 }
 
 /**
- * Speaker on the left, mirrored spacer on the right so the word stays
- * optically centered (matches TR line above on the card back).
+ * Speaker glued to the start of the English word; the whole pair stays
+ * centered under the TR line (layout column unchanged).
  */
 function CenteredWord({
   text,
@@ -174,21 +174,22 @@ function CenteredWord({
   size?: number;
 }) {
   return (
-    <div className="mx-auto grid w-full max-w-[20rem] grid-cols-[28px_minmax(0,1fr)_28px] items-center gap-x-0.5 px-1">
-      <SpeakButton
-        text={text}
-        size={18}
-        rate={rate}
-        lang={lang}
-        className="justify-self-center self-center text-[#64B5F6]"
-      />
-      <p
-        className="min-w-0 text-center font-medium leading-snug text-[#333]"
-        style={{ fontSize: size }}
-      >
-        {text}
-      </p>
-      <span aria-hidden className="h-7 w-7 justify-self-center" />
+    <div className="flex w-full justify-center px-1">
+      <div className="inline-flex max-w-full items-center gap-1">
+        <SpeakButton
+          text={text}
+          size={18}
+          rate={rate}
+          lang={lang}
+          className="shrink-0 self-center text-[#64B5F6]"
+        />
+        <p
+          className="min-w-0 text-left font-medium leading-snug text-[#333]"
+          style={{ fontSize: size }}
+        >
+          {text}
+        </p>
+      </div>
     </div>
   );
 }
@@ -706,7 +707,7 @@ export function LearningSession({
 
                 {/* TR + EN share one centered column under the visual. */}
                 <div className="mx-auto w-full max-w-[20rem]">
-                  <p className="px-8 text-center text-[14px] font-medium leading-5 text-[#7A8792]">
+                  <p className="text-center text-[14px] font-medium leading-5 text-[#7A8792]">
                     {card.translation || "—"}
                   </p>
                   <div className="mt-1.5">
