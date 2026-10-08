@@ -312,6 +312,98 @@ export async function prefetchSpeechQueue(rawValues: string[], options?: { lang?
   void Promise.all(unique.slice(1).map((value) => prefetchSpeech(value, options)));
 }
 
+function playBlobUrlAwait(
+  url: string,
+  token: number,
+  value: string,
+  options?: { lang?: string; rate?: number },
+  accent?: Accent,
+): Promise<void> {
+  return new Promise((resolve) => {
+    if (token !== speakToken) {
+      resolve();
+      return;
+    }
+    const audio = new Audio(url);
+    audio.preload = "auto";
+    audio.playbackRate = playbackRate(options);
+    currentAudio = audio;
+    const finish = () => {
+      if (currentAudio === audio) currentAudio = null;
+      resolve();
+    };
+    audio.onended = finish;
+    audio.onerror = () => {
+      finish();
+      if (token === speakToken) speakBrowserFallback(value, options, accent);
+    };
+    void audio.play().catch(() => {
+      finish();
+      if (token === speakToken) speakBrowserFallback(value, options, accent);
+    });
+  });
+}
+
+/** Short water-drop blip for cloze blanks — never speak the answer. */
+function playDropBeep(token: number): Promise<void> {
+  return new Promise((resolve) => {
+    if (typeof window === "undefined" || token !== speakToken) {
+      resolve();
+      return;
+    }
+    try {
+      const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const ctx = new Ctx();
+      const now = ctx.currentTime;
+      const master = ctx.createGain();
+      master.gain.setValueAtTime(0.0001, now);
+      master.gain.exponentialRampToValueAtTime(0.22, now + 0.012);
+      master.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
+      master.connect(ctx.destination);
+
+      const osc = ctx.createOscillator();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(880, now);
+      osc.frequency.exponentialRampToValueAtTime(420, now + 0.14);
+      osc.connect(master);
+      osc.start(now);
+      osc.stop(now + 0.16);
+
+      window.setTimeout(() => {
+        void ctx.close().catch(() => undefined);
+        resolve();
+      }, 180);
+    } catch {
+      resolve();
+    }
+  });
+}
+
+async function speakSegment(
+  value: string,
+  token: number,
+  options?: { lang?: string; rate?: number },
+  accent?: Accent,
+) {
+  if (!value || token !== speakToken) return;
+  const cached = audioUrlCache.get(cacheKeyFor(value, accent || resolveAccent(options)));
+  const resolvedAccent = accent || resolveAccent(options);
+  if (cached) {
+    await playBlobUrlAwait(cached, token, value, options, resolvedAccent);
+    return;
+  }
+  const url = await fetchNeuralUrl(value, resolvedAccent);
+  if (token !== speakToken) return;
+  if (url) {
+    await playBlobUrlAwait(url, token, value, options, resolvedAccent);
+    return;
+  }
+  speakBrowserFallback(value, options, resolvedAccent);
+  await new Promise<void>((resolve) => {
+    window.setTimeout(resolve, Math.min(4000, Math.max(600, value.length * 55)));
+  });
+}
+
 /**
  * Cache hit → Andrew instantly.
  * Miss → wait for Andrew only (no robotic OS bridge).
@@ -331,19 +423,39 @@ export function speakText(
   stopAll();
   const token = ++speakToken;
   const accent = resolveAccent(options);
-  const cached = audioUrlCache.get(cacheKeyFor(value, accent));
+  void speakSegment(value, token, options, accent);
+}
 
-  if (cached) {
-    playBlobUrl(cached, token, value, options, accent);
-    return;
-  }
+/**
+ * Cloze / fill-in prompts: speak text around `___`, play a drop beep at the blank.
+ * Never reads the hidden answer.
+ */
+export function speakClozePrompt(
+  rawValue: string,
+  options?: { lang?: string; rate?: number; force?: boolean },
+) {
+  if (typeof window === "undefined") return;
+  const settings = readLearnOptions();
+  if (!settings.sound && !options?.force) return;
 
-  void fetchNeuralUrl(value, accent).then((url) => {
-    if (token !== speakToken) return;
-    if (url) {
-      playBlobUrl(url, token, value, options, accent);
-      return;
+  const raw = (rawValue || "").replace(/\s+/g, " ").trim();
+  if (!raw) return;
+
+  unlockSpeech();
+  stopAll();
+  const token = ++speakToken;
+  const accent = resolveAccent(options);
+  const parts = raw.split(/_{2,}|___+/);
+
+  void (async () => {
+    for (let i = 0; i < parts.length; i += 1) {
+      if (token !== speakToken) return;
+      const segment = spokenText(parts[i] || "");
+      if (segment) await speakSegment(segment, token, options, accent);
+      if (i < parts.length - 1) {
+        if (token !== speakToken) return;
+        await playDropBeep(token);
+      }
     }
-    speakBrowserFallback(value, options, accent);
-  });
+  })();
 }

@@ -2,7 +2,7 @@
 
 import type { MouseEvent, PointerEvent } from "react";
 import { Volume2 } from "lucide-react";
-import { speakText, unlockSpeech } from "@/lib/speech";
+import { speakClozePrompt, speakText, unlockSpeech } from "@/lib/speech";
 
 type SpeakButtonProps = {
   text: string;
@@ -12,9 +12,20 @@ type SpeakButtonProps = {
   lang?: string;
   rate?: number;
   stopPropagation?: boolean;
+  /** When true, `___` blanks play a drop beep instead of speaking an answer. */
+  cloze?: boolean;
 };
 
-export function SpeakButton({ text, label, size = 22, className = "", lang, rate, stopPropagation = true }: SpeakButtonProps) {
+export function SpeakButton({
+  text,
+  label,
+  size = 22,
+  className = "",
+  lang,
+  rate,
+  stopPropagation = true,
+  cloze = false,
+}: SpeakButtonProps) {
   function guard(event: MouseEvent | PointerEvent) {
     if (!stopPropagation) return;
     event.stopPropagation();
@@ -28,7 +39,8 @@ export function SpeakButton({ text, label, size = 22, className = "", lang, rate
       onPointerDown={(event) => {
         guard(event);
         unlockSpeech();
-        speakText(text, { lang, rate, force: true });
+        if (cloze) speakClozePrompt(text, { lang, rate, force: true });
+        else speakText(text, { lang, rate, force: true });
       }}
       onPointerUp={guard}
       onClick={guard}

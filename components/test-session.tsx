@@ -28,11 +28,6 @@ function blankExample(card: PracticeCard) {
   return blanked.includes("___") ? blanked : `___ — ${example}`;
 }
 
-/** TTS: fill blank with the real answer instead of saying "blank". */
-function speakablePrompt(prompt: string, answer: string) {
-  return prompt.replace(/___/g, answer);
-}
-
 function questionTranslation(card: PracticeCard) {
   return card.example_translation || card.translation || null;
 }
@@ -58,7 +53,6 @@ export function TestSession({ cards }: { cards: PracticeCard[] }) {
 
   const current = pool[cursor % Math.max(pool.length, 1)];
   const prompt = current ? blankExample(current) : "";
-  const speakPrompt = current ? speakablePrompt(prompt, current.target) : "";
   const currentTranslation = current ? questionTranslation(current) : null;
   const options = useMemo(() => (current ? buildOptions(pool, current) : []), [current, pool, cursor]);
 
@@ -84,7 +78,7 @@ export function TestSession({ cards }: { cards: PracticeCard[] }) {
         id: qId,
         kind: "question",
         prompt,
-        speakText: speakablePrompt(prompt, current.target),
+        speakText: prompt,
         translation: currentTranslation,
         showTranslation: activeShowTranslation,
       },
@@ -135,7 +129,7 @@ export function TestSession({ cards }: { cards: PracticeCard[] }) {
                   <div className="px-3.5 py-3">
                     <p className="text-[15px] leading-6 text-[#333]">{item.prompt}</p>
                     <div className="mt-2 flex gap-3 text-icon-blue">
-                      <SpeakButton text={item.speakText} size={18} />
+                      <SpeakButton text={item.speakText} size={18} cloze />
                       <button type="button" aria-label="Translate" onClick={() => toggleChatTranslation(item.id)} className="transition active:scale-85">
                         <Languages size={18} />
                       </button>
@@ -205,7 +199,7 @@ export function TestSession({ cards }: { cards: PracticeCard[] }) {
               <div className="px-3.5 py-3">
                 <p className="text-[15px] leading-6 text-[#333]">{prompt}</p>
                 <div className="mt-2 flex gap-3 text-icon-blue">
-                  <SpeakButton text={speakPrompt} size={18} />
+                  <SpeakButton text={prompt} size={18} cloze />
                   <button
                     type="button"
                     aria-label="Translate"
@@ -231,15 +225,14 @@ export function TestSession({ cards }: { cards: PracticeCard[] }) {
           <p className="mb-2 text-center text-[12px] text-muted">
             {t(language, "remaining")}: {remaining} | <button type="button" className="underline">{t(language, "moreInfo")}</button>
           </p>
-          <p className="mb-2 text-left text-[11px] font-semibold uppercase tracking-wide text-[#A0AEC0]">{t(language, "selectAnswer")}</p>
-          {/* Answers flush left — same column as chat bubbles */}
-          <div className="flex w-full flex-col items-start gap-2.5">
+          <p className="mb-2 text-right text-[11px] font-semibold uppercase tracking-wide text-[#A0AEC0]">{t(language, "selectAnswer")}</p>
+          <div className="flex w-full flex-col items-end gap-2.5">
             {options.map((option, index) => (
               <button
                 key={`${option}-${index}`}
                 type="button"
                 onClick={() => choose(option)}
-                className="w-auto max-w-[88%] rounded-[14px] border border-[#E2E8F0] bg-white px-4 py-3 text-left text-[14px] text-[#333] shadow-sm transition active:scale-[.98]"
+                className="w-auto max-w-[88%] rounded-[14px] border border-[#E2E8F0] bg-white px-4 py-3 text-right text-[14px] text-[#333] shadow-sm transition active:scale-[.98]"
               >
                 {option}
               </button>
