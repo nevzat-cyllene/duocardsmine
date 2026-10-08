@@ -1,0 +1,110 @@
+import { NextResponse } from "next/server";
+
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
+function buildId() {
+  return (
+    process.env.VERCEL_GIT_COMMIT_SHA ||
+    process.env.VERCEL_DEPLOYMENT_ID ||
+    process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA ||
+    "dev"
+  );
+}
+
+/** Dynamic service worker — bytes change every deploy so browsers always detect an update. */
+export function GET() {
+  const build = buildId();
+  const script = `/* cyllenecards-sw build:${build} */
+const BUILD_ID = ${JSON.stringify(build)};
+const CACHE_NAME = "cyllenecards-shell-" + BUILD_ID;
+
+self.addEventListener("install", (event) => {
+  event.waitUntil(self.skipWaiting());
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    caches.keys().then((keys) =>
+      Promise.all(keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))),
+    ).then(() => self.clients.claim()),
+  );
+});
+
+self.addEventListener("message", (event) => {
+  if (event.data === "SKIP_WAITING" || (event.data && event.data.type === "SKIP_WAITING")) {
+    void self.skipWaiting();
+  }
+});
+
+self.addEventListener("fetch", (event) => {
+  if (event.request.method !== "GET") return;
+  const url = new URL(event.request.url);
+  if (url.origin !== self.location.origin) return;
+
+  // Never cache the SW script or build probe — updates must always hit network.
+  if (
+    url.pathname === "/sw.js" ||
+    url.pathname === "/pwa-sw.js" ||
+    url.pathname === "/api/pwa-sw" ||
+    url.pathname === "/api/build"
+  ) {
+    return;
+  }
+
+  // HTML navigations: network-first so every open can pick up a new deploy.
+  if (event.request.mode === "navigate") {
+    event.respondWith(
+      fetch(event.request, { cache: "no-store" }).catch(
+        () => new Response("Offline", { status: 503, statusText: "Offline" }),
+      ),
+    );
+    return;
+  }
+
+  // Next.js assets: network-first with cache fallback (don't freeze old chunks).
+  if (url.pathname.startsWith("/_next/")) {
+    event.respondWith(
+      fetch(event.request)
+        .then((response) => {
+          if (response.ok) {
+            const copy = response.clone();
+            void caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+          }
+          return response;
+        })
+        .catch(() => caches.match(event.request).then((cached) => cached || Response.error())),
+    );
+    return;
+  }
+
+  // Icons / brand: network-first so logo updates after deploy (was cache-first forever).
+  if (
+    url.pathname.startsWith("/icons/") ||
+    url.pathname.startsWith("/brand/") ||
+    url.pathname === "/icon.svg" ||
+    url.pathname === "/icon.png" ||
+    url.pathname === "/apple-touch-icon.png" ||
+    url.pathname === "/manifest.webmanifest"
+  ) {
+    event.respondWith(
+      fetch(event.request, { cache: "no-store" })
+        .then((response) => {
+          const copy = response.clone();
+          void caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+          return response;
+        })
+        .catch(() => caches.match(event.request)),
+    );
+  }
+});
+`;
+
+  return new NextResponse(script, {
+    headers: {
+      "Content-Type": "application/javascript; charset=utf-8",
+      "Cache-Control": "public, max-age=0, must-revalidate",
+      "Service-Worker-Allowed": "/",
+    },
+  });
+}
