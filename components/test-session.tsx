@@ -221,8 +221,19 @@ function pickNextCard(
   return anyOther || ranked[0] || null;
 }
 
-/** Question translate always keeps the answer slot as ___ — never reveal the gloss. */
-function displayQuestionTranslation(item: { translationBlank: string | null }) {
+/**
+ * Active / unanswered: blanked TR (____).
+ * After a correct answer: full sentence TR (blank filled).
+ * Wrong answers stay blanked — don't spoil the gloss in the question bubble.
+ */
+function displayQuestionTranslation(item: {
+  translationBlank: string | null;
+  translationFull: string | null;
+  revealAnswer: boolean;
+}) {
+  if (item.revealAnswer) {
+    return item.translationFull || item.translationBlank || null;
+  }
   return item.translationBlank || null;
 }
 
