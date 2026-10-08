@@ -29,6 +29,7 @@ import {
   type RecentItem,
 } from "@/lib/library-recent";
 import { CardThumb } from "@/components/use-card-image";
+import { createClient } from "@/lib/supabase/browser";
 
 export type LibraryCardRow = {
   id: string;
@@ -176,12 +177,12 @@ function PillBadge({ children }: { children: React.ReactNode }) {
 }
 
 export function LibraryHub({
-  cards,
-  decks,
+  cards: initialCards = [],
+  decks: initialDecks = [],
 }: {
-  cards: LibraryCardRow[];
-  decks: LibraryDeckRow[];
-}) {
+  cards?: LibraryCardRow[];
+  decks?: LibraryDeckRow[];
+} = {}) {
   const { language, targetLanguage } = useLanguage();
   const tr = language === "tr";
   const [recent, setRecent] = useState<RecentItem[]>([]);
@@ -189,6 +190,9 @@ export function LibraryHub({
   const [customArticles, setCustomArticles] = useState(LIBRARY_ARTICLES);
   const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
+  const [cards, setCards] = useState<LibraryCardRow[]>(initialCards);
+  const [decks, setDecks] = useState<LibraryDeckRow[]>(initialDecks);
+  const [cardCount, setCardCount] = useState(initialCards.length);
 
   useEffect(() => {
     setRecent(readRecent(10));
@@ -221,14 +225,71 @@ export function LibraryHub({
     setCustomArticles([...userArticles, ...LIBRARY_ARTICLES]);
   }, []);
 
+  // Light client fetch — page shell paints instantly; hub fills My cards / decks after.
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const supabase = await createClient();
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user || cancelled) return;
+
+        const [coverRes, countRes, decksRes] = await Promise.all([
+          supabase
+            .from("cards")
+            .select("id,target,translation,example,image_url,created_at,updated_at")
+            .order("updated_at", { ascending: false })
+            .limit(1),
+          supabase.from("cards").select("id", { count: "exact", head: true }),
+          supabase
+            .from("decks")
+            .select("id,name,description,created_at,updated_at")
+            .is("archived_at", null)
+            .order("updated_at", { ascending: false })
+            .limit(50),
+        ]);
+
+        if (cancelled) return;
+
+        let cover = coverRes.data || [];
+        if (!cover.length) {
+          const fallback = await supabase
+            .from("cards")
+            .select("id,target,translation,example,created_at")
+            .order("created_at", { ascending: false })
+            .limit(1);
+          cover = (fallback.data || []).map((card) => ({
+            ...card,
+            image_url: null,
+            updated_at: null,
+          }));
+        }
+
+        setCards(cover);
+        setCardCount(countRes.count ?? cover.length);
+        setDecks(
+          (decksRes.data || []).map((deck) => ({
+            ...deck,
+            card_count: 0,
+          })),
+        );
+      } catch {
+        /* keep empty sets — catalog still works */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const mySet = useMemo(
     () => ({
       id: "my-cards",
       title: tr ? "Kartlarım" : "My cards",
-      count: cards.length,
+      count: cardCount,
       coverCard: cards[0] || null,
     }),
-    [cards, tr],
+    [cardCount, cards, tr],
   );
 
   const deckSets = useMemo(

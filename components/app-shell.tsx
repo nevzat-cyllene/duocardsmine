@@ -1,7 +1,8 @@
 "use client";
 
+import { useEffect } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Library, MessageSquare, UserRound } from "lucide-react";
 import { useLanguage } from "@/components/language-provider";
 import { t } from "@/lib/i18n";
@@ -24,6 +25,7 @@ const items = [
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
   const { language } = useLanguage();
   // Full-screen sessions: learn deck, practice modes, card INFO chat (not /cards/new or edit).
   const hideNav =
@@ -37,6 +39,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     library: t(language, "library"),
     account: t(language, "account"),
   };
+
+  // Warm tab routes so Library / Account feel instant.
+  useEffect(() => {
+    router.prefetch("/");
+    router.prefetch("/practice");
+    router.prefetch("/library");
+    router.prefetch("/profile");
+  }, [router]);
 
   return (
     <div className={`min-h-screen bg-background ${hideNav ? "pb-4" : "pb-24"}`}>
@@ -52,6 +62,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <Link
                   key={item.href}
                   href={item.href}
+                  prefetch
                   aria-label={label}
                   className={`relative flex min-w-[4.5rem] flex-col items-center gap-0.5 px-2 py-1 text-[10px] font-medium tracking-wide ${active ? "text-nav-active" : "text-muted"}`}
                 >
