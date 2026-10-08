@@ -40,7 +40,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className={`min-h-screen bg-background ${hideNav ? "pb-4" : "pb-24"}`}>
-      <main className="mx-auto min-h-screen w-full max-w-lg px-3 py-3 sm:px-4">{children}</main>
+      <main className="mx-auto min-h-screen w-full max-w-lg overflow-x-hidden px-3 py-3 sm:px-4">{children}</main>
 
       {!hideNav && (
         <nav className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-white px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1.5">
