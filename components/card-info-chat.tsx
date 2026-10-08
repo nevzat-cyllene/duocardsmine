@@ -1,0 +1,337 @@
+"use client";
+
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { ArrowLeft, Info, Languages, Mic, Send, Settings } from "lucide-react";
+import { MammothAvatar } from "@/components/mammoth-avatar";
+import { SpeakButton } from "@/components/speak-button";
+import { useLanguage } from "@/components/language-provider";
+
+type Bubble = {
+  id: string;
+  role: "assistant" | "user";
+  text: string;
+  translation?: string | null;
+  showTranslation?: boolean;
+};
+
+type Suggestion = {
+  id: string;
+  en: string;
+  tr: string;
+  prompt: string;
+};
+
+const SUGGESTIONS: Suggestion[] = [
+  {
+    id: "synonyms",
+    en: "Suggest me synonyms",
+    tr: "Bana eş anlamlılar öner",
+    prompt: "Suggest natural synonyms for this card word, with a short note on nuance for each.",
+  },
+  {
+    id: "meaning",
+    en: "Explain meaning",
+    tr: "Anlamını açıkla",
+    prompt: "Explain the meaning of this card clearly for a language learner, with simple Turkish explanation and one English paraphrase.",
+  },
+  {
+    id: "examples",
+    en: "Write down examples of usage",
+    tr: "Kullanım örneklerini yaz",
+    prompt: "Write 3 natural English example sentences using this card word, each with a Turkish translation.",
+  },
+  {
+    id: "origin",
+    en: "What is the word's origin?",
+    tr: "Kelimenin kökeni nedir?",
+    prompt: "Explain the word's origin / etymology briefly if known; if unsure, say so and give related word-family notes instead.",
+  },
+];
+
+function highlightTarget(text: string, target: string) {
+  const needle = target.trim();
+  if (!needle) return [text];
+  const parts = text.split(new RegExp(`(${needle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`, "i"));
+  return parts.map((part, index) =>
+    part.toLocaleLowerCase("en-US") === needle.toLocaleLowerCase("en-US") ? (
+      <span key={`${part}-${index}`} className="font-semibold text-[#E08A3C]">
+        {part}
+      </span>
+    ) : (
+      <span key={`${part}-${index}`}>{part}</span>
+    ),
+  );
+}
+
+async function translateToTr(text: string) {
+  try {
+    const response = await fetch("/api/translate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: text.slice(0, 500), from: "en", to: "tr" }),
+    });
+    const data = await response.json();
+    return String(data.translation || "").trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+export function CardInfoChat({
+  cardId,
+  target,
+  translation,
+}: {
+  cardId: string;
+  target: string;
+  translation: string | null;
+}) {
+  const router = useRouter();
+  const { language } = useLanguage();
+  const endRef = useRef<HTMLDivElement | null>(null);
+  const [input, setInput] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [listening, setListening] = useState(false);
+  const [suggestionsVisible, setSuggestionsVisible] = useState(true);
+
+  const introEn = useMemo(
+    () => `I see that you're learning the card '${target}', do you want to know more about it?`,
+    [target],
+  );
+  const introTr = useMemo(
+    () =>
+      translation
+        ? `'${target}' (${translation}) kartını öğreniyorsun; daha fazla bilmek ister misin?`
+        : `'${target}' kartını öğreniyorsun; daha fazla bilmek ister misin?`,
+    [target, translation],
+  );
+
+  const [bubbles, setBubbles] = useState<Bubble[]>(() => [
+    {
+      id: "intro",
+      role: "assistant",
+      text: introEn,
+      translation: introTr,
+    },
+  ]);
+
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [bubbles.length, loading, suggestionsVisible]);
+
+  async function ask(message: string, options?: { display?: string }) {
+    const clean = message.trim();
+    if (!clean || loading) return;
+    setSuggestionsVisible(false);
+    const shown = (options?.display || clean).trim();
+    setBubbles((items) => [...items, { id: `u-${Date.now()}`, role: "user", text: shown }]);
+    setLoading(true);
+    try {
+      const response = await fetch("/api/ai/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ cardId, message: clean }),
+      });
+      const data = (await response.json()) as { reply?: string; error?: string };
+      if (!response.ok) throw new Error(data.error || "AI yanıt veremedi.");
+      const reply = data.reply || "Bu kelimeyi birlikte inceleyelim.";
+      const tr = await translateToTr(reply);
+      setBubbles((items) => [
+        ...items,
+        { id: `a-${Date.now()}`, role: "assistant", text: reply, translation: tr },
+      ]);
+    } catch (error) {
+      setBubbles((items) => [
+        ...items,
+        {
+          id: `e-${Date.now()}`,
+          role: "assistant",
+          text: error instanceof Error ? error.message : "AI yanıt vermedi.",
+          translation: language === "tr" ? null : "AI could not answer.",
+        },
+      ]);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function onSubmit(event: FormEvent) {
+    event.preventDefault();
+    const value = input;
+    setInput("");
+    void ask(value);
+  }
+
+  function startVoice() {
+    if (input.trim()) {
+      const value = input;
+      setInput("");
+      void ask(value);
+      return;
+    }
+    const SpeechRecognition =
+      typeof window !== "undefined"
+        ? (window as unknown as {
+            SpeechRecognition?: new () => SpeechRecognition;
+            webkitSpeechRecognition?: new () => SpeechRecognition;
+          }).SpeechRecognition ||
+          (window as unknown as { webkitSpeechRecognition?: new () => SpeechRecognition })
+            .webkitSpeechRecognition
+        : undefined;
+    if (!SpeechRecognition) {
+      void ask("Explain this card briefly.");
+      return;
+    }
+    const recognition = new SpeechRecognition();
+    recognition.lang = "en-US";
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 1;
+    setListening(true);
+    recognition.onresult = (event: SpeechRecognitionEvent) => {
+      const transcript = event.results[0]?.[0]?.transcript || "";
+      setListening(false);
+      if (transcript) void ask(transcript);
+    };
+    recognition.onerror = () => setListening(false);
+    recognition.onend = () => setListening(false);
+    recognition.start();
+  }
+
+  return (
+    <div className="fixed inset-0 z-40 flex flex-col bg-[#F5F7FA]">
+      <header className="flex shrink-0 items-center justify-between bg-white px-3 py-3 shadow-sm">
+        <button
+          type="button"
+          aria-label="Geri"
+          onClick={() => router.back()}
+          className="flex h-10 w-10 items-center justify-start text-[#555]"
+        >
+          <ArrowLeft size={22} />
+        </button>
+        <div className="flex items-center gap-2">
+          <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#66BB6A] text-white">
+            <Info size={15} strokeWidth={2.4} />
+          </span>
+          <h1 className="text-[18px] font-bold tracking-wide text-[#555]">INFO</h1>
+        </div>
+        <button type="button" aria-label="Settings" className="flex h-10 w-10 items-center justify-end text-[#555]">
+          <Settings size={20} strokeWidth={1.7} />
+        </button>
+      </header>
+
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 pb-3 pt-3">
+        {bubbles.map((bubble) =>
+          bubble.role === "user" ? (
+            <div key={bubble.id} className="flex justify-end">
+              <div className="max-w-[82%] rounded-[18px] rounded-br-md bg-[#B3E5FC] px-4 py-2.5 text-[15px] leading-6 text-[#333] shadow-sm">
+                {bubble.text}
+              </div>
+            </div>
+          ) : (
+            <div key={bubble.id} className="flex items-start gap-2.5">
+              <MammothAvatar size={40} />
+              <div className="min-w-0 max-w-[82%] overflow-hidden rounded-[18px] bg-white shadow-[0_2px_10px_rgba(38,50,56,0.08)]">
+                <div className="px-3.5 py-3">
+                  <p className="text-[15px] leading-6 text-[#333]">
+                    {highlightTarget(bubble.text, target)}
+                  </p>
+                  <div className="mt-2.5 flex items-center gap-3 text-[#64B5F6]">
+                    <SpeakButton text={bubble.text} size={18} />
+                    {bubble.translation ? (
+                      <button
+                        type="button"
+                        aria-label="Translate"
+                        onClick={() =>
+                          setBubbles((items) =>
+                            items.map((item) =>
+                              item.id === bubble.id
+                                ? { ...item, showTranslation: !item.showTranslation }
+                                : item,
+                            ),
+                          )
+                        }
+                        className="transition active:scale-85"
+                      >
+                        <Languages size={18} />
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+                {bubble.showTranslation && bubble.translation ? (
+                  <div className="border-t border-[#E3F2FD] bg-[#F5FAFF] px-3.5 py-2.5 text-[13px] leading-5 text-[#555]">
+                    {bubble.translation}
+                  </div>
+                ) : null}
+              </div>
+            </div>
+          ),
+        )}
+
+        {loading ? (
+          <div className="flex items-start gap-2.5">
+            <MammothAvatar size={40} />
+            <div className="rounded-[18px] bg-white px-4 py-3 text-[13px] text-muted shadow-sm">
+              …
+            </div>
+          </div>
+        ) : null}
+
+        {suggestionsVisible && !loading ? (
+          <div className="grid grid-cols-2 gap-2 pt-1">
+            {SUGGESTIONS.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => void ask(item.prompt, { display: item.en })}
+                className="rounded-[14px] border border-[#E2E8F0] bg-white px-3 py-3 text-left shadow-sm transition active:scale-[.98]"
+              >
+                <p className="text-[13px] font-medium leading-snug text-[#333]">{item.en}</p>
+                <p className="mt-1 text-[11px] leading-snug text-[#9AA3AD]">{item.tr}</p>
+              </button>
+            ))}
+          </div>
+        ) : null}
+
+        <div ref={endRef} />
+      </div>
+
+      <form
+        onSubmit={onSubmit}
+        className="shrink-0 border-t border-[#EEF2F6] bg-[#F5F7FA] px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2.5"
+      >
+        <div className="flex items-center gap-2">
+          <input
+            value={input}
+            onChange={(event) => setInput(event.target.value)}
+            placeholder="type or speak"
+            className="h-12 min-w-0 flex-1 rounded-[14px] border border-[#E2E8F0] bg-white px-4 text-[15px] text-[#333] outline-none placeholder:text-[#B0B8C2]"
+          />
+          <button
+            type={input.trim() ? "submit" : "button"}
+            onClick={input.trim() ? undefined : startVoice}
+            aria-label={input.trim() ? "Send" : "Speak"}
+            disabled={loading}
+            className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#29B6F6] text-white shadow-sm transition active:scale-95 disabled:opacity-50"
+          >
+            {input.trim() ? <Send size={18} /> : <Mic size={20} className={listening ? "animate-pulse" : ""} />}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+// Minimal SpeechRecognition typings for browsers that expose webkitSpeechRecognition.
+type SpeechRecognition = {
+  lang: string;
+  interimResults: boolean;
+  maxAlternatives: number;
+  onresult: ((event: SpeechRecognitionEvent) => void) | null;
+  onerror: (() => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+};
+type SpeechRecognitionEvent = {
+  results: ArrayLike<ArrayLike<{ transcript: string }>>;
+};

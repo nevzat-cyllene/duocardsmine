@@ -873,6 +873,7 @@ function CardIcons({
       </button>
       <Link
         href={`/cards/${cardId}`}
+        prefetch
         aria-label="Yorum"
         onPointerDown={stop}
         onClick={stop}

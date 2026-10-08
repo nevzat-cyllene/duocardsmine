@@ -7,7 +7,7 @@ export default function LoginPage() {
       <div className="w-full max-w-sm">
         <div className="mb-8 text-center">
           <div className="mx-auto mb-3 flex justify-center">
-            <AppLogo size={72} priority />
+            <AppLogo size={216} priority />
           </div>
           <p className="text-sm font-semibold tracking-wide">
             Cyllene<span className="text-[#1565C0]">Cards</span>

@@ -16,7 +16,7 @@ export async function POST(request: Request) {
     const { data: card, error } = await supabase.from("cards").select("target,translation,definition,example,example_translation,part_of_speech,phonetic,synonyms,collocations,usage_note").eq("id", cardId).eq("user_id", user.id).maybeSingle();
     if (error || !card) return NextResponse.json({ error: "Kart bulunamadı." }, { status: 404 });
     const reply = await groqJson<{ reply: string }>(
-      "You are a warm, precise English tutor helping a Turkish learner. Answer in Turkish when explaining, keep English examples natural, and focus on the learner's card. Never invent facts about the word. Return JSON with exactly one key: reply.",
+      "You are a warm, precise English tutor in a DuoCards-style INFO chat. Prefer clear English answers with short Turkish help when useful. Keep replies concise (about 2-6 sentences). Focus only on the learner's card. Never invent dictionary facts. Return JSON with exactly one key: reply.",
       `Card:\n${JSON.stringify(card)}\n\nLearner question:\n${message}`,
     );
     return NextResponse.json({ reply: reply.reply || "Bu kelimeyi birlikte inceleyelim." });

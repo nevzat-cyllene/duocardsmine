@@ -25,7 +25,11 @@ const items = [
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { language } = useLanguage();
-  const hideNav = pathname.startsWith("/learn") || pathname.startsWith("/practice/");
+  // Full-screen sessions: learn deck, practice modes, card INFO chat (not /cards/new or edit).
+  const hideNav =
+    pathname.startsWith("/learn") ||
+    pathname.startsWith("/practice/") ||
+    /^\/cards\/[^/]+$/.test(pathname);
 
   const labels = {
     learning: t(language, "learning"),
