@@ -6,6 +6,7 @@ import { ArrowLeft, Settings, Shuffle } from "lucide-react";
 import { useLanguage } from "@/components/language-provider";
 import { t } from "@/lib/i18n";
 import type { PracticeCard } from "@/lib/practice-types";
+import { pickPracticeSet, softShuffle } from "@/lib/practice-priority";
 
 /** DuoCards-style: 8 word↔meaning pairs when possible. */
 const PAIR_COUNT = 8;
@@ -35,52 +36,12 @@ const PAIR_TONES: PairTone[] = [
   { bg: "#E8EAF6", border: "#5C6BC0", text: "#283593", soft: "rgba(92,107,192,0.28)" },
 ];
 
-function shuffle<T>(items: T[]) {
-  const next = [...items];
-  for (let i = next.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [next[i], next[j]] = [next[j], next[i]];
-  }
-  return next;
-}
-
-function ts(value?: string | null) {
-  if (!value) return 0;
-  const n = Date.parse(value);
-  return Number.isFinite(n) ? n : 0;
-}
-
-/** Prefer last-studied cards, then recently updated, then newest. */
-function rankForMatch(cards: PracticeCard[]) {
-  return [...cards]
-    .filter((card) => card.target.trim() && (card.translation || "").trim())
-    .sort((a, b) => {
-      const reviewDiff = ts(b.last_reviewed_at) - ts(a.last_reviewed_at);
-      if (reviewDiff) return reviewDiff;
-      const updatedDiff = ts(b.updated_at) - ts(a.updated_at);
-      if (updatedDiff) return updatedDiff;
-      return ts(b.created_at) - ts(a.created_at);
-    });
-}
-
-/**
- * Pick a round from recent study words.
- * On restart, avoid the previous set when the deck is large enough.
- */
 function pickPool(cards: PracticeCard[], excludeIds: string[] = []) {
-  const ranked = rankForMatch(cards);
-  if (!ranked.length) return [] as PracticeCard[];
-
-  const exclude = new Set(excludeIds);
-  const fresh = ranked.filter((card) => !exclude.has(card.id));
-  const recycled = ranked.filter((card) => exclude.has(card.id));
-  const ordered = fresh.length >= Math.min(PAIR_COUNT, ranked.length)
-    ? fresh
-    : [...fresh, ...recycled];
-
-  // Soft shuffle inside the top band so restarts feel fresh but still "recent".
-  const band = ordered.slice(0, Math.min(Math.max(PAIR_COUNT * 2, PAIR_COUNT), ordered.length));
-  return shuffle(band).slice(0, Math.min(PAIR_COUNT, band.length));
+  return pickPracticeSet(cards, PAIR_COUNT, {
+    excludeIds,
+    requireTranslation: true,
+    bandMultiplier: 2.4,
+  });
 }
 
 function buildRound(pool: PracticeCard[]) {
@@ -97,8 +58,8 @@ function buildRound(pool: PracticeCard[]) {
     side: "meaning",
   }));
   return {
-    words: shuffle(words),
-    meanings: shuffle(meanings),
+    words: softShuffle(words),
+    meanings: softShuffle(meanings),
     total: pool.length,
     ids: pool.map((card) => card.id),
   };

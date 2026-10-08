@@ -20,9 +20,31 @@ export type RawCard = {
   created_at: string;
 };
 
-export type RawProgress = { card_id: string; state: string; review_box: number | null; due_at: string | null };
+export type RawProgress = {
+  card_id: string;
+  state: string;
+  review_box: number | null;
+  due_at: string | null;
+  incorrect_reviews?: number | null;
+  total_reviews?: number | null;
+  last_reviewed_at?: string | null;
+};
 
-/** Pure: cards due now (NEW or due_at passed), newest first, capped to the session size. */
+function learnUrgency(item: RawProgress | undefined, createdAt: string, nowMs: number) {
+  if (!item || item.state === "NEW") return 50_000_000 + (Date.parse(createdAt || "") || 0);
+  const box = item.review_box || 0;
+  const incorrect = item.incorrect_reviews || 0;
+  const total = item.total_reviews || 0;
+  // Left-swipe "again" → box 0 + miss count: always top of queue.
+  if (incorrect > 0 && box === 0) return 1_000_000_000 + incorrect * 1000 + nowMs;
+  if (item.state === "LEARNING" && box === 0 && total > 0) return 900_000_000 + nowMs;
+  const dueMs = item.due_at ? new Date(item.due_at).getTime() : Number.POSITIVE_INFINITY;
+  if (dueMs <= nowMs) return 100_000_000 + (nowMs - dueMs);
+  const reviewed = item.last_reviewed_at ? new Date(item.last_reviewed_at).getTime() : 0;
+  return reviewed;
+}
+
+/** Pure: due / NEW / reset (left-swipe) cards, urgency-sorted, capped to session size. */
 export function buildLearnQueue(
   cards: RawCard[],
   progress: RawProgress[],
@@ -35,9 +57,15 @@ export function buildLearnQueue(
     .filter((card) => {
       const item = progressById.get(card.id);
       if (!item || item.state === "NEW") return true;
+      const box = item.review_box || 0;
+      const incorrect = item.incorrect_reviews || 0;
+      // Always include left-swiped / reset cards even if due_at is in the future.
+      if (incorrect > 0 && box === 0) return true;
+      if (item.state === "LEARNING" && box === 0 && (item.total_reviews || 0) > 0) return true;
       if (item.due_at && new Date(item.due_at).getTime() <= nowMs) return true;
       return false;
     })
+    .sort((a, b) => learnUrgency(progressById.get(b.id), b.created_at, nowMs) - learnUrgency(progressById.get(a.id), a.created_at, nowMs))
     .slice(0, LEARN_QUEUE_SIZE)
     .map((card) => {
       const item = progressById.get(card.id);
@@ -72,7 +100,7 @@ export async function fetchLearnSources(supabase: SupabaseClient, userId: string
 
   const [cardsRes, progressRes, reviewsRes] = await Promise.all([
     supabase.from("cards").select(LEARN_CARD_FIELDS).eq("user_id", userId).order("created_at", { ascending: false }).limit(2000),
-    supabase.from("card_progress").select("card_id,state,review_box,due_at").eq("user_id", userId),
+    supabase.from("card_progress").select("card_id,state,review_box,due_at,incorrect_reviews,total_reviews,last_reviewed_at").eq("user_id", userId),
     supabase.from("reviews").select("created_at").eq("user_id", userId).gte("created_at", since.toISOString()).limit(5000),
   ]);
 

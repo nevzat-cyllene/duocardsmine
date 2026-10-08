@@ -8,6 +8,7 @@ import { MammothAvatar } from "@/components/mammoth-avatar";
 import { useLanguage } from "@/components/language-provider";
 import { t } from "@/lib/i18n";
 import type { PracticeCard } from "@/lib/practice-types";
+import { isResetPriority, pickPracticeSet, practiceUrgency, softShuffle } from "@/lib/practice-priority";
 
 export type { PracticeCard };
 
@@ -225,13 +226,11 @@ async function resolveQuestionTranslations(card: PracticeCard, _prompt: string) 
 }
 
 function buildOptions(cards: PracticeCard[], current: PracticeCard) {
-  const distractors = cards
-    .filter((item) => item.id !== current.id)
+  const distractors = softShuffle(cards.filter((item) => item.id !== current.id))
     .map((item) => item.target)
-    .sort(() => Math.random() - 0.5)
     .slice(0, 2);
   while (distractors.length < 2) distractors.push(["peer", "disposed to", "longer matter"][distractors.length] || "option");
-  return [current.target, ...distractors].sort(() => Math.random() - 0.5);
+  return softShuffle([current.target, ...distractors]);
 }
 
 function pickNextCard(
@@ -244,21 +243,34 @@ function pickNextCard(
   if (!pool.length) return null;
   const lastId = recentIds[recentIds.length - 1] || null;
   const blocked = new Set([excludeId, lastId].filter(Boolean) as string[]);
+  const recent = new Set(recentIds.slice(-6));
 
-  const ranked = [...pool].sort((a, b) => {
+  const candidates = pool.filter((card) => !blocked.has(card.id));
+  if (!candidates.length) return pool[0] || null;
+
+  // Session-due first, but among them prefer reset / left-swiped / urgent cards.
+  const sessionDue = candidates.filter((card) => (schedule[card.id]?.dueStep ?? 0) <= step);
+  const pool_ = sessionDue.length ? sessionDue : candidates;
+
+  const ranked = [...pool_].sort((a, b) => {
+    const aReset = isResetPriority(a) ? 1 : 0;
+    const bReset = isResetPriority(b) ? 1 : 0;
+    if (bReset !== aReset) return bReset - aReset;
+
     const aDue = schedule[a.id]?.dueStep ?? 0;
     const bDue = schedule[b.id]?.dueStep ?? 0;
-    const aBox = schedule[a.id]?.box ?? 0;
-    const bBox = schedule[b.id]?.box ?? 0;
     if (aDue !== bDue) return aDue - bDue;
-    return aBox - bBox;
+
+    const aRecent = recent.has(a.id) ? 1 : 0;
+    const bRecent = recent.has(b.id) ? 1 : 0;
+    if (aRecent !== bRecent) return aRecent - bRecent;
+
+    return practiceUrgency(b) - practiceUrgency(a);
   });
 
-  const due = ranked.filter((card) => (schedule[card.id]?.dueStep ?? 0) <= step && !blocked.has(card.id));
-  if (due.length) return due[0];
-
-  const anyOther = ranked.find((card) => !blocked.has(card.id));
-  return anyOther || ranked[0] || null;
+  // Soft pick among the top few so tests aren't identical every run.
+  const top = ranked.slice(0, Math.min(4, ranked.length));
+  return softShuffle(top)[0] || ranked[0] || null;
 }
 
 /**
@@ -281,7 +293,11 @@ function displayQuestionTranslation(item: {
 
 export function TestSession({ cards }: { cards: PracticeCard[] }) {
   const { language } = useLanguage();
-  const pool = useMemo(() => cards.filter((card) => card.target), [cards]);
+  // Prefer reset / recent study words; soft band so each session varies.
+  const pool = useMemo(
+    () => pickPracticeSet(cards, Math.min(24, Math.max(cards.length, 1)), { bandMultiplier: 2.5 }),
+    [cards],
+  );
   const [remaining, setRemaining] = useState(Math.min(10, Math.max(pool.length, 1)));
   const [chat, setChat] = useState<ChatItem[]>([]);
   const [activeShowTranslation, setActiveShowTranslation] = useState(false);

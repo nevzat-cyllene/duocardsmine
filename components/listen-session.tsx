@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Headphones, Languages } from "lucide-react";
 import { MammothAvatar } from "@/components/mammoth-avatar";
@@ -8,15 +8,20 @@ import { PracticeChatShell } from "@/components/practice-chat-shell";
 import { SpeakButton } from "@/components/speak-button";
 import { useLanguage } from "@/components/language-provider";
 import { t } from "@/lib/i18n";
-import type { PracticeCard } from "@/components/test-session";
+import type { PracticeCard } from "@/lib/practice-types";
+import { pickPracticeSet } from "@/lib/practice-priority";
 
 export function ListenSession({ cards }: { cards: PracticeCard[] }) {
   const { language } = useLanguage();
+  const queue = useMemo(
+    () => pickPracticeSet(cards, Math.min(20, cards.length), { bandMultiplier: 2.4 }),
+    [cards],
+  );
   const [index, setIndex] = useState(0);
   const [showTranslation, setShowTranslation] = useState(false);
-  const card = cards[index % Math.max(cards.length, 1)];
+  const card = queue[index % Math.max(queue.length, 1)];
 
-  if (!cards.length) {
+  if (!queue.length) {
     return (
       <div className="space-y-5 text-center">
         <Link href="/practice" className="flex items-center gap-2 text-left text-sm text-muted"><ArrowLeft size={18} /> {t(language, "practice")}</Link>
@@ -61,7 +66,7 @@ export function ListenSession({ cards }: { cards: PracticeCard[] }) {
           )}
         </div>
       </div>
-      <p className="text-center text-xs text-muted">{index + 1} / {cards.length}</p>
+      <p className="text-center text-xs text-muted">{(index % queue.length) + 1} / {queue.length}</p>
     </PracticeChatShell>
   );
 }
