@@ -28,8 +28,6 @@ type ChatItem =
       kind: "feedback";
       correct: boolean;
       correctAnswer: string;
-      /** Turkish gloss of the correct answer word only — not the sentence. */
-      answerTranslation: string | null;
       showTranslation: boolean;
     };
 
@@ -335,7 +333,6 @@ export function TestSession({ cards }: { cards: PracticeCard[] }) {
         kind: "feedback",
         correct,
         correctAnswer: answeredCard.target,
-        answerTranslation: (answeredCard.translation || "").trim() || null,
         showTranslation: false,
       },
     ]);
@@ -446,8 +443,11 @@ export function TestSession({ cards }: { cards: PracticeCard[] }) {
           const feedbackSpeak = item.correct
             ? feedbackLabel
             : `${feedbackLabel}. ${t(language, "correctIs")} ${item.correctAnswer}`;
-          // Feedback translate = only the correct answer's Turkish gloss.
-          const feedbackTr = item.answerTranslation;
+          // Translate the feedback line itself (not the card word from the question).
+          const otherLang = language === "tr" ? "en" : "tr";
+          const feedbackLineTr = item.correct
+            ? t(otherLang, "correct")
+            : `${t(otherLang, "wrong")}. ${t(otherLang, "correctIs")} ${item.correctAnswer}`;
 
           return (
             <div key={item.id} className="flex items-start gap-2">
@@ -472,7 +472,7 @@ export function TestSession({ cards }: { cards: PracticeCard[] }) {
                 </div>
                 {item.showTranslation && (
                   <p className="mt-2 text-[14px] text-[#555]">
-                    {feedbackTr || (language === "tr" ? "Çeviri yok." : "No translation.")}
+                    {feedbackLineTr}
                   </p>
                 )}
               </div>
