@@ -83,7 +83,7 @@ function ExampleLine({
   return (
     <div className="flex w-full justify-center px-3">
       {/* Icon on first line; EN + TR share the same text column (aligned under each other). */}
-      <div className="speak-prose w-full max-w-[22rem]">
+      <div className="speak-prose w-full max-w-[22rem] text-[14.5px]">
         <SpeakButton
           text={example}
           size={20}
@@ -93,7 +93,7 @@ function ExampleLine({
           lang={lang}
         />
         <div className="min-w-0 flex-1">
-          <p className="speak-prose-text text-[14.5px] font-medium leading-[1.5] tracking-[-0.01em] text-[#4A4A4A]">
+          <p className="speak-prose-text text-[14.5px] font-medium tracking-[-0.01em] text-[#4A4A4A]">
             {parts.map((part, index) => (
               <span
                 key={`${part.text}-${index}`}
@@ -106,7 +106,7 @@ function ExampleLine({
             ))}
           </p>
           {translation ? (
-            <p className="speak-prose-text mt-1.5 text-[13px] leading-5 text-[#8A8A8A]">
+            <p className="mt-1.5 text-left text-[13px] leading-5 text-[#8A8A8A]">
               {translation}
             </p>
           ) : null}

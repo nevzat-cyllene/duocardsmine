@@ -8,20 +8,35 @@ import { SpeakButton } from "@/components/speak-button";
 import { CardThumb } from "@/components/use-card-image";
 import { useLanguage } from "@/components/language-provider";
 import { clearLearnCache } from "@/lib/learn-cache";
+import { batteryLevel, batteryToneClass } from "@/lib/progress-display";
 import { t } from "@/lib/i18n";
 
-type Card = { id: string; target: string; translation: string | null; example: string | null; image_url: string | null; created_at: string; state: string };
+type Card = {
+  id: string;
+  target: string;
+  translation: string | null;
+  example: string | null;
+  image_url: string | null;
+  created_at: string;
+  state: string;
+  review_box?: number | null;
+  due_at?: string | null;
+};
 
-function batteryColor(state: string) {
-  if (state === "LEARNED" || state === "KNOWN") return "bg-learned";
-  if (state === "LEARNING") return "bg-practiced";
-  return "bg-to-learn";
-}
-
-function batteryFill(state: string) {
-  if (state === "LEARNED" || state === "KNOWN") return "h-full";
-  if (state === "LEARNING") return "h-[66%]";
-  return "h-[33%]";
+function ProgressBattery({ card }: { card: Card }) {
+  const { pct, tone } = batteryLevel(card);
+  return (
+    <div
+      className="mr-0.5 flex h-8 w-1.5 flex-col justify-end overflow-hidden rounded-full bg-slate-100"
+      title={`${card.state} · box ${card.review_box ?? 0}`}
+      aria-label={`Progress ${pct}%`}
+    >
+      <div
+        className={`w-full rounded-full transition-all duration-300 ${batteryToneClass(tone)}`}
+        style={{ height: `${pct}%` }}
+      />
+    </div>
+  );
 }
 
 export function MyCardsPanel({ initialCards, onCardsChange }: { initialCards: Card[]; onCardsChange?: (cards: Card[]) => void }) {
@@ -35,7 +50,6 @@ export function MyCardsPanel({ initialCards, onCardsChange }: { initialCards: Ca
   useEffect(() => { setCards(initialCards); }, [initialCards]);
   const visible = useMemo(() => cards.filter((card) => `${card.target} ${card.translation || ""} ${card.example || ""}`.toLocaleLowerCase().includes(query.toLocaleLowerCase())), [cards, query]);
 
-  // Close the row menu when tapping anywhere else
   useEffect(() => {
     if (!menu) return;
     function onDoc(event: PointerEvent) {
@@ -56,7 +70,7 @@ export function MyCardsPanel({ initialCards, onCardsChange }: { initialCards: Ca
   async function reset(id: string) {
     const response = await fetch(`/api/cards/${id}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "reset" }) });
     if (response.ok) {
-      commit(cards.map((item) => item.id === id ? { ...item, state: "NEW" } : item));
+      commit(cards.map((item) => item.id === id ? { ...item, state: "NEW", review_box: 0, due_at: null } : item));
       setMenu(null);
       router.refresh();
     }
@@ -95,7 +109,6 @@ export function MyCardsPanel({ initialCards, onCardsChange }: { initialCards: Ca
             </button>
           </div>
 
-          {/* No overflow-hidden here: the row menu must be able to float over neighbouring rows. */}
           <div ref={listRef} className="mt-1.5 rounded-[14px] bg-white shadow-soft">
             {visible.length ? visible.map((card, rowIndex) => {
               const isFirst = rowIndex === 0;
@@ -106,22 +119,20 @@ export function MyCardsPanel({ initialCards, onCardsChange }: { initialCards: Ca
                   data-menu-for={card.id}
                   className={`relative flex items-center gap-2 border-b border-border/70 px-2.5 py-2 last:border-0 ${isFirst ? "rounded-t-[14px]" : ""} ${isLast ? "rounded-b-[14px]" : ""} ${menu === card.id ? "z-20" : ""}`}
                 >
-                  <div className="mr-0.5 flex h-8 w-1.5 flex-col justify-end overflow-hidden rounded-full bg-slate-100">
-                    <div className={`w-full rounded-full ${batteryColor(card.state)} ${batteryFill(card.state)}`} />
-                  </div>
+                  <ProgressBattery card={card} />
                   <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-full bg-sky-50">
                     <CardThumb target={card.target} stored={card.image_url} />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <div className="grid grid-cols-[20px_minmax(0,1fr)] items-center gap-x-1">
-                      <SpeakButton text={card.target} size={16} className="justify-self-center self-center" />
+                    <div className="grid grid-cols-[20px_minmax(0,1fr)] items-start gap-x-1">
+                      <SpeakButton text={card.target} size={16} className="mt-[0.15em] justify-self-center self-start" />
                       <p className="truncate text-[15px] font-bold leading-5 text-[#222]">{card.target}</p>
                       <span aria-hidden className="h-0" />
                       <p className="truncate text-[14px] font-medium leading-5 text-[#333]">{card.translation || "—"}</p>
                       {card.example ? (
                         <>
-                          <SpeakButton text={card.example} size={14} className="mt-[0.18em] justify-self-start self-start" label="Play example" />
-                          <p className="prose-sentence line-clamp-3 text-[14px] leading-5 text-[#9E9E9E]">{card.example}</p>
+                          <SpeakButton text={card.example} size={14} className="mt-[0.2em] justify-self-center self-start" label="Play example" />
+                          <p className="prose-sentence line-clamp-3 text-[14px] leading-[1.5] text-[#9E9E9E]">{card.example}</p>
                         </>
                       ) : null}
                     </div>

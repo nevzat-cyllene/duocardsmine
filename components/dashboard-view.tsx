@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { BarChart3, ChevronDown, Palette } from "lucide-react";
 import { useLanguage } from "@/components/language-provider";
 import { MyCardsPanel } from "@/components/my-cards-panel";
@@ -10,8 +10,21 @@ import { AppWordmark } from "@/components/app-logo";
 import { useTheme } from "next-themes";
 import { t } from "@/lib/i18n";
 import type { StreakStats } from "@/lib/streak";
+import { metricBucket } from "@/lib/progress-display";
+import { writePracticeCache } from "@/lib/practice-cache";
+import type { PracticeCard } from "@/lib/practice-types";
 
-type Card = { id: string; target: string; translation: string | null; example: string | null; image_url: string | null; created_at: string; state: string };
+export type DashboardCard = {
+  id: string;
+  target: string;
+  translation: string | null;
+  example: string | null;
+  image_url: string | null;
+  created_at: string;
+  state: string;
+  review_box?: number | null;
+  due_at?: string | null;
+};
 
 const LANG_LABELS: Record<string, { tr: string; en: string }> = {
   en: { tr: "İngilizce", en: "English" },
@@ -21,13 +34,60 @@ const LANG_LABELS: Record<string, { tr: string; en: string }> = {
   fr: { tr: "Fransızca", en: "French" },
 };
 
-export function DashboardView({ cards: initialCards, streakStats }: { cards: Card[]; streakStats: StreakStats }) {
+export function DashboardView({ cards: initialCards, streakStats }: { cards: DashboardCard[]; streakStats: StreakStats }) {
   const { language, nativeLanguage, targetLanguage } = useLanguage();
   const { theme, setTheme } = useTheme();
   const [cards, setCards] = useState(initialCards);
   const [langOpen, setLangOpen] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
   const menuRef = useRef<HTMLDivElement>(null);
+
   useEffect(() => { setCards(initialCards); }, [initialCards]);
+
+  const refreshProgress = useCallback(async () => {
+    try {
+      const response = await fetch("/api/practice/cards", { cache: "no-store" });
+      if (!response.ok) return;
+      const data = (await response.json()) as { cards: PracticeCard[] };
+      const next = (data.cards || []).map((card) => ({
+        id: card.id,
+        target: card.target,
+        translation: card.translation,
+        example: card.example,
+        image_url: null as string | null,
+        created_at: card.created_at || "",
+        state: card.state || "NEW",
+        review_box: card.review_box ?? 0,
+        due_at: card.due_at ?? null,
+      }));
+      // Preserve image_url from current list when API doesn't send it.
+      setCards((prev) => {
+        const images = new Map(prev.map((c) => [c.id, c.image_url]));
+        return next.map((c) => ({ ...c, image_url: images.get(c.id) ?? null }));
+      });
+      writePracticeCache(data.cards || []);
+      setNow(Date.now());
+    } catch {
+      /* keep current */
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshProgress();
+    const onVis = () => {
+      if (document.visibilityState === "visible") void refreshProgress();
+    };
+    const onFocus = () => { void refreshProgress(); };
+    window.addEventListener("visibilitychange", onVis);
+    window.addEventListener("focus", onFocus);
+    // Tick so due_at crossings move cards between ÖĞREN / PRATİK without reload.
+    const tick = window.setInterval(() => setNow(Date.now()), 30_000);
+    return () => {
+      window.removeEventListener("visibilitychange", onVis);
+      window.removeEventListener("focus", onFocus);
+      window.clearInterval(tick);
+    };
+  }, [refreshProgress]);
 
   useEffect(() => {
     function onDoc(event: MouseEvent) {
@@ -37,9 +97,9 @@ export function DashboardView({ cards: initialCards, streakStats }: { cards: Car
     return () => document.removeEventListener("mousedown", onDoc);
   }, []);
 
-  const toLearn = cards.filter((card) => card.state === "NEW").length;
-  const practiced = cards.filter((card) => card.state === "LEARNING").length;
-  const learned = cards.filter((card) => card.state === "LEARNED" || card.state === "KNOWN").length;
+  const toLearn = cards.filter((card) => metricBucket(card, now) === "toLearn").length;
+  const practiced = cards.filter((card) => metricBucket(card, now) === "practiced").length;
+  const learned = cards.filter((card) => metricBucket(card, now) === "learned").length;
   const targetLabel = LANG_LABELS[targetLanguage]?.[language] || targetLanguage.toUpperCase();
   const nativeLabel = LANG_LABELS[nativeLanguage]?.[language] || nativeLanguage.toUpperCase();
   const heroMessage = streakStats.todayGoalMet

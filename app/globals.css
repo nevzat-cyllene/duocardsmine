@@ -81,18 +81,25 @@ button, input, textarea { font: inherit; }
     text-wrap: pretty;
     overflow-wrap: anywhere;
   }
-  /* Speaker + wrapping sentence: icon on first line, text hangs cleanly. */
+  /* Speaker + wrapping sentence: icon centered on the FIRST line only. */
   .speak-prose {
     @apply flex w-full items-start gap-2;
   }
   .speak-prose > .speak-btn {
-    @apply mt-[0.18em] shrink-0;
+    @apply shrink-0;
+    /* Match first-line box (leading 1.5) so 1–N wraps stay optically centered on line 1. */
+    height: 1.5em;
+    margin-top: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
   }
   .speak-prose-text {
     @apply min-w-0 flex-1 text-left;
     text-indent: 0.35em;
     text-wrap: pretty;
     overflow-wrap: anywhere;
+    line-height: 1.5;
   }
 }
 
