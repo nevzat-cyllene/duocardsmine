@@ -151,7 +151,14 @@ export function EditCardForm({ card }: { card: Card }) {
       return;
     }
     clearLearnCache();
-    router.push(`/cards/${card.id}`);
+    // `/cards/[id]` is the INFO chat — never send users there after edit.
+    // Return to the previous screen (learn card / library) where they tapped edit.
+    if (typeof window !== "undefined" && window.history.length > 1) {
+      router.back();
+      router.refresh();
+    } else {
+      router.replace("/");
+    }
   }
 
   const meaningTr = enriched?.definitionTurkish || usage.tr || card.definition || "";

@@ -23,7 +23,7 @@ export default async function EditCardPage({ params }: { params: Promise<{ id: s
   return (
     <div className="min-h-screen bg-[#F3F7FB] -mx-3 px-0 pb-6 sm:-mx-4">
       <header className="flex items-center justify-end px-3 pt-2">
-        <CloseButton fallbackHref={`/cards/${id}`} />
+        <CloseButton fallbackHref="/" />
       </header>
       <EditCardForm card={normalized} />
     </div>

@@ -29,8 +29,10 @@ import {
   type EnrichedPayload,
 } from "@/components/word-detail-modal";
 import { LearnOptionsModal } from "@/components/learn-options-modal";
+import { PronunciationResult } from "@/components/pronunciation-result";
 import { CardFaceIcon } from "@/components/card-face-icon";
 import { useLanguage } from "@/components/language-provider";
+import { useSaveToast } from "@/components/save-toast";
 import {
   prefetchSpeechQueue,
   speakText,
@@ -44,6 +46,11 @@ import {
   accentToLang,
   readLearnOptions,
 } from "@/lib/learn-options";
+import {
+  consumePronunciationTry,
+  pronunciationScore,
+  readPronunciationTries,
+} from "@/lib/pronunciation";
 import { DAILY_FIRE_GOAL, type StreakStats } from "@/lib/streak";
 import { updateLearnCacheQueue } from "@/lib/learn-cache";
 import type { LearnCard } from "@/lib/learn-types";
@@ -290,6 +297,7 @@ export function LearningSession({
   onInteract?: () => void;
 }) {
   const { language } = useLanguage();
+  const { flash } = useSaveToast();
   const [options, setOptions] = useState<LearnOptions>(defaultSafeOptions);
   const [allCards, setAllCards] = useState(initialCards);
   const [index, setIndex] = useState(0);
@@ -309,6 +317,13 @@ export function LearningSession({
   >({});
   const [exampleTranslation, setExampleTranslation] = useState("");
   const [translatingExample, setTranslatingExample] = useState(false);
+  const [micListening, setMicListening] = useState(false);
+  const [pronResult, setPronResult] = useState<{
+    score: number;
+    heard: string;
+    remaining: number;
+  } | null>(null);
+  const [pronTries, setPronTries] = useState(8);
   const dragRef = useRef({
     x: 0,
     startX: 0,
@@ -320,16 +335,28 @@ export function LearningSession({
   const enrichInflight = useRef(new Set<string>());
   const spokenFor = useRef<string | null>(null);
   const hydratedQueue = useRef(false);
+  const recognitionRef = useRef<{
+    stop: () => void;
+    abort: () => void;
+  } | null>(null);
 
   useEffect(() => {
     setOptions(readLearnOptions());
+    setPronTries(readPronunciationTries());
     function sync(event: Event) {
       const detail = (event as CustomEvent<LearnOptions>).detail;
       if (detail) setOptions(detail);
       else setOptions(readLearnOptions());
     }
     window.addEventListener("wordnest-learn-options", sync);
-    return () => window.removeEventListener("wordnest-learn-options", sync);
+    return () => {
+      window.removeEventListener("wordnest-learn-options", sync);
+      try {
+        recognitionRef.current?.abort();
+      } catch {
+        /* ignore */
+      }
+    };
   }, []);
 
   useEffect(() => {
@@ -503,8 +530,130 @@ export function LearningSession({
     };
   }, [card]);
 
-  function speak(value = card?.target) {
-    speakText(value || "", { rate, lang: speakLang });
+  function stopPronunciationMic() {
+    const rec = recognitionRef.current;
+    recognitionRef.current = null;
+    try {
+      rec?.stop();
+    } catch {
+      /* ignore */
+    }
+    setMicListening(false);
+  }
+
+  async function startPronunciationCheck() {
+    if (!card || micListening) {
+      stopPronunciationMic();
+      return;
+    }
+
+    const remaining = readPronunciationTries();
+    setPronTries(remaining);
+    if (remaining <= 0) {
+      flash(t(language, "pronNoTries"));
+      return;
+    }
+
+    const SpeechRecognitionCtor =
+      typeof window !== "undefined"
+        ? (
+            window as unknown as {
+              SpeechRecognition?: new () => BrowserSpeechRecognition;
+              webkitSpeechRecognition?: new () => BrowserSpeechRecognition;
+            }
+          ).SpeechRecognition ||
+          (
+            window as unknown as {
+              webkitSpeechRecognition?: new () => BrowserSpeechRecognition;
+            }
+          ).webkitSpeechRecognition
+        : undefined;
+
+    if (!SpeechRecognitionCtor) {
+      flash(t(language, "pronMicUnsupported"));
+      return;
+    }
+
+    try {
+      if (navigator.mediaDevices?.getUserMedia) {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        stream.getTracks().forEach((track) => track.stop());
+      }
+    } catch {
+      flash(t(language, "pronMicUnsupported"));
+      return;
+    }
+
+    unlockSpeech();
+    setPronResult(null);
+    const expected = card.target;
+    const recognition = new SpeechRecognitionCtor();
+    recognition.lang = speakLang.startsWith("en") ? speakLang : "en-US";
+    recognition.interimResults = false;
+    recognition.continuous = false;
+    recognition.maxAlternatives = 3;
+    recognitionRef.current = recognition;
+    setMicListening(true);
+    flash(t(language, "pronListen"));
+
+    recognition.onresult = (event: BrowserSpeechRecognitionEvent) => {
+      let bestHeard = "";
+      let bestConf = 0;
+      let bestScore = -1;
+      const results = event.results?.[0];
+      const altCount = results?.length || 0;
+      for (let i = 0; i < altCount; i += 1) {
+        const alt = results?.[i];
+        const heard = alt?.transcript || "";
+        const conf = typeof alt?.confidence === "number" ? alt.confidence : 0.7;
+        const score = pronunciationScore(expected, heard, conf);
+        if (score > bestScore) {
+          bestScore = score;
+          bestHeard = heard;
+          bestConf = conf;
+        }
+      }
+      const finalScore =
+        bestScore >= 0
+          ? bestScore
+          : pronunciationScore(expected, bestHeard, bestConf);
+      const left = consumePronunciationTry();
+      setPronTries(left);
+      setPronResult({
+        score: finalScore,
+        heard: bestHeard.trim(),
+        remaining: left,
+      });
+      setMicListening(false);
+      recognitionRef.current = null;
+    };
+
+    recognition.onerror = (event) => {
+      setMicListening(false);
+      recognitionRef.current = null;
+      const err = event?.error || "";
+      if (err === "aborted" || err === "no-speech") {
+        if (err === "no-speech") flash(t(language, "speakTryAgain"));
+        return;
+      }
+      if (err === "not-allowed" || err === "service-not-allowed") {
+        flash(t(language, "pronMicUnsupported"));
+        return;
+      }
+      flash(t(language, "speakTryAgain"));
+    };
+
+    recognition.onend = () => {
+      setMicListening(false);
+      recognitionRef.current = null;
+    };
+
+    try {
+      recognition.start();
+    } catch {
+      setMicListening(false);
+      flash(t(language, "speakTryAgain"));
+    }
   }
 
   const handleFilterChange = useCallback((filter: CardFilter) => {
@@ -878,12 +1027,14 @@ export function LearningSession({
           </button>
           <button
             type="button"
-            aria-label="Dinle"
-            onClick={() => {
-              unlockSpeech();
-              speak();
-            }}
-            className="flex h-12 w-12 items-center justify-center rounded-full border border-[#E2E8F0] bg-white text-[#9AA3AD] shadow-sm"
+            aria-label={language === "tr" ? "Telaffuz kontrolü" : "Pronunciation check"}
+            aria-pressed={micListening}
+            onClick={() => void startPronunciationCheck()}
+            className={`flex h-12 w-12 items-center justify-center rounded-full border border-[#E2E8F0] bg-white text-[#9AA3AD] shadow-sm transition ${
+              micListening
+                ? "speak-mic-listening !border-[#42A5F5] !bg-[#E3F2FD] !text-[#1E88E5]"
+                : ""
+            }`}
           >
             <Mic size={22} strokeWidth={1.55} />
           </button>
@@ -919,9 +1070,38 @@ export function LearningSession({
         onUndo={() => void undo()}
         onFilterChange={handleFilterChange}
       />
+      <PronunciationResult
+        open={Boolean(pronResult)}
+        score={pronResult?.score ?? 0}
+        heard={pronResult?.heard}
+        remainingTries={pronResult?.remaining ?? pronTries}
+        language={language}
+        onClose={() => setPronResult(null)}
+      />
     </div>
   );
 }
+
+type BrowserSpeechRecognition = {
+  lang: string;
+  interimResults: boolean;
+  continuous: boolean;
+  maxAlternatives: number;
+  onresult: ((event: BrowserSpeechRecognitionEvent) => void) | null;
+  onerror: ((event?: { error?: string }) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+  abort: () => void;
+};
+
+type BrowserSpeechRecognitionEvent = {
+  results: ArrayLike<
+    ArrayLike<{ transcript: string; confidence?: number }> & {
+      isFinal?: boolean;
+    }
+  >;
+};
 
 function defaultSafeOptions(): LearnOptions {
   return {

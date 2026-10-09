@@ -68,6 +68,16 @@ const messages = {
     en: "This browser can't turn speech into text. You can tap a suggestion instead.",
   },
   speakTryAgain: { tr: "Tekrar dene", en: "Try again" },
+  pronListen: { tr: "Dinliyorum… kelimeyi söyle", en: "Listening… say the word" },
+  pronNoTries: {
+    tr: "Bugünkü ücretsiz telaffuz denemelerin bitti.",
+    en: "You're out of free pronunciation tries for today.",
+  },
+  pronMicUnsupported: {
+    tr: "Bu tarayıcı telaffuz kontrolünü desteklemiyor.",
+    en: "This browser doesn't support pronunciation checks.",
+  },
+
   speakNice: { tr: "Güzel!", en: "Nice!" },
   speakLoading: { tr: "Soru hazırlanıyor…", en: "Preparing question…" },
   speakNext: { tr: "Sonraki soru", en: "Next question" },
