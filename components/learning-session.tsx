@@ -52,8 +52,9 @@ import {
   readLearnOptions,
 } from "@/lib/learn-options";
 import {
+  bestPronunciationMatch,
   consumePronunciationTry,
-  pronunciationScore,
+  isUnlimitedTries,
   readPronunciationTries,
 } from "@/lib/pronunciation";
 import { DAILY_FIRE_GOAL, type StreakStats } from "@/lib/streak";
@@ -336,7 +337,7 @@ export function LearningSession({
     heard: string;
     remaining: number;
   } | null>(null);
-  const [pronTries, setPronTries] = useState(8);
+  const [pronTries, setPronTries] = useState(10);
   const [plan, setPlan] = useState<PlanId>("FREE");
   const [toLearnCount, setToLearnCount] = useState(0);
   const [typingOpen, setTypingOpen] = useState(false);
@@ -363,7 +364,6 @@ export function LearningSession({
 
   useEffect(() => {
     setOptions(readLearnOptions());
-    setPronTries(readPronunciationTries());
     function sync(event: Event) {
       const detail = (event as CustomEvent<LearnOptions>).detail;
       if (detail) setOptions(detail);
@@ -377,7 +377,10 @@ export function LearningSession({
         const {
           data: { user },
         } = await supabase.auth.getUser();
-        if (!user) return;
+        if (!user) {
+          setPronTries(readPronunciationTries("FREE"));
+          return;
+        }
         const [{ data: profile }, { data: progress }] = await Promise.all([
           supabase.from("profiles").select("plan").eq("id", user.id).maybeSingle(),
           supabase
@@ -385,10 +388,12 @@ export function LearningSession({
             .select("state,review_box,due_at")
             .eq("user_id", user.id),
         ]);
-        setPlan(resolvePlan(user.email, profile?.plan));
+        const nextPlan = resolvePlan(user.email, profile?.plan);
+        setPlan(nextPlan);
+        setPronTries(readPronunciationTries(nextPlan));
         setToLearnCount(countToLearn(progress || []));
       } catch {
-        /* keep defaults */
+        setPronTries(readPronunciationTries("FREE"));
       }
     })();
 
@@ -621,27 +626,25 @@ export function LearningSession({
       return;
     }
 
-    const remaining = readPronunciationTries();
+    const remaining = readPronunciationTries(plan);
     setPronTries(remaining);
-    if (remaining <= 0) {
+    if (!isUnlimitedTries(remaining) && remaining <= 0) {
       flash(t(language, "pronNoTries"));
       return;
     }
 
-    const SpeechRecognitionCtor =
+    const win =
       typeof window !== "undefined"
-        ? (
-            window as unknown as {
-              SpeechRecognition?: new () => BrowserSpeechRecognition;
-              webkitSpeechRecognition?: new () => BrowserSpeechRecognition;
-            }
-          ).SpeechRecognition ||
-          (
-            window as unknown as {
-              webkitSpeechRecognition?: new () => BrowserSpeechRecognition;
-            }
-          ).webkitSpeechRecognition
+        ? (window as unknown as {
+            SpeechRecognition?: new () => BrowserSpeechRecognition;
+            webkitSpeechRecognition?: new () => BrowserSpeechRecognition;
+            SpeechGrammarList?: new () => BrowserSpeechGrammarList;
+            webkitSpeechGrammarList?: new () => BrowserSpeechGrammarList;
+          })
         : undefined;
+
+    const SpeechRecognitionCtor =
+      win?.SpeechRecognition || win?.webkitSpeechRecognition;
 
     if (!SpeechRecognitionCtor) {
       flash(t(language, "pronMicUnsupported"));
@@ -663,42 +666,56 @@ export function LearningSession({
     setTypingOpen(false);
     setTypingDraft("");
     setTypingResult(null);
-    const expected = card.target;
+    const expected = card.target.trim();
     const recognition = new SpeechRecognitionCtor();
     recognition.lang = speakLang.startsWith("en") ? speakLang : "en-US";
     recognition.interimResults = false;
     recognition.continuous = false;
-    recognition.maxAlternatives = 3;
+    recognition.maxAlternatives = 5;
+
+    // Bias ASR toward the target word when the browser supports JSGF grammars.
+    const GrammarListCtor = win?.SpeechGrammarList || win?.webkitSpeechGrammarList;
+    if (GrammarListCtor) {
+      try {
+        const safe = expected.replace(/[\\/;<>|()[\]{}.*+?^$]/g, " ").trim();
+        if (safe) {
+          const list = new GrammarListCtor();
+          list.addFromString(`#JSGF V1.0; grammar word; public <word> = ${safe} ;`, 1);
+          recognition.grammars = list;
+        }
+      } catch {
+        /* grammars unsupported — fine */
+      }
+    }
+
     recognitionRef.current = recognition;
     setMicListening(true);
     flash(t(language, "pronListen"));
 
     recognition.onresult = (event: BrowserSpeechRecognitionEvent) => {
-      let bestHeard = "";
-      let bestConf = 0;
-      let bestScore = -1;
-      const results = event.results?.[0];
-      const altCount = results?.length || 0;
-      for (let i = 0; i < altCount; i += 1) {
-        const alt = results?.[i];
-        const heard = alt?.transcript || "";
-        const conf = typeof alt?.confidence === "number" ? alt.confidence : 0.7;
-        const score = pronunciationScore(expected, heard, conf);
-        if (score > bestScore) {
-          bestScore = score;
-          bestHeard = heard;
-          bestConf = conf;
+      const alternatives: Array<{ transcript: string; confidence?: number }> = [];
+      const resultCount = event.results?.length || 0;
+      for (let r = 0; r < resultCount; r += 1) {
+        const results = event.results[r];
+        const altCount = results?.length || 0;
+        for (let i = 0; i < altCount; i += 1) {
+          const alt = results?.[i];
+          if (!alt?.transcript) continue;
+          alternatives.push({
+            transcript: alt.transcript,
+            confidence:
+              typeof alt.confidence === "number" && alt.confidence > 0
+                ? alt.confidence
+                : undefined,
+          });
         }
       }
-      const finalScore =
-        bestScore >= 0
-          ? bestScore
-          : pronunciationScore(expected, bestHeard, bestConf);
-      const left = consumePronunciationTry();
+      const best = bestPronunciationMatch(expected, alternatives);
+      const left = consumePronunciationTry(plan);
       setPronTries(left);
       setPronResult({
-        score: finalScore,
-        heard: bestHeard.trim(),
+        score: best.score,
+        heard: best.heard,
         remaining: left,
       });
       setMicListening(false);
@@ -1107,7 +1124,9 @@ export function LearningSession({
             type="button"
             aria-label={language === "tr" ? "Yazım kontrolü" : "Spelling check"}
             aria-pressed={typingOpen}
-            onClick={() => {
+            onPointerDown={(event) => event.stopPropagation()}
+            onClick={(event) => {
+              event.stopPropagation();
               if (typingOpen) closeTypingCheck();
               else openTypingCheck();
             }}
@@ -1177,6 +1196,15 @@ export function LearningSession({
           open={typingOpen}
           target={card.target}
           translation={card.translation}
+          example={card.example}
+          iconKey={dictByTarget[card.target]?.iconKey}
+          meaningHint={
+            dictByTarget[card.target]?.definition ||
+            dictByTarget[card.target]?.definitionTurkish ||
+            card.definition ||
+            card.translation
+          }
+          partOfSpeech={dictByTarget[card.target]?.partOfSpeech}
           language={language}
           lang={speakLang}
           rate={rate}
@@ -1189,17 +1217,27 @@ export function LearningSession({
             setTypingResult(null);
             setTypingDraft("");
           }}
+          onDefinition={() => setDetailOpen(true)}
+          onEdit={() => {
+            closeTypingCheck();
+            window.location.assign(`/cards/${card.id}/edit`);
+          }}
         />
       ) : null}
     </div>
   );
 }
 
+type BrowserSpeechGrammarList = {
+  addFromString: (grammar: string, weight?: number) => void;
+};
+
 type BrowserSpeechRecognition = {
   lang: string;
   interimResults: boolean;
   continuous: boolean;
   maxAlternatives: number;
+  grammars?: BrowserSpeechGrammarList;
   onresult: ((event: BrowserSpeechRecognitionEvent) => void) | null;
   onerror: ((event?: { error?: string }) => void) | null;
   onend: (() => void) | null;

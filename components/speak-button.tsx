@@ -31,19 +31,29 @@ export function SpeakButton({
     event.stopPropagation();
   }
 
+  function play() {
+    const value = (text || "").trim();
+    if (!value) return;
+    unlockSpeech();
+    if (cloze) speakClozePrompt(value, { lang, rate, force: true });
+    else speakText(value, { lang, rate, force: true });
+  }
+
   return (
     <button
       type="button"
       aria-label={label || `Play ${text}`}
       title={label || "Dinle"}
       onPointerDown={(event) => {
+        // Unlock audio on gesture start (needed after mic / SpeechRecognition).
         guard(event);
         unlockSpeech();
-        if (cloze) speakClozePrompt(text, { lang, rate, force: true });
-        else speakText(text, { lang, rate, force: true });
       }}
       onPointerUp={guard}
-      onClick={guard}
+      onClick={(event) => {
+        guard(event);
+        play();
+      }}
       className={`speak-btn inline-flex shrink-0 items-center justify-center ${className}`}
     >
       <Volume2 size={size} strokeWidth={2.1} />

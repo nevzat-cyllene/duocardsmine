@@ -11,6 +11,22 @@ type ListenPayload = {
   suggestions: ListenSuggestion[];
 };
 
+type CardIn = {
+  target?: string;
+  translation?: string | null;
+  example?: string | null;
+  example_translation?: string | null;
+};
+
+function normalizeCard(card: CardIn) {
+  return {
+    target: (card.target || "").trim(),
+    translation: (card.translation || "").trim(),
+    example: (card.example || "").trim(),
+    example_translation: (card.example_translation || "").trim(),
+  };
+}
+
 function normalizePayload(raw: unknown): ListenPayload | null {
   if (!raw || typeof raw !== "object") return null;
   const obj = raw as Record<string, unknown>;
@@ -35,6 +51,12 @@ function normalizePayload(raw: unknown): ListenPayload | null {
   return { prompt, promptTr: promptTr || prompt, suggestions };
 }
 
+function formatCard(card: ReturnType<typeof normalizeCard>) {
+  return `- ${card.target}${card.translation ? ` = ${card.translation}` : ""}${
+    card.example ? ` | ex: ${card.example}` : ""
+  }`;
+}
+
 export async function POST(request: Request) {
   try {
     const supabase = await createClient();
@@ -44,18 +66,9 @@ export async function POST(request: Request) {
     if (!user) return NextResponse.json({ error: "Oturum açmalısın." }, { status: 401 });
 
     const body = (await request.json()) as {
-      cards?: Array<{
-        target?: string;
-        translation?: string | null;
-        example?: string | null;
-        example_translation?: string | null;
-      }>;
-      focusCards?: Array<{
-        target?: string;
-        translation?: string | null;
-        example?: string | null;
-        example_translation?: string | null;
-      }>;
+      cards?: CardIn[];
+      primaryFocus?: CardIn | null;
+      focusCards?: CardIn[];
       nativeLanguage?: string;
       excludePrompt?: string;
       lastAnswer?: string;
@@ -70,37 +83,22 @@ export async function POST(request: Request) {
       .map((item) => `${item.role || "user"}: ${(item.content || "").slice(0, 300)}`)
       .join("\n");
 
-    const normalizeCard = (card: {
-      target?: string;
-      translation?: string | null;
-      example?: string | null;
-      example_translation?: string | null;
-    }) => ({
-      target: (card.target || "").trim(),
-      translation: (card.translation || "").trim(),
-      example: (card.example || "").trim(),
-      example_translation: (card.example_translation || "").trim(),
-    });
-
     const cards = (body.cards || []).slice(0, 16).map(normalizeCard).filter((c) => c.target);
-    const focusCards = (body.focusCards || [])
-      .slice(0, 4)
-      .map(normalizeCard)
-      .filter((c) => c.target);
-    const focus = focusCards.length ? focusCards : cards.slice(0, 3);
+    const primaryRaw =
+      body.primaryFocus ||
+      (Array.isArray(body.focusCards) && body.focusCards[0] ? body.focusCards[0] : null);
+    const primary = primaryRaw ? normalizeCard(primaryRaw) : cards[0] || null;
 
-    if (!cards.length) {
+    if (!cards.length || !primary?.target) {
       return NextResponse.json({ error: "Kart gerekli." }, { status: 400 });
     }
 
-    const formatCard = (card: (typeof cards)[number]) =>
-      `- ${card.target}${card.translation ? ` = ${card.translation}` : ""}${
-        card.example ? ` | ex: ${card.example}` : ""
-      }`;
-
-    const focusLines = focus.map(formatCard).join("\n");
-    const cardLines = cards.map(formatCard).join("\n");
     const followUp = Boolean(lastAnswer || history);
+    const broader = cards
+      .filter((c) => c.target !== primary.target)
+      .slice(0, 8)
+      .map(formatCard)
+      .join("\n");
 
     const result = await groqJson<ListenPayload>(
       `You create DuoCards-style LISTEN / comprehension chat turns for English learners (B1–B2).
@@ -109,22 +107,24 @@ The learner must LISTEN first (text is also shown). You speak short natural Engl
 Return JSON with exactly:
 - "prompt": 1–2 short spoken sentences OR one clear spoken question (max ~22 words total). Easy to hear.
 - "promptTr": accurate Turkish translation of that prompt.
-- "suggestions": exactly 2 objects { "en", "tr" } — natural spoken replies the learner could say after listening.
+- "suggestions": exactly 2 objects { "en", "tr" } — natural spoken replies after listening.
   - Keep each suggestion to 1 short sentence (max 16 words).
 
-CRITICAL — RECENT STUDY CARDS:
-- FOCUS WORDS are from the learner's latest study cards. You MUST weave them in naturally.
-- The prompt MUST include at least ONE focus word/phrase (exact or light inflection).
-- Suggestions should also reuse focus words when meaning stays natural.
-- Prefer adapting the learner's example sentences into clear spoken lines.
-- Never break meaning, never force awkward English; gently steer the topic so a focus word fits.
+VOCABULARY RULES (strict — quality over forcing words):
+- This turn has ONE primary focus phrase only (see PRIMARY FOCUS below).
+- Prefer the learner's own example as the listening line when it is natural spoken English.
+- Use the focus phrase ONLY when it fits native, grammatical English.
+- NEVER invent awkward collocations just to include the phrase.
+- If a natural content line would sound weird, use a clean usage prompt, e.g. listen to: "When would you say \\"lay down\\"?"
+- At most ONE vocabulary focus in the prompt.
+- Suggestion 1 may reuse the focus phrase if natural; suggestion 2 can omit it.
 - No dictionary labels, asterisks, or "use this word" meta talk.
 
 Other rules:
 - ${
         followUp
-          ? "FOLLOW-UP: briefly acknowledge their last reply (optional short clause), then give a NEW listening line/question with a focus word. Do not repeat earlier prompts."
-          : "OPENING: friendly listening starter built around a focus word."
+          ? "FOLLOW-UP: briefly acknowledge their last reply (optional), then a NEW listening line/question with the PRIMARY FOCUS in a DIFFERENT natural frame. Do not repeat earlier prompts."
+          : "OPENING: friendly listening starter around the PRIMARY FOCUS (or clean usage line)."
       }
 - Do not repeat the excludePrompt.
 - No markdown.`,
@@ -134,14 +134,17 @@ Learner last answer: ${lastAnswer || "(none — open the chat)"}
 Conversation so far:
 ${history || "(start)"}
 
-FOCUS WORDS (must use this turn):
-${focusLines}
+PRIMARY FOCUS (only this phrase for the listening line):
+${formatCard(primary)}
+Preferred example frame (prefer as listening text if natural):
+${primary.example || "(none — use a clean usage listening line)"}
+Meaning hint: ${primary.translation || "(none)"}
 
-Broader recent vocabulary:
-${cardLines}
+Broader recent vocabulary (optional spice ONLY — do NOT force into the sentence):
+${broader || "(none)"}
 
 Create the next LISTEN turn.`,
-      { temperature: 0.65, timeoutMs: 35000, maxAttempts: 3 },
+      { temperature: 0.55, timeoutMs: 35000, maxAttempts: 3 },
     );
 
     const payload = normalizePayload(result);

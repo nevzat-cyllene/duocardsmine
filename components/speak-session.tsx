@@ -7,11 +7,20 @@ import { MammothAvatar } from "@/components/mammoth-avatar";
 import { PracticeChatShell } from "@/components/practice-chat-shell";
 import { RoleplayTypewriter } from "@/components/roleplay-typewriter";
 import { SpeakButton } from "@/components/speak-button";
+import { VoiceRecordBar } from "@/components/voice-record-bar";
 import { useLanguage } from "@/components/language-provider";
 import { useSaveToast } from "@/components/save-toast";
 import { t } from "@/lib/i18n";
 import type { PracticeCard } from "@/lib/practice-types";
-import { pickPracticeSet, softShuffle } from "@/lib/practice-priority";
+import { pickPracticeSet } from "@/lib/practice-priority";
+import { voiceRecordSupported } from "@/lib/voice-record";
+import {
+  cardPayload,
+  createFocusUsage,
+  markFocusUsed,
+  naturalFocusFallback,
+  pickPrimaryFocus,
+} from "@/lib/vocab-focus";
 
 type SpeakSuggestion = { en: string; tr: string };
 type SpeakRound = {
@@ -27,81 +36,6 @@ type SpeakBubble = {
   translation: string;
   typing?: boolean;
 };
-
-function fallbackRound(focus: PracticeCard[], pool: PracticeCard[]): SpeakRound {
-  const primary = focus[0] || pool[0];
-  const secondary = focus[1] || pool.find((c) => c.id !== primary?.id) || primary;
-  const target = primary?.target?.trim() || "this";
-  const prompt = `How often do you use "${target}" in daily life?`;
-  const promptTr = `Günlük hayatta "${target}" ifadesini ne sıklıkla kullanırsın?`;
-  const s1En =
-    primary?.example?.trim() || `I try to use ${target} whenever it fits.`;
-  const s1Tr =
-    primary?.example_translation?.trim() || primary?.translation?.trim() || s1En;
-  const s2Target = secondary?.target?.trim() || target;
-  const s2En =
-    secondary?.example?.trim() || `I also like saying ${s2Target} in short chats.`;
-  const s2Tr =
-    secondary?.example_translation?.trim() || secondary?.translation?.trim() || s2En;
-  return {
-    prompt,
-    promptTr,
-    suggestions: [
-      { en: s1En, tr: s1Tr },
-      { en: s2En, tr: s2Tr },
-    ],
-  };
-}
-
-function pickFocusCards(queue: PracticeCard[], usedIds: Set<string>, count = 3) {
-  if (!queue.length) return [] as PracticeCard[];
-  const fresh = queue.filter((c) => !usedIds.has(c.id));
-  const source = softShuffle(fresh.length ? fresh : queue);
-  return source.slice(0, Math.min(count, source.length));
-}
-
-function getSpeechRecognitionCtor(): (new () => BrowserSpeechRecognition) | null {
-  if (typeof window === "undefined") return null;
-  const w = window as unknown as {
-    SpeechRecognition?: new () => BrowserSpeechRecognition;
-    webkitSpeechRecognition?: new () => BrowserSpeechRecognition;
-  };
-  return w.SpeechRecognition || w.webkitSpeechRecognition || null;
-}
-
-type BrowserSpeechRecognition = {
-  lang: string;
-  interimResults: boolean;
-  continuous: boolean;
-  maxAlternatives: number;
-  onresult: ((event: BrowserSpeechRecognitionEvent) => void) | null;
-  onerror: ((event?: { error?: string }) => void) | null;
-  onend: (() => void) | null;
-  start: () => void;
-  stop: () => void;
-  abort: () => void;
-};
-
-type BrowserSpeechRecognitionEvent = {
-  resultIndex: number;
-  results: ArrayLike<{
-    isFinal?: boolean;
-    0: { transcript: string };
-  } & ArrayLike<{ transcript: string }>>;
-};
-
-async function ensureMicPermission(): Promise<boolean> {
-  if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
-    return true;
-  }
-  try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    stream.getTracks().forEach((track) => track.stop());
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 async function translateEnToTr(text: string): Promise<string> {
   try {
@@ -121,16 +55,27 @@ async function translateEnToTr(text: string): Promise<string> {
 function BubbleActions({
   text,
   onToggleTranslate,
+  onBeforeSpeak,
   tone = "assistant",
 }: {
   text: string;
   onToggleTranslate: () => void;
+  onBeforeSpeak?: () => void;
   tone?: "assistant" | "user";
 }) {
   const icon = tone === "user" ? "text-[#1565C0]" : "text-[#64B5F6]";
   return (
-    <div className={`mt-2.5 flex items-center gap-3 ${icon}`}>
-      <SpeakButton text={text} size={18} />
+    <div
+      className={`mt-2.5 flex items-center gap-3 ${icon}`}
+      onPointerDown={onBeforeSpeak}
+    >
+      <SpeakButton
+        text={text}
+        size={18}
+        lang="en-US"
+        label={tone === "user" ? "Play your answer" : "Play question"}
+        className="pointer-events-auto"
+      />
       <button
         type="button"
         aria-label="Translate"
@@ -157,55 +102,27 @@ export function SpeakSession({ cards }: { cards: PracticeCard[] }) {
   const [awaitingAi, setAwaitingAi] = useState(false);
   const [promptReady, setPromptReady] = useState(false);
   const [openTr, setOpenTr] = useState<Record<string, boolean>>({});
-  const [listening, setListening] = useState(false);
-  const [interim, setInterim] = useState("");
+  const [recording, setRecording] = useState(false);
 
-  const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
   const excludePromptRef = useRef("");
   const handledFinalRef = useRef(false);
-  const wantListenRef = useRef(false);
-  const finalBufferRef = useRef("");
-  const restartCountRef = useRef(0);
   const bubblesRef = useRef<SpeakBubble[]>([]);
   const acceptingRef = useRef(false);
-  const usedFocusIdsRef = useRef<Set<string>>(new Set());
+  const focusUsageRef = useRef(createFocusUsage());
   bubblesRef.current = bubbles;
-
-  const stopListening = useCallback(() => {
-    wantListenRef.current = false;
-    const rec = recognitionRef.current;
-    recognitionRef.current = null;
-    try {
-      rec?.stop();
-    } catch {
-      /* ignore */
-    }
-    setListening(false);
-  }, []);
 
   const fetchRound = useCallback(
     async (opts?: { lastAnswer?: string; excludePrompt?: string }) => {
       const seed = queue.slice(0, 12);
       if (!seed.length) return null;
 
-      // Rotate recent study cards so SPEAK keeps drilling latest words/structures.
-      if (usedFocusIdsRef.current.size >= Math.max(1, seed.length - 1)) {
-        usedFocusIdsRef.current = new Set();
-      }
-      const focus = pickFocusCards(seed, usedFocusIdsRef.current, 3);
-      focus.forEach((card) => usedFocusIdsRef.current.add(card.id));
+      const primary = pickPrimaryFocus(seed, focusUsageRef.current);
+      if (primary) markFocusUsed(focusUsageRef.current, primary.id);
 
       const history = bubblesRef.current.slice(-10).map((b) => ({
         role: b.role === "assistant" ? "assistant" : "user",
         content: b.text,
       }));
-
-      const cardPayload = (card: PracticeCard) => ({
-        target: card.target,
-        translation: card.translation,
-        example: card.example,
-        example_translation: card.example_translation,
-      });
 
       try {
         const res = await fetch("/api/ai/speak", {
@@ -216,7 +133,7 @@ export function SpeakSession({ cards }: { cards: PracticeCard[] }) {
             excludePrompt: opts?.excludePrompt || excludePromptRef.current || "",
             lastAnswer: opts?.lastAnswer || "",
             history,
-            focusCards: focus.map(cardPayload),
+            primaryFocus: primary ? cardPayload(primary) : null,
             cards: seed.map(cardPayload),
           }),
         });
@@ -234,7 +151,10 @@ export function SpeakSession({ cards }: { cards: PracticeCard[] }) {
           })),
         } satisfies SpeakRound;
       } catch {
-        return fallbackRound(focus, seed);
+        return naturalFocusFallback(primary, seed, {
+          lastAnswer: opts?.lastAnswer,
+          mode: "speak",
+        });
       }
     },
     [language, queue],
@@ -261,17 +181,15 @@ export function SpeakSession({ cards }: { cards: PracticeCard[] }) {
     setBubbles([]);
     setSuggestions([]);
     setPromptReady(false);
-    setInterim("");
-    usedFocusIdsRef.current = new Set();
-    stopListening();
+    setRecording(false);
+    focusUsageRef.current = createFocusUsage();
     const round = await fetchRound();
     setLoading(false);
     if (round) appendAssistant(round);
-  }, [appendAssistant, fetchRound, stopListening]);
+  }, [appendAssistant, fetchRound]);
 
   useEffect(() => {
     void startConversation();
-    return () => stopListening();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- mount once per cards queue identity
   }, [queue]);
 
@@ -297,15 +215,7 @@ export function SpeakSession({ cards }: { cards: PracticeCard[] }) {
       if (!promptReady || awaitingAi || loading) return;
       handledFinalRef.current = true;
       acceptingRef.current = true;
-      wantListenRef.current = false;
-      setInterim("");
-      setListening(false);
-      try {
-        recognitionRef.current?.stop();
-      } catch {
-        /* ignore */
-      }
-      recognitionRef.current = null;
+      setRecording(false);
 
       const id = `u-${Date.now()}`;
       setBubbles((prev) => [
@@ -328,115 +238,18 @@ export function SpeakSession({ cards }: { cards: PracticeCard[] }) {
     [awaitingAi, continueAfterAnswer, loading, promptReady],
   );
 
-  async function startListening() {
-    if (awaitingAi || loading || !promptReady || acceptingRef.current) return;
-    if (listening) {
-      const buffered = (finalBufferRef.current || interim).trim();
-      stopListening();
-      if (buffered) acceptAnswer(buffered);
-      return;
-    }
-
-    const Ctor = getSpeechRecognitionCtor();
-    if (!Ctor) {
+  function openRecorder() {
+    if (awaitingAi || loading || !promptReady || acceptingRef.current || recording) return;
+    if (!voiceRecordSupported()) {
       flash(t(language, "speakMicUnsupported"));
       return;
     }
-
-    const allowed = await ensureMicPermission();
-    if (!allowed) {
-      flash(t(language, "speakMicUnsupported"));
-      return;
-    }
-
     handledFinalRef.current = false;
-    finalBufferRef.current = "";
-    restartCountRef.current = 0;
-    setInterim("");
-    wantListenRef.current = true;
-
-    const bindRecognition = (recognition: BrowserSpeechRecognition) => {
-      recognition.lang = "en-US";
-      recognition.interimResults = true;
-      recognition.continuous = true;
-      recognition.maxAlternatives = 1;
-      recognitionRef.current = recognition;
-
-      recognition.onresult = (event: BrowserSpeechRecognitionEvent) => {
-        let interimText = "";
-        let finalChunk = "";
-        for (let i = event.resultIndex; i < event.results.length; i += 1) {
-          const result = event.results[i];
-          const piece = result[0]?.transcript || "";
-          if (result.isFinal) finalChunk += `${piece} `;
-          else interimText += piece;
-        }
-        if (finalChunk.trim()) {
-          finalBufferRef.current = `${finalBufferRef.current} ${finalChunk}`.replace(/\s+/g, " ").trim();
-        }
-        const live = `${finalBufferRef.current}${interimText ? ` ${interimText}` : ""}`.trim();
-        setInterim(live);
-        if (finalChunk.trim() && !interimText && finalBufferRef.current.split(/\s+/).length >= 3) {
-          window.setTimeout(() => {
-            if (!wantListenRef.current || handledFinalRef.current) return;
-            if (finalBufferRef.current.trim()) acceptAnswer(finalBufferRef.current);
-          }, 900);
-        }
-      };
-
-      recognition.onerror = (event) => {
-        const err = event?.error || "";
-        if (err === "aborted") return;
-        if (err === "no-speech" && wantListenRef.current && restartCountRef.current < 4) return;
-        setListening(false);
-        recognitionRef.current = null;
-        wantListenRef.current = false;
-        if (err === "not-allowed" || err === "service-not-allowed") {
-          flash(t(language, "speakMicUnsupported"));
-          return;
-        }
-        if (finalBufferRef.current.trim()) acceptAnswer(finalBufferRef.current);
-        else flash(t(language, "speakTryAgain"));
-      };
-
-      recognition.onend = () => {
-        recognitionRef.current = null;
-        if (wantListenRef.current && !handledFinalRef.current && restartCountRef.current < 4) {
-          restartCountRef.current += 1;
-          try {
-            const again = new Ctor();
-            bindRecognition(again);
-            again.start();
-            return;
-          } catch {
-            /* fall through */
-          }
-        }
-        setListening(false);
-        if (!handledFinalRef.current && finalBufferRef.current.trim()) {
-          acceptAnswer(finalBufferRef.current);
-        } else if (wantListenRef.current && !handledFinalRef.current) {
-          wantListenRef.current = false;
-          flash(t(language, "speakTryAgain"));
-        }
-      };
-    };
-
-    try {
-      const recognition = new Ctor();
-      bindRecognition(recognition);
-      setListening(true);
-      recognition.start();
-    } catch {
-      setListening(false);
-      wantListenRef.current = false;
-      flash(t(language, "speakTryAgain"));
-    }
+    setRecording(true);
   }
 
   function applySuggestion(text: string) {
-    if (awaitingAi || loading || !promptReady) return;
-    stopListening();
+    if (awaitingAi || loading || !promptReady || recording) return;
     acceptAnswer(text);
   }
 
@@ -457,10 +270,11 @@ export function SpeakSession({ cards }: { cards: PracticeCard[] }) {
     );
   }
 
-  const micEnabled = promptReady && !awaitingAi && !loading && !acceptingRef.current;
+  const micEnabled = promptReady && !awaitingAi && !loading && !acceptingRef.current && !recording;
   const lastAssistantId = [...bubbles].reverse().find((b) => b.role === "assistant")?.id;
 
   return (
+    <>
     <PracticeChatShell
       title="SPEAK"
       badge={
@@ -468,23 +282,19 @@ export function SpeakSession({ cards }: { cards: PracticeCard[] }) {
           <Mic size={15} />
         </span>
       }
-      autoScrollKey={`${bubbles.length}-${interim}-${awaitingAi}-${promptReady}`}
+      autoScrollKey={`${bubbles.length}-${awaitingAi}-${promptReady}-${recording}`}
       footerClassName="z-10 shrink-0 bg-transparent pb-[max(0.75rem,env(safe-area-inset-bottom))]"
       footer={
         <div className="flex flex-col items-center gap-3 px-4 pb-4 pt-3">
           <p className="min-h-[1.25rem] max-w-[90%] text-center text-[13px] leading-5 text-[#9AA3AD]">
-            {interim ||
-              (listening ? t(language, "speakListening") : t(language, "speakTapMic"))}
+            {recording ? t(language, "voiceRecording") : t(language, "speakTapMic")}
           </p>
           <button
             type="button"
-            aria-label={listening ? "Stop listening" : "Start listening"}
-            aria-pressed={listening}
-            disabled={!micEnabled && !listening}
-            onClick={() => void startListening()}
-            className={`speak-mic-btn flex h-[76px] w-[76px] items-center justify-center rounded-full bg-[#42A5F5] text-white shadow-[0_8px_24px_rgba(66,165,245,0.45)] transition active:scale-95 disabled:opacity-50 ${
-              listening ? "speak-mic-listening" : ""
-            }`}
+            aria-label="Start recording"
+            disabled={!micEnabled}
+            onClick={openRecorder}
+            className="speak-mic-btn flex h-[76px] w-[76px] items-center justify-center rounded-full bg-[#42A5F5] text-white shadow-[0_8px_24px_rgba(66,165,245,0.45)] transition active:scale-95 disabled:opacity-50"
           >
             <Mic size={32} strokeWidth={2.2} />
           </button>
@@ -592,5 +402,17 @@ export function SpeakSession({ cards }: { cards: PracticeCard[] }) {
         </div>
       ) : null}
     </PracticeChatShell>
+    <VoiceRecordBar
+      open={recording}
+      language={language}
+      sttLanguage="en"
+      onCancel={() => setRecording(false)}
+      onTranscript={(text) => {
+        setRecording(false);
+        acceptAnswer(text);
+      }}
+      onError={(message) => flash(message)}
+    />
+    </>
   );
 }

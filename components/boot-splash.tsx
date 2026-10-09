@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from "react";
 
-const KEY = "cyllene-boot-splash-seen-v2";
-const HOLD_MS = 1900;
+const KEY = "cyllene-boot-splash-seen-v3";
+const HOLD_MS = 2100;
 const FADE_MS = 500;
 
 type Phase = "show" | "out" | "gone";
@@ -54,10 +54,19 @@ export function BootSplash() {
       aria-hidden="true"
       className={phase === "out" ? "boot-splash-ready boot-splash-out" : "boot-splash-ready"}
     >
-      <p className="boot-splash-by">
+      <div className="boot-splash-by">
         <span className="boot-splash-by-prefix">by</span>
-        <span className="boot-splash-by-name">Cyllene Tech</span>
-      </p>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          className="boot-splash-by-logo"
+          src="/brand/cyllene-tech-wordmark.png"
+          alt="Cyllene Tech"
+          width={260}
+          height={72}
+          decoding="async"
+          fetchPriority="high"
+        />
+      </div>
       <span className="boot-splash-line" />
     </div>
   );

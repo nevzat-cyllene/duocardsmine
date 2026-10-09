@@ -63,19 +63,20 @@ const messages = {
   youCanSay: { tr: "ŞUNLARI SÖYLEYEBİLİRSİN", en: "YOU CAN SAY" },
   speakListening: { tr: "Dinliyorum… konuşmaya başla", en: "Listening… start speaking" },
   speakTapMic: { tr: "Konuşmak için mikrofona dokun", en: "Tap the mic to speak" },
+  voiceRecording: { tr: "Kayıt alınıyor… bitince ✓ ye bas", en: "Recording… tap ✓ when done" },
   speakMicUnsupported: {
-    tr: "Bu tarayıcı konuşmayı yazıya çeviremiyor. Öneri cümlesine dokunabilirsin.",
-    en: "This browser can't turn speech into text. You can tap a suggestion instead.",
+    tr: "Bu tarayıcı ses kaydını desteklemiyor. Öneri cümlesine dokunabilirsin.",
+    en: "This browser can't record audio. You can tap a suggestion instead.",
   },
   speakTryAgain: { tr: "Tekrar dene", en: "Try again" },
-  pronListen: { tr: "Dinliyorum… kelimeyi söyle", en: "Listening… say the word" },
+  pronListen: { tr: "Kelimeyi söyle, bitince ✓ ye bas", en: "Say the word, then tap ✓" },
   pronNoTries: {
     tr: "Bugünkü ücretsiz telaffuz hakkın (10) bitti. Premium’da sınırsız.",
     en: "You're out of today's 10 free pronunciation tries. Premium is unlimited.",
   },
   pronMicUnsupported: {
-    tr: "Bu tarayıcı telaffuz kontrolünü desteklemiyor.",
-    en: "This browser doesn't support pronunciation checks.",
+    tr: "Bu tarayıcı ses kaydını / telaffuz kontrolünü desteklemiyor.",
+    en: "This browser doesn't support recording for pronunciation checks.",
   },
 
   speakNice: { tr: "Güzel!", en: "Nice!" },

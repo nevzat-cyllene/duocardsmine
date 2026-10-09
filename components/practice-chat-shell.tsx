@@ -53,7 +53,7 @@ export function PracticeChatShell({
 
       <div
         ref={scrollerRef}
-        className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-3 py-3"
+        className="scrollbar-none min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-3 py-3"
         style={{ WebkitOverflowScrolling: "touch" }}
       >
         {children}

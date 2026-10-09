@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { computeStreakStats, DAILY_FIRE_GOAL } from "@/lib/streak";
 import type { LearnCard, LearnProgress, LearnQueuePayload } from "@/lib/learn-types";
+import { fetchAllPages } from "@/lib/supabase/paginate";
 
 export const LEARN_QUEUE_SIZE = 20;
 export const LEARN_CARD_FIELDS = "id,target,translation,definition,example,example_translation,phonetic,image_url,synonyms,usage_note,created_at";
@@ -26,6 +27,7 @@ export type RawProgress = {
   review_box: number | null;
   due_at: string | null;
   incorrect_reviews?: number | null;
+  correct_reviews?: number | null;
   total_reviews?: number | null;
   last_reviewed_at?: string | null;
 };
@@ -98,22 +100,62 @@ export async function fetchLearnSources(supabase: SupabaseClient, userId: string
   const since = new Date();
   since.setDate(since.getDate() - 90);
 
-  const [cardsRes, progressRes, reviewsRes] = await Promise.all([
-    supabase.from("cards").select(LEARN_CARD_FIELDS).eq("user_id", userId).order("created_at", { ascending: false }).limit(2000),
-    supabase.from("card_progress").select("card_id,state,review_box,due_at,incorrect_reviews,total_reviews,last_reviewed_at").eq("user_id", userId),
-    supabase.from("reviews").select("created_at").eq("user_id", userId).gte("created_at", since.toISOString()).limit(5000),
-  ]);
-
-  let cards = (cardsRes.data || []) as RawCard[];
-  if (cardsRes.error) {
-    const legacy = await supabase.from("cards").select(LEGACY_CARD_FIELDS).eq("user_id", userId).order("created_at", { ascending: false }).limit(2000);
-    cards = ((legacy.data || []) as RawCard[]).map((card) => ({ ...card, image_url: null, synonyms: [], usage_note: null }));
+  async function loadCards(fields: string): Promise<RawCard[]> {
+    return fetchAllPages<RawCard>(async (from, to) => {
+      const res = await supabase
+        .from("cards")
+        .select(fields)
+        .eq("user_id", userId)
+        .order("created_at", { ascending: false })
+        .range(from, to);
+      return { data: (res.data as RawCard[] | null) ?? null, error: res.error };
+    });
   }
+
+  let cards: RawCard[];
+  try {
+    cards = await loadCards(LEARN_CARD_FIELDS);
+  } catch {
+    const legacy = await loadCards(LEGACY_CARD_FIELDS);
+    cards = legacy.map((card) => ({
+      ...card,
+      image_url: null,
+      synonyms: [],
+      usage_note: null,
+    }));
+  }
+
+  const [progress, reviewRows] = await Promise.all([
+    fetchAllPages<RawProgress>(async (from, to) => {
+      const res = await supabase
+        .from("card_progress")
+        .select(
+          "card_id,state,review_box,due_at,incorrect_reviews,correct_reviews,total_reviews,last_reviewed_at",
+        )
+        .eq("user_id", userId)
+        .range(from, to);
+      return { data: (res.data as RawProgress[] | null) ?? null, error: res.error };
+    }),
+    fetchAllPages<{ created_at: string; result?: string | null }>(async (from, to) => {
+      const res = await supabase
+        .from("reviews")
+        .select("created_at,result")
+        .eq("user_id", userId)
+        .gte("created_at", since.toISOString())
+        .order("created_at", { ascending: false })
+        .range(from, to);
+      return {
+        data: (res.data as Array<{ created_at: string; result?: string | null }> | null) ?? null,
+        error: res.error,
+      };
+    }),
+  ]);
 
   return {
     cards,
-    progress: (progressRes.data || []) as RawProgress[],
-    reviewTimestamps: ((reviewsRes.data || []) as Array<{ created_at: string }>).map((row) => row.created_at),
+    progress,
+    reviewTimestamps: reviewRows.map((row) => row.created_at),
+    reviewStamps: reviewRows,
   };
 }
 

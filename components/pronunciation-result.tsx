@@ -1,7 +1,7 @@
 "use client";
 
 import { X } from "lucide-react";
-import { isPronunciationPass } from "@/lib/pronunciation";
+import { isPronunciationPass, isUnlimitedTries } from "@/lib/pronunciation";
 
 export function PronunciationResult({
   open,
@@ -29,9 +29,10 @@ export function PronunciationResult({
     : language === "tr"
       ? "Tekrar dene"
       : "Try again";
+  const unlimited = isUnlimitedTries(remainingTries);
 
   return (
-    <div className="fixed inset-x-0 bottom-[4.5rem] z-40 flex justify-center px-3 pointer-events-none">
+    <div className="fixed inset-x-0 bottom-4 z-50 flex justify-center px-3 pointer-events-none sm:bottom-6">
       <div
         role="dialog"
         aria-label={title}
@@ -81,13 +82,21 @@ export function PronunciationResult({
               {language === "tr" ? "Duyulan:" : "Heard:"}{" "}
               <span className="font-medium text-[#555]">“{heard}”</span>
             </p>
-          ) : null}
+          ) : (
+            <p className="mt-2.5 text-center text-[13px] text-[#9AA3AD]">
+              {language === "tr"
+                ? "Ses anlaşılamadı — daha net söyle."
+                : "Couldn't catch that — speak more clearly."}
+            </p>
+          )}
 
-          <p className="mt-2 text-center text-[12px] text-[#9AA3AD]">
-            {language === "tr"
-              ? `Kalan ücretsiz deneme: ${remainingTries}`
-              : `Remaining free tries: ${remainingTries}`}
-          </p>
+          {!unlimited ? (
+            <p className="mt-2 text-center text-[12px] text-[#9AA3AD]">
+              {language === "tr"
+                ? `Kalan ücretsiz deneme: ${remainingTries}`
+                : `Remaining free tries: ${remainingTries}`}
+            </p>
+          ) : null}
         </div>
       </div>
     </div>

@@ -1,18 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BarChart3, ChevronDown, Palette } from "lucide-react";
 import { useLanguage } from "@/components/language-provider";
 import { MyCardsPanel } from "@/components/my-cards-panel";
 import { HomeHero } from "@/components/home-hero";
 import { AppWordmark } from "@/components/app-logo";
+import { StatsPanel } from "@/components/stats-panel";
 import { useTheme } from "next-themes";
 import { t } from "@/lib/i18n";
+import type { ActivityStats } from "@/lib/activity-stats";
 import type { StreakStats } from "@/lib/streak";
 import { metricBucket } from "@/lib/progress-display";
-import { writePracticeCache } from "@/lib/practice-cache";
-import type { PracticeCard } from "@/lib/practice-types";
 
 export type DashboardCard = {
   id: string;
@@ -34,60 +34,34 @@ const LANG_LABELS: Record<string, { tr: string; en: string }> = {
   fr: { tr: "Fransızca", en: "French" },
 };
 
-export function DashboardView({ cards: initialCards, streakStats }: { cards: DashboardCard[]; streakStats: StreakStats }) {
+export function DashboardView({
+  cards: initialCards,
+  streakStats,
+  activityStats: initialActivity,
+}: {
+  cards: DashboardCard[];
+  streakStats: StreakStats;
+  activityStats: ActivityStats;
+}) {
   const { language, nativeLanguage, targetLanguage } = useLanguage();
   const { theme, setTheme } = useTheme();
   const [cards, setCards] = useState(initialCards);
   const [langOpen, setLangOpen] = useState(false);
+  const [statsOpen, setStatsOpen] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const menuRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => { setCards(initialCards); }, [initialCards]);
-
-  const refreshProgress = useCallback(async () => {
-    try {
-      const response = await fetch("/api/practice/cards", { cache: "no-store" });
-      if (!response.ok) return;
-      const data = (await response.json()) as { cards: PracticeCard[] };
-      const next = (data.cards || []).map((card) => ({
-        id: card.id,
-        target: card.target,
-        translation: card.translation,
-        example: card.example,
-        image_url: null as string | null,
-        created_at: card.created_at || "",
-        state: card.state || "NEW",
-        review_box: card.review_box ?? 0,
-        due_at: card.due_at ?? null,
-      }));
-      // Preserve image_url from current list when API doesn't send it.
-      setCards((prev) => {
-        const images = new Map(prev.map((c) => [c.id, c.image_url]));
-        return next.map((c) => ({ ...c, image_url: images.get(c.id) ?? null }));
-      });
-      writePracticeCache(data.cards || []);
-      setNow(Date.now());
-    } catch {
-      /* keep current */
-    }
-  }, []);
-
+  // Keep list in sync with server render — do NOT refetch a second partial list
+  // on focus (that was the 553 → 464 jump).
   useEffect(() => {
-    void refreshProgress();
-    const onVis = () => {
-      if (document.visibilityState === "visible") void refreshProgress();
-    };
-    const onFocus = () => { void refreshProgress(); };
-    window.addEventListener("visibilitychange", onVis);
-    window.addEventListener("focus", onFocus);
-    // Tick so due_at crossings move cards between ÖĞREN / PRATİK without reload.
-    const tick = window.setInterval(() => setNow(Date.now()), 30_000);
-    return () => {
-      window.removeEventListener("visibilitychange", onVis);
-      window.removeEventListener("focus", onFocus);
-      window.clearInterval(tick);
-    };
-  }, [refreshProgress]);
+    setCards(initialCards);
+  }, [initialCards]);
+
+  // Only tick due labels / bucket crossings; never replace the card set here.
+  useEffect(() => {
+    const tick = window.setInterval(() => setNow(Date.now()), 60_000);
+    return () => window.clearInterval(tick);
+  }, []);
 
   useEffect(() => {
     function onDoc(event: MouseEvent) {
@@ -103,7 +77,9 @@ export function DashboardView({ cards: initialCards, streakStats }: { cards: Das
   const targetLabel = LANG_LABELS[targetLanguage]?.[language] || targetLanguage.toUpperCase();
   const nativeLabel = LANG_LABELS[nativeLanguage]?.[language] || nativeLanguage.toUpperCase();
   const heroMessage = streakStats.todayGoalMet
-    ? (language === "tr" ? "Bugünkü ateş hedefini tamamladın!" : "You hit today's fire goal!")
+    ? language === "tr"
+      ? "Bugünkü ateş hedefini tamamladın!"
+      : "You hit today's fire goal!"
     : t(language, "heroTr");
 
   return (
@@ -154,9 +130,17 @@ export function DashboardView({ cards: initialCards, streakStats }: { cards: Das
           )}
         </div>
 
-        <Link href="/profile" aria-label="Stats" className="rounded-full p-2 text-muted transition active:scale-90">
+        <button
+          type="button"
+          aria-label={language === "tr" ? "İstatistikler" : "Statistics"}
+          aria-pressed={statsOpen}
+          onClick={() => setStatsOpen(true)}
+          className={`rounded-full p-2 transition active:scale-90 ${
+            statsOpen ? "text-[#43A047]" : "text-muted"
+          }`}
+        >
           <BarChart3 size={22} strokeWidth={1.6} />
-        </Link>
+        </button>
       </header>
 
       <section className="overflow-hidden rounded-[20px] bg-white shadow-soft">
@@ -182,6 +166,16 @@ export function DashboardView({ cards: initialCards, streakStats }: { cards: Das
       </div>
 
       <MyCardsPanel initialCards={cards} onCardsChange={setCards} />
+
+      <StatsPanel
+        open={statsOpen}
+        onClose={() => setStatsOpen(false)}
+        stats={{
+          ...initialActivity,
+          streakDays: streakStats.streakDays,
+        }}
+        language={language}
+      />
     </div>
   );
 }
