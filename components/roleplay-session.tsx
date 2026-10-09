@@ -554,9 +554,13 @@ export function RoleplaySession({ cards }: { cards: PracticeCard[] }) {
       {loading && (
         <div className="flex items-start gap-2">
           <MammothAvatar />
-          <div className="flex items-center gap-2 rounded-[18px] bg-white px-4 py-3 text-[13px] text-[#8A9199] shadow-soft">
-            <LoaderCircle size={16} className="animate-spin text-[#00AEEF]" />
-            {tr ? "Yanıt geliyor…" : "Thinking…"}
+          <div
+            className="flex items-center gap-1.5 rounded-[18px] rounded-bl-md bg-white px-4 py-3.5 shadow-soft"
+            aria-label={tr ? "Yazıyor" : "Typing"}
+          >
+            <span className="roleplay-typing-dot" />
+            <span className="roleplay-typing-dot" />
+            <span className="roleplay-typing-dot" />
           </div>
         </div>
       )}

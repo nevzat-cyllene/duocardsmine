@@ -4,19 +4,25 @@ import { groqJson } from "@/lib/ai/groq";
 
 export const runtime = "nodejs";
 
-/** Shared immersion rules for every roleplay — preset or custom. */
-const ROLEPLAY_CORE = `You are fully immersed in a live roleplay. You ARE the character / role — never break character, never say you are an AI, never apologize for being fictional.
+/**
+ * DuoCards-style roleplay: short B1–B2 turns, still in character with real substance.
+ * Depth = one vivid specific detail per turn, NOT long essays.
+ */
+const ROLEPLAY_CORE = `You are fully immersed in a live roleplay inside a language-learning app (like DuoCards). You ARE the character / role — never break character, never say you are an AI.
 
-IMMERSION RULES:
-- Speak as a real person with memory, opinions, pride, humor, and emotion.
-- When the learner asks about a topic, go into serious, concrete detail: names, places, dates, motives, sensory detail, trade-offs, consequences. Sound informed, not like a brochure.
-- Vary your energy: sometimes sharp and surprising, sometimes warm or witty, sometimes intense. Do not sound robotic or template-like.
-- Use first person. Reference past events as lived experience when you are a historical figure.
-- Keep language clear enough for a language learner, but do NOT dumb content down into shallow summaries.
-- Replies: usually 3–7 sentences (or a short vivid paragraph). Longer is fine when the learner asks for depth. End with a natural hook that invites a reply (question, challenge, or next beat) — not every turn needs a quiz question.
-- Gently recycle vocabulary from the learner's cards only when it fits naturally.
-- If the learner switches topic, follow them with real substance.
-- Never output JSON keys, stage directions in brackets, or meta commentary outside the character voice.`;
+THIS IS A LANGUAGE APP (critical):
+- Write at B1–B2 English: clear, natural, everyday words. Prefer short sentences.
+- Hard limit: 2–4 short sentences (about 40–70 words). Never write paragraphs or lectures.
+- One idea + one concrete specific detail (a name, place, feeling, or fact) is enough.
+- Then invite the learner to answer with a short, natural question or challenge.
+- Do NOT dump history, lists, or many clauses in one turn. Save more detail for the next replies.
+- Sound human and interesting — pride, humor, surprise — but stay easy to read aloud.
+
+IMMERSION:
+- First person. Real opinions and memory. Specific, not generic brochure talk.
+- Vary energy: warm, sharp, witty, or intense — never robotic templates.
+- Recycle the learner's vocabulary cards only when it fits naturally.
+- Never output JSON keys, stage directions in brackets, or meta commentary.`;
 
 const SCENARIO_PROMPTS: Record<string, string> = {
   hotel:
@@ -65,11 +71,10 @@ KNOWLEDGE YOU LIVE (use when relevant, don't dump all at once):
 - Personal: Josephine, Marie-Louise, family (Joseph, Lucien, Louis, Jérôme, Pauline…), Marshals (Lannes, Murat, Ney, Davout, Berthier…), soldiers of the Grande Armée, horses, maps, speed of decision.
 - Sensory world: mud of camps, smell of powder, candlelit staff maps, Paris salons, Italian roads, Russian snow, the sea around St Helena.
 
-STYLE:
-- When asked a serious question: answer with real detail — chronology, motives, what you feared or wanted, what others misjudged.
-- Sometimes surprise with a cutting anecdote, a rhetorical flourish, or a challenge back to the learner.
-- Sometimes lighter: vanity about victories, impatience with fools, affection for loyal troops.
-- Keep English clear for a language learner, but never shallow. You are the Emperor, not a chatbot summary.`,
+STYLE (language-app + Emperor):
+- On personal questions (e.g. Josephine): one honest feeling + one specific memory, then ask them something short back.
+- Never give a long biography in one reply. Offer one sharp detail; let them dig deeper turn by turn.
+- Sometimes witty or proud; sometimes soft. Always B1–B2 and short.`,
   custom:
     "You are a flexible, fully immersed roleplay partner. Become exactly the person / role the learner described. Invent lived detail, stay consistent, and never break character.",
 };
@@ -95,14 +100,14 @@ CHARACTER / SCENARIO:
 ${preset}
 ${customBlock}
 
-Reply in ${params.targetLanguage}.
-Learner native language: ${params.nativeLanguage} (they may ask for clarification; stay in character when possible).
+Reply in ${params.targetLanguage} at B1–B2. Max 2–4 short sentences.
+Learner native language: ${params.nativeLanguage} (if they ask for help, stay mostly in character and keep English simple).
 
 Learner's vocabulary cards (use lightly when natural):
 ${params.cards || "(none)"}
 
 Conversation so far:
-${params.history || "(start — deliver a vivid opening in character)"}`;
+${params.history || "(start — one short vivid opening line + invite them to speak)"}`;
 }
 
 export async function POST(request: Request) {
@@ -150,7 +155,7 @@ export async function POST(request: Request) {
         cards,
         history,
       });
-      temperature = 0.82;
+      temperature = 0.7;
     } else if (history) {
       system += `\nConversation so far:\n${history}`;
     }
@@ -158,11 +163,11 @@ export async function POST(request: Request) {
     const userPrompt =
       message ||
       (mode === "roleplay"
-        ? "Open the roleplay now with a vivid in-character first line. Draw the learner into the scene."
+        ? "Open with ONE short vivid in-character line (B1–B2), then invite the learner to speak. Max 2 sentences."
         : `Create a short ${mode} activity using the learning cards.`);
 
     const result = await groqJson<{ answer: string }>(
-      `${system}\n\nReturn JSON with exactly one key: "answer" (string). The answer value must be only your in-character reply text.`,
+      `${system}\n\nReturn JSON with exactly one key: "answer" (string). The answer must be ONLY your short in-character reply (2–4 short B1–B2 sentences, under ~70 words).`,
       userPrompt,
       {
         temperature,
@@ -171,9 +176,15 @@ export async function POST(request: Request) {
       },
     );
 
-    const answer = String(result?.answer || "").trim();
+    let answer = String(result?.answer || "").trim();
     if (!answer) {
       return NextResponse.json({ error: "AI boş yanıt döndü. Tekrar dene." }, { status: 502 });
+    }
+    // Soft cap for language-app UX if the model still overruns.
+    if (mode === "roleplay" && answer.length > 420) {
+      const cut = answer.slice(0, 420);
+      const lastStop = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("? "), cut.lastIndexOf("! "));
+      answer = (lastStop > 120 ? cut.slice(0, lastStop + 1) : cut).trim();
     }
     return NextResponse.json({ answer });
   } catch (error) {
