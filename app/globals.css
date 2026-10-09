@@ -238,3 +238,29 @@ button, input, textarea { font: inherit; }
   25% { transform: translateX(-5px); }
   75% { transform: translateX(5px); }
 }
+
+/* Match: quick premium exit — pop then dissolve (not distracting). */
+@keyframes match-pop-out {
+  0% { opacity: 1; transform: scale(1) rotate(0deg); filter: brightness(1); }
+  35% { opacity: 1; transform: scale(1.06) rotate(-1.2deg); filter: brightness(1.08); }
+  100% { opacity: 0; transform: scale(0.84) rotate(2deg); filter: brightness(1.12); }
+}
+.match-tile-leave {
+  pointer-events: none;
+  animation: match-pop-out 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+@keyframes match-hit {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.045); }
+  100% { transform: scale(1.02); }
+}
+.match-tile-hit {
+  animation: match-hit 0.22s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .match-tile-leave {
+    animation: none;
+    opacity: 0;
+  }
+  .match-tile-hit { animation: none; }
+}

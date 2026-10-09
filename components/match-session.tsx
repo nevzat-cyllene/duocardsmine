@@ -7,12 +7,13 @@ import { useLanguage } from "@/components/language-provider";
 import { t } from "@/lib/i18n";
 import type { PracticeCard } from "@/lib/practice-types";
 import { pickPracticeSet, softShuffle } from "@/lib/practice-priority";
+import { prefetchSpeechQueue, speakText, unlockSpeech } from "@/lib/speech";
 
 /** Fit 7 pairs on one screen. */
 const PAIR_COUNT = 7;
 /** Brief hold so the pair is readable — keep the game snappy. */
-const MATCH_HOLD_MS = 280;
-const MATCH_FADE_MS = 140;
+const MATCH_HOLD_MS = 300;
+const MATCH_FADE_MS = 280;
 const WRONG_MS = 260;
 
 type Tile = {
@@ -22,19 +23,22 @@ type Tile = {
   side: "word" | "meaning";
 };
 
-/** One shared look for every idle tile. */
+/** Premium tile palette — cool words, warm meanings, shared depth. */
 const TILE = {
-  idleBg: "#EAF4FF",
-  idleBorder: "#B3D4FC",
-  idleText: "#1E3A5F",
-  activeBg: "#BBDEFB",
-  activeBorder: "#1E88E5",
-  activeText: "#0D47A1",
-  glow: "rgba(30,136,229,0.32)",
-  matchedBg: "#C8E6C9",
-  matchedBorder: "#43A047",
-  matchedText: "#1B5E20",
-  matchedGlow: "rgba(67,160,71,0.28)",
+  idleBg: "#FFFFFF",
+  idleBorder: "rgba(15, 23, 42, 0.06)",
+  idleText: "#1E293B",
+  idleShadow: "0 4px 14px rgba(15, 23, 42, 0.07), 0 1px 2px rgba(15, 23, 42, 0.04)",
+  wordAccent: "#1565C0",
+  meaningAccent: "#0D9488",
+  activeBg: "#EFF6FF",
+  activeBorder: "#3B82F6",
+  activeText: "#1E3A8A",
+  activeShadow: "0 10px 24px rgba(37, 99, 235, 0.22), 0 2px 6px rgba(15, 23, 42, 0.06)",
+  matchedBg: "#ECFDF5",
+  matchedBorder: "#10B981",
+  matchedText: "#065F46",
+  matchedShadow: "0 12px 28px rgba(16, 185, 129, 0.28), 0 2px 6px rgba(15, 23, 42, 0.05)",
 };
 
 function pickPool(cards: PracticeCard[], excludeIds: string[] = []) {
@@ -91,7 +95,6 @@ function dest() {
   return ctx && masterOut ? masterOut : null;
 }
 
-/** Soft tonal note with gentle attack + short delay “space”. */
 function tone(
   freq: number,
   start: number,
@@ -142,7 +145,6 @@ function tone(
   harm.stop(start + dur + 0.05);
 }
 
-/** Tiny filtered noise burst — “pop” texture. */
 function sparkle(start: number, dur = 0.08, gain = 0.028) {
   const ctx = audioCtx();
   const out = dest();
@@ -181,7 +183,6 @@ function playSelect() {
   sparkle(t, 0.04, 0.016);
 }
 
-/** Warm major lift — satisfying match. */
 function playCorrect() {
   const ctx = audioCtx();
   if (!ctx) return;
@@ -213,8 +214,13 @@ function playWin() {
   sparkle(t + 0.28, 0.14, 0.024);
 }
 
+function speakWord(text: string) {
+  unlockSpeech();
+  speakText(text, { lang: "en-US", force: true });
+}
+
 export function MatchSession({ cards }: { cards: PracticeCard[] }) {
-  const { language } = useLanguage();
+  const { language, targetLanguage } = useLanguage();
   const previousIds = useRef<string[]>([]);
   const cardsRef = useRef(cards);
   cardsRef.current = cards;
@@ -233,6 +239,14 @@ export function MatchSession({ cards }: { cards: PracticeCard[] }) {
   const winPlayed = useRef(false);
   const done = total > 0 && matchedCount >= total;
 
+  const speechLang = targetLanguage === "en" ? "en-US" : targetLanguage;
+
+  function prefetchWords(roundWords: Tile[]) {
+    const texts = roundWords.map((w) => w.text).filter(Boolean);
+    if (!texts.length) return;
+    void prefetchSpeechQueue(texts, { lang: speechLang });
+  }
+
   function applyRound(round: ReturnType<typeof buildRound>) {
     previousIds.current = round.ids;
     winPlayed.current = false;
@@ -246,7 +260,13 @@ export function MatchSession({ cards }: { cards: PracticeCard[] }) {
     setLeavingIds([]);
     setMatchedCount(0);
     setLocked(false);
+    prefetchWords(round.words);
   }
+
+  useEffect(() => {
+    prefetchWords(initial.words);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     if (done && total > 0 && !winPlayed.current) {
@@ -275,17 +295,23 @@ export function MatchSession({ cards }: { cards: PracticeCard[] }) {
     }
 
     if (selected && selected.side === tile.side) {
+      if (tile.side === "word") speakWord(tile.text);
+      else playSelect();
       setSelected(tile);
       setWrongIds([]);
       return;
     }
 
     if (!selected) {
-      playSelect();
+      if (tile.side === "word") speakWord(tile.text);
+      else playSelect();
       setSelected(tile);
       setWrongIds([]);
       return;
     }
+
+    // Second pick — if it's the target-language word, speak it immediately.
+    if (tile.side === "word") speakWord(tile.text);
 
     const a = selected;
     const b = tile;
@@ -418,8 +444,8 @@ export function MatchSession({ cards }: { cards: PracticeCard[] }) {
           </div>
           <p className="shrink-0 pb-1 pt-2 text-center text-[11px] text-[#9AA3AD]">
             {language === "tr"
-              ? "Kelimeye dokun, sonra anlamına."
-              : "Tap a word, then its meaning."}
+              ? "Kelimeye dokun (seslenir), sonra anlamına."
+              : "Tap a word (it speaks), then its meaning."}
           </p>
         </div>
       )}
@@ -448,6 +474,7 @@ function MatchTile({
     return <div className="min-h-0 w-full" aria-hidden />;
   }
 
+  const accent = tile.side === "word" ? TILE.wordAccent : TILE.meaningAccent;
   const highlighted = selected || matched;
 
   return (
@@ -455,43 +482,48 @@ function MatchTile({
       type="button"
       onClick={onPick}
       className={[
-        "box-border flex min-h-0 w-full items-center rounded-[14px] border px-3 text-left text-[13px] font-semibold leading-snug transition-[transform,opacity,box-shadow] duration-150",
+        "box-border relative flex min-h-0 w-full items-center overflow-hidden rounded-[16px] border px-3.5 text-left text-[13px] font-semibold leading-snug transition-[transform,box-shadow,background-color,border-color] duration-150",
         leaving
-          ? "pointer-events-none scale-[0.96] opacity-0"
+          ? "match-tile-leave"
           : wrong
-            ? "animate-[shake_0.28s_ease-in-out] border-red-400 bg-red-50 text-red-700"
+            ? "animate-[shake_0.28s_ease-in-out] border-red-300 bg-red-50 text-red-700"
             : matched
-              ? "scale-[1.01]"
+              ? "match-tile-hit"
               : selected
-                ? "scale-[1.01]"
+                ? "z-[1]"
                 : "active:scale-[.985]",
       ].join(" ")}
       style={
         wrong
-          ? undefined
+          ? { boxShadow: "0 6px 16px rgba(239, 68, 68, 0.15)" }
           : matched
             ? {
                 background: TILE.matchedBg,
                 borderColor: TILE.matchedBorder,
                 color: TILE.matchedText,
-                boxShadow: `0 8px 18px ${TILE.matchedGlow}`,
+                boxShadow: TILE.matchedShadow,
               }
             : highlighted
               ? {
                   background: TILE.activeBg,
                   borderColor: TILE.activeBorder,
                   color: TILE.activeText,
-                  boxShadow: `0 8px 18px ${TILE.glow}`,
+                  boxShadow: TILE.activeShadow,
                 }
               : {
                   background: TILE.idleBg,
                   borderColor: TILE.idleBorder,
                   color: TILE.idleText,
-                  boxShadow: "0 3px 12px rgba(15,23,42,0.07)",
+                  boxShadow: TILE.idleShadow,
                 }
       }
     >
-      <span className="line-clamp-2 w-full">{tile.text}</span>
+      <span
+        className="absolute inset-y-2 left-1.5 w-[3px] rounded-full"
+        style={{ background: matched ? TILE.matchedBorder : accent, opacity: matched || selected ? 1 : 0.85 }}
+        aria-hidden
+      />
+      <span className="line-clamp-2 w-full pl-2.5 tracking-[-0.01em]">{tile.text}</span>
     </button>
   );
 }
