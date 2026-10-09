@@ -18,6 +18,7 @@ const messages = {
   yourTarget: { tr: "Hedef dil (öğrendiğin)", en: "Target language" },
   save: { tr: "KAYDET", en: "SAVE" },
   saving: { tr: "KAYDEDİLİYOR…", en: "SAVING…" },
+  saved: { tr: "Kaydedildi", en: "Saved" },
   heroTr: { tr: "Harika bir şey inşa ediyorsun, kart kart!", en: "You're building something amazing, one card at a time!" },
   learning: { tr: "ÖĞRENME", en: "LEARNING" },
   practice: { tr: "PRATİK", en: "PRACTICE" },

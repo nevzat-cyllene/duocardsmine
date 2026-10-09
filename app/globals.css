@@ -306,3 +306,68 @@ button, input, textarea { font: inherit; }
     animation: none;
   }
 }
+
+/* Soft page settle — no white flash, no heavy fade */
+.app-page {
+  animation: app-page-in 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes app-page-in {
+  from { opacity: 0.88; transform: translateY(3px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Top nav progress (NProgress-style) */
+.nav-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 99998;
+  height: 2px;
+  background: linear-gradient(90deg, #00AEEF, #43A047);
+  box-shadow: 0 0 8px rgba(0, 174, 239, 0.45);
+  pointer-events: none;
+}
+.nav-progress-run {
+  width: 72%;
+  transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.nav-progress-done {
+  width: 100%;
+  opacity: 0;
+  transition: width 0.12s ease-out, opacity 0.2s ease 0.05s;
+}
+.nav-progress-inline {
+  animation: nav-inline 0.9s ease-in-out infinite;
+}
+@keyframes nav-inline {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(200%); }
+}
+
+/* Premium micro save toast */
+.save-toast {
+  position: fixed;
+  left: 50%;
+  bottom: max(5.5rem, calc(env(safe-area-inset-bottom) + 4.5rem));
+  z-index: 99990;
+  translate: -50% 8px;
+  padding: 0.55rem 0.95rem;
+  border-radius: 999px;
+  background: rgba(30, 41, 59, 0.92);
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.2);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.18s ease, translate 0.18s ease;
+}
+.save-toast-in {
+  opacity: 1;
+  translate: -50% 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-page { animation: none; }
+  .nav-progress-inline { animation: none; }
+}

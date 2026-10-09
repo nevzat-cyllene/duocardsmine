@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
 import { ChevronDown, ChevronUp, Download, MoreVertical, Pencil, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
 import { SpeakButton } from "@/components/speak-button";
 import { CardThumb } from "@/components/use-card-image";
@@ -45,7 +44,6 @@ function ProgressBattery({ card }: { card: Card }) {
 }
 
 export function MyCardsPanel({ initialCards, onCardsChange }: { initialCards: Card[]; onCardsChange?: (cards: Card[]) => void }) {
-  const router = useRouter();
   const { language } = useLanguage();
   const [open, setOpen] = useState(true);
   const [query, setQuery] = useState("");
@@ -93,7 +91,6 @@ export function MyCardsPanel({ initialCards, onCardsChange }: { initialCards: Ca
     if (response.ok) {
       commit(cards.map((item) => item.id === id ? { ...item, state: "NEW", review_box: 0, due_at: null } : item));
       setMenu(null);
-      router.refresh();
     }
   }
 
@@ -102,7 +99,6 @@ export function MyCardsPanel({ initialCards, onCardsChange }: { initialCards: Ca
     const response = await fetch(`/api/cards/${id}`, { method: "DELETE" });
     if (response.ok) commit(cards.filter((item) => item.id !== id));
     setMenu(null);
-    router.refresh();
   }
 
   return (

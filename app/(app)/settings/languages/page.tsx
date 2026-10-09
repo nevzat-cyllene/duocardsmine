@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronLeft } from "lucide-react";
+import { ChevronLeft, LoaderCircle } from "lucide-react";
 import { useLanguage, type AppLanguage, type UiLanguage } from "@/components/language-provider";
+import { useSaveToast } from "@/components/save-toast";
 import { t } from "@/lib/i18n";
 
 const OPTIONS: Array<{ code: AppLanguage; labelTr: string; labelEn: string; flag: string }> = [
@@ -17,10 +18,13 @@ const OPTIONS: Array<{ code: AppLanguage; labelTr: string; labelEn: string; flag
 
 export default function LanguageSettingsPage() {
   const router = useRouter();
+  const { flash } = useSaveToast();
   const { language, uiLanguage, nativeLanguage, targetLanguage, ready, setUiLanguage, saveLanguages } = useLanguage();
   const [ui, setUi] = useState<UiLanguage>(uiLanguage);
   const [native, setNative] = useState<AppLanguage>(nativeLanguage);
   const [target, setTarget] = useState<AppLanguage>(targetLanguage);
+  const [saving, setSaving] = useState(false);
+  const [pending, startTransition] = useTransition();
 
   useEffect(() => {
     if (!ready) return;
@@ -35,19 +39,31 @@ export default function LanguageSettingsPage() {
 
   function pickUi(code: UiLanguage) {
     setUi(code);
-    setUiLanguage(code); // apply immediately so whole UI switches
+    setUiLanguage(code);
   }
 
   function save() {
-    // Persist locally + sync profile in background; leave instantly (no refresh flash).
+    if (saving || pending) return;
+    setSaving(true);
     void saveLanguages({ uiLanguage: ui, nativeLanguage: native, targetLanguage: target });
-    router.replace("/");
+    flash(t(language, "saved"));
+    // Tiny beat so the toast is readable, then soft navigate (no refresh flash).
+    window.setTimeout(() => {
+      startTransition(() => {
+        router.replace("/");
+      });
+      setSaving(false);
+    }, 280);
   }
+
+  const busy = saving || pending;
 
   return (
     <div className="mx-auto max-w-md space-y-5 pb-8">
       <header className="flex items-center gap-2">
-        <Link href="/" aria-label={t(language, "back")} className="text-muted"><ChevronLeft size={24} /></Link>
+        <Link href="/" aria-label={t(language, "back")} className="text-muted">
+          <ChevronLeft size={24} />
+        </Link>
         <h1 className="text-xl font-bold">{t(language, "languageSettingsTitle")}</h1>
       </header>
 
@@ -101,8 +117,15 @@ export default function LanguageSettingsPage() {
         </div>
       </section>
 
-      <button type="button" onClick={save} className="duo-btn">
-        {t(language, "save")}
+      <button type="button" onClick={save} disabled={busy} className="duo-btn disabled:opacity-70">
+        {busy ? (
+          <span className="inline-flex items-center gap-2">
+            <LoaderCircle size={16} className="animate-spin" />
+            {t(language, "saving")}
+          </span>
+        ) : (
+          t(language, "save")
+        )}
       </button>
     </div>
   );

@@ -1,18 +1,11 @@
 export default function CardInfoLoading() {
   return (
     <div className="fixed inset-0 z-40 flex flex-col bg-[#F5F7FA]">
-      <div className="h-14 shrink-0 animate-pulse bg-white shadow-sm" />
-      <div className="space-y-3 px-3 pt-3">
-        <div className="flex items-start gap-2.5">
-          <div className="h-10 w-10 shrink-0 animate-pulse rounded-full bg-[#E8ECF0]" />
-          <div className="h-28 w-[82%] animate-pulse rounded-[18px] bg-white shadow-sm" />
-        </div>
-        <div className="grid grid-cols-2 gap-2 pt-1">
-          <div className="h-16 animate-pulse rounded-[14px] bg-white" />
-          <div className="h-16 animate-pulse rounded-[14px] bg-white" />
-          <div className="h-16 animate-pulse rounded-[14px] bg-white" />
-          <div className="h-16 animate-pulse rounded-[14px] bg-white" />
-        </div>
+      <div className="h-14 shrink-0 bg-white/80 shadow-sm" />
+      <div className="flex flex-1 items-center justify-center">
+        <span className="h-1.5 w-16 overflow-hidden rounded-full bg-[#E2E8F0]">
+          <span className="nav-progress-inline block h-full w-1/2 rounded-full bg-[#00AEEF]" />
+        </span>
       </div>
     </div>
   );

@@ -152,7 +152,6 @@ export function EditCardForm({ card }: { card: Card }) {
     }
     clearLearnCache();
     router.push(`/cards/${card.id}`);
-    router.refresh();
   }
 
   const meaningTr = enriched?.definitionTurkish || usage.tr || card.definition || "";

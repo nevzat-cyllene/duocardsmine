@@ -40,17 +40,25 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     account: t(language, "account"),
   };
 
-  // Warm tab routes so Library / Account feel instant.
+  // Warm hot routes so tab / save returns feel instant.
   useEffect(() => {
     router.prefetch("/");
     router.prefetch("/practice");
     router.prefetch("/library");
     router.prefetch("/profile");
+    router.prefetch("/learn");
+    router.prefetch("/cards/new");
+    router.prefetch("/settings/languages");
   }, [router]);
 
   return (
-    <div className={`min-h-screen bg-background ${hideNav ? "pb-4" : "pb-24"}`}>
-      <main className="mx-auto min-h-screen w-full max-w-lg overflow-x-hidden px-3 py-3 sm:px-4">{children}</main>
+    <div className={`min-h-screen bg-[#F5F7FA] ${hideNav ? "pb-4" : "pb-24"}`}>
+      <main
+        key={pathname}
+        className="app-page mx-auto min-h-screen w-full max-w-lg overflow-x-hidden px-3 py-3 sm:px-4"
+      >
+        {children}
+      </main>
 
       {!hideNav && (
         <nav className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-white px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1.5">

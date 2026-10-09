@@ -407,7 +407,6 @@ export function LibrarySetPage({
       );
 
       setMessage(tr ? `${created.length} kart eklendi.` : `${created.length} cards added.`);
-      router.refresh();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Import failed");
     } finally {
@@ -557,7 +556,6 @@ export function LibraryCreatePage({ tab = "menu" }: { tab?: string }) {
         .single();
       if (insertError || !data) throw new Error(insertError?.message || "Could not create set");
       router.push(`/library/sets/deck-${data.id}`);
-      router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed");
     } finally {
@@ -577,7 +575,6 @@ export function LibraryCreatePage({ tab = "menu" }: { tab?: string }) {
           ? `${data.inserted || 0} kart eklendi${data.skipped ? ` (${data.skipped} atlandı)` : ""}.`
           : `${data.inserted || 0} cards added${data.skipped ? ` (${data.skipped} skipped)` : ""}.`,
       );
-      router.refresh();
     } catch (err) {
       setImportStatus(err instanceof Error ? err.message : "Import failed");
     } finally {

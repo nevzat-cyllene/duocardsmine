@@ -9,6 +9,7 @@ import { CardEditorLayout } from "@/components/card-editor-layout";
 import { useCardImage } from "@/components/use-card-image";
 import { GENERIC_CARD_IMAGE, isLongPhrase, resolveCardImage } from "@/lib/card-image";
 import { clearLearnCache } from "@/lib/learn-cache";
+import { useSaveToast } from "@/components/save-toast";
 import { t } from "@/lib/i18n";
 import type { EnrichedWord } from "@/lib/ai/schemas";
 
@@ -28,6 +29,7 @@ type Session = { supabase: SupabaseClient; userId: string };
 
 export function NewCardForm() {
   const router = useRouter();
+  const { flash } = useSaveToast();
   const { language, nativeLanguage, targetLanguage } = useLanguage();
   const [target, setTarget] = useState("");
   const [translation, setTranslation] = useState("");
@@ -229,8 +231,8 @@ export function NewCardForm() {
       });
       if (!response.ok) throw new Error();
       clearLearnCache();
+      flash(t(language, "saved"));
       router.push("/learn");
-      router.refresh();
     } catch {
       setError(language === "tr" ? "İlerleme sıfırlanamadı." : "Progress could not be reset.");
       setDuplicateBusy(false);
@@ -289,11 +291,11 @@ export function NewCardForm() {
         throw progressError;
       }
       clearLearnCache();
+      flash(t(language, "saved"));
+      // Soft navigate — no router.refresh() (that flashed a white wait).
       router.push("/learn");
-      router.refresh();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Kart oluşturulamadı.");
-    } finally {
       setSaving(false);
     }
   }
