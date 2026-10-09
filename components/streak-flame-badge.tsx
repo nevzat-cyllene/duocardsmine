@@ -128,12 +128,12 @@ export function StreakFlameBadge({
                   </p>
                   <p className="mt-1">
                     {tr
-                      ? `“Öğren” listesinde en fazla ${FREE_TO_LEARN_LIMIT} kart. Şu an: ${
+                      ? `Toplam kart sınırsız. Aynı anda “Öğren”de en fazla ${FREE_TO_LEARN_LIMIT} kart (şimdi ${
                           typeof toLearnCount === "number" ? toLearnCount : "—"
-                        } / ${FREE_TO_LEARN_LIMIT}. Öğrendikçe yer açılır; Premium’da limit yok.`
-                      : `Up to ${FREE_TO_LEARN_LIMIT} cards in To Learn. Now: ${
+                        }/${FREE_TO_LEARN_LIMIT}). Pratik’e geçince yeniden ekleyebilirsin. Premium’da limit yok.`
+                      : `Unlimited total cards. At most ${FREE_TO_LEARN_LIMIT} in To Learn at once (now ${
                           typeof toLearnCount === "number" ? toLearnCount : "—"
-                        } / ${FREE_TO_LEARN_LIMIT}. Learning frees slots; Premium is unlimited.`}
+                        }/${FREE_TO_LEARN_LIMIT}). Move them to Practiced to add more. Premium is unlimited.`}
                   </p>
                 </div>
               ) : (

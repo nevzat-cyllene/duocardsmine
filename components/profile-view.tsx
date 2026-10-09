@@ -106,8 +106,8 @@ export function ProfileView({ profile: initial = null }: { profile?: ProfileData
                   ? "Sınırsız kart · ateş streak’i açık"
                   : "Unlimited cards · fire streak on"
                 : tr
-                  ? "Ücretsiz: Öğren listesinde en fazla 20 kart"
-                  : "Free: max 20 cards in To Learn"}
+                  ? "Ücretsiz: Öğren’de aynı anda max 20 — Pratik’e geçince yenisi eklenir"
+                  : "Free: max 20 in To Learn at once — add more after Practiced"}
             </p>
           </div>
         </div>

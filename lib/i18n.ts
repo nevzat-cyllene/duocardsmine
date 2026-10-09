@@ -70,8 +70,8 @@ const messages = {
   speakTryAgain: { tr: "Tekrar dene", en: "Try again" },
   pronListen: { tr: "Dinliyorum… kelimeyi söyle", en: "Listening… say the word" },
   pronNoTries: {
-    tr: "Bugünkü ücretsiz telaffuz denemelerin bitti.",
-    en: "You're out of free pronunciation tries for today.",
+    tr: "Bugünkü ücretsiz telaffuz hakkın (10) bitti. Premium’da sınırsız.",
+    en: "You're out of today's 10 free pronunciation tries. Premium is unlimited.",
   },
   pronMicUnsupported: {
     tr: "Bu tarayıcı telaffuz kontrolünü desteklemiyor.",
@@ -94,8 +94,8 @@ const messages = {
   loadingExamples: { tr: "Örnekler hazırlanıyor…", en: "Loading examples…" },
   close: { tr: "Kapat", en: "Close" },
   freeToLearnLimit: {
-    tr: "Ücretsiz planda Öğren listesinde en fazla 20 kart olabilir.",
-    en: "Free plan allows at most 20 cards in To Learn.",
+    tr: "Ücretsiz: Öğren’de aynı anda en fazla 20 kart. Pratik’e geçince yeniden ekleyebilirsin.",
+    en: "Free: at most 20 cards in To Learn at once. Add more after they move to Practiced.",
   },
 } as const;
 

@@ -48,7 +48,7 @@ export async function POST() {
     if (!gate.ok) {
       return NextResponse.json(
         {
-          error: `Free plan: at most ${FREE_TO_LEARN_LIMIT} cards in To Learn. Learn some first or go Premium.`,
+          error: `Free plan: at most ${FREE_TO_LEARN_LIMIT} cards in To Learn at once. Study some into Practiced first, or go Premium.`,
           code: "TO_LEARN_LIMIT",
         },
         { status: 403 },
