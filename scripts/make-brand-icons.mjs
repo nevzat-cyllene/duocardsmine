@@ -61,26 +61,36 @@ await sharp("public/brand/logo-mark-raw.png")
   .png()
   .toFile("public/brand/logo-transparent.png");
 
-for (const s of [192, 512]) {
-  await sharp("public/brand/logo-mark.png").resize(s, s).png().toFile(`public/icons/icon-${s}.png`);
-  // Maskable: more padding so Android safe-zone doesn't crop the column
-  const padded = await sharp("public/brand/logo-mark-raw.png")
-    .resize(Math.round(s * 0.62), Math.round(s * 0.62), {
+async function writeOpaquePng(size, out, pad = 0.78) {
+  const mark = await sharp("public/brand/logo-mark-raw.png")
+    .resize(Math.round(size * pad), Math.round(size * pad), {
       fit: "contain",
-      background: { r: 255, g: 255, b: 255, alpha: 0 },
+      background: { r: 245, g: 247, b: 250, alpha: 0 },
     })
     .png()
     .toBuffer();
+  // Chrome install requires fully opaque "any" icons — never ship transparency.
   await sharp({
-    create: { width: s, height: s, channels: 4, background: { r: 255, g: 255, b: 255, alpha: 1 } },
+    create: {
+      width: size,
+      height: size,
+      channels: 4,
+      background: { r: 245, g: 247, b: 250, alpha: 1 },
+    },
   })
-    .composite([{ input: padded, gravity: "centre" }])
+    .composite([{ input: mark, gravity: "centre" }])
+    .flatten({ background: "#F5F7FA" })
     .png()
-    .toFile(`public/icons/maskable-${s}.png`);
+    .toFile(out);
 }
 
-await sharp("public/brand/logo-mark.png").resize(180, 180).png().toFile("public/apple-touch-icon.png");
-await sharp("public/brand/logo-mark.png").resize(64, 64).png().toFile("public/icon.png");
+for (const s of [192, 512]) {
+  await writeOpaquePng(s, `public/icons/icon-${s}.png`, 0.78);
+  await writeOpaquePng(s, `public/icons/maskable-${s}.png`, 0.62);
+}
+
+await writeOpaquePng(180, "public/apple-touch-icon.png", 0.78);
+await writeOpaquePng(192, "public/icon.png", 0.78);
 
 // Simple SVG favicon that references the mark isn't needed — keep PNG favicon via layout.
 console.log("brand icons written");
