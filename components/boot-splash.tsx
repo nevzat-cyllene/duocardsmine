@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-const KEY = "cyllene-boot-splash-seen-v4";
+const KEY = "cyllene-boot-splash-seen-v5";
 const HOLD_MS = 2400;
 const FADE_MS = 520;
 
@@ -74,8 +74,8 @@ export function BootSplash() {
           className="boot-splash-by-logo"
           src="/brand/cyllene-tech-wordmark.png"
           alt="Cyllene Tech"
-          width={87}
-          height={24}
+          width={172}
+          height={78}
           decoding="async"
           fetchPriority="high"
         />
