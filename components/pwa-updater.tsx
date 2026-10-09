@@ -1,6 +1,6 @@
 ﻿"use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
 const BUILD_ID =
   process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA ||
@@ -10,14 +10,44 @@ const BUILD_ID =
 /** Same pattern as the last known-installable deploy (6cec3bd). */
 const SW_URL = `/pwa-sw.js?v=${encodeURIComponent(BUILD_ID)}`;
 
+type BeforeInstallPromptEvent = Event & {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
+};
+
 /**
- * Installable SW registration only.
- * Never hard-reloads the page — controllerchange / build probes were racing React
- * (Application error) and making Match / cold starts feel like a self-refresh.
+ * Installable SW registration + in-app “Uygulamayı yükle” when Chrome fires BIP.
+ * Never hard-reloads the page — controllerchange / build probes raced React before.
  */
 export function PwaUpdater() {
+  const [installEvent, setInstallEvent] = useState<BeforeInstallPromptEvent | null>(null);
+  const [installed, setInstalled] = useState(false);
+
   useEffect(() => {
-    if (typeof window === "undefined" || !("serviceWorker" in navigator)) return;
+    if (typeof window === "undefined") return;
+
+    const standalone =
+      window.matchMedia("(display-mode: standalone)").matches ||
+      Boolean((navigator as Navigator & { standalone?: boolean }).standalone);
+    if (standalone) setInstalled(true);
+
+    function onBip(event: Event) {
+      event.preventDefault();
+      setInstallEvent(event as BeforeInstallPromptEvent);
+    }
+    function onInstalled() {
+      setInstalled(true);
+      setInstallEvent(null);
+    }
+    window.addEventListener("beforeinstallprompt", onBip);
+    window.addEventListener("appinstalled", onInstalled);
+
+    if (!("serviceWorker" in navigator)) {
+      return () => {
+        window.removeEventListener("beforeinstallprompt", onBip);
+        window.removeEventListener("appinstalled", onInstalled);
+      };
+    }
 
     let cancelled = false;
 
@@ -57,7 +87,6 @@ export function PwaUpdater() {
           });
         });
 
-        // Soft update check — never reload.
         const softUpdate = () => {
           void registration.update().catch(() => undefined);
         };
@@ -77,8 +106,29 @@ export function PwaUpdater() {
     return () => {
       cancelled = true;
       cleanup?.();
+      window.removeEventListener("beforeinstallprompt", onBip);
+      window.removeEventListener("appinstalled", onInstalled);
     };
   }, []);
 
-  return null;
+  if (installed || !installEvent) return null;
+
+  return (
+    <div className="pointer-events-none fixed inset-x-0 bottom-[max(1rem,env(safe-area-inset-bottom))] z-50 flex justify-center px-4">
+      <button
+        type="button"
+        className="pointer-events-auto flex items-center gap-2 rounded-full bg-[#1565C0] px-5 py-3 text-[14px] font-bold text-white shadow-lg transition active:scale-[.98]"
+        onClick={() => {
+          void (async () => {
+            await installEvent.prompt();
+            const choice = await installEvent.userChoice;
+            if (choice.outcome === "accepted") setInstalled(true);
+            setInstallEvent(null);
+          })();
+        }}
+      >
+        Uygulamayı yükle
+      </button>
+    </div>
+  );
 }

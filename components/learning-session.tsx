@@ -261,8 +261,8 @@ function DeckPeek({ depth }: { depth: 1 | 2 }) {
 }
 
 /**
- * Group is centered; speaker is always glued to the start of the FIRST line
- * (never vertically mid-block when the phrase wraps).
+ * Text sits on the card's true center axis. Side columns are equal width so the
+ * speaker (left of first line) does not shift the word's visual center.
  */
 function CenteredWord({
   text,
@@ -279,26 +279,25 @@ function CenteredWord({
   size?: number;
 }) {
   return (
-    <div className="flex w-full justify-center px-6">
-      <div className="inline-flex max-w-[min(100%,22rem)] items-start gap-1.5 leading-snug">
-        <span
-          className="inline-flex h-[1lh] w-[1lh] shrink-0 items-center justify-center self-start text-[#64B5F6]"
-          style={{ fontSize: size }}
-        >
-          <SpeakButton
-            text={speakValue || text}
-            size={18}
-            rate={rate}
-            lang={lang}
-          />
-        </span>
-        <p
-          className="min-w-0 text-left font-medium leading-snug text-[#333]"
-          style={{ fontSize: size }}
-        >
-          {text}
-        </p>
-      </div>
+    <div className="grid w-full grid-cols-[1.5rem_minmax(0,1fr)_1.5rem] items-start gap-x-1.5 leading-snug">
+      <span
+        className="inline-flex h-[1lh] w-full items-center justify-center self-start text-[#64B5F6]"
+        style={{ fontSize: size }}
+      >
+        <SpeakButton
+          text={speakValue || text}
+          size={18}
+          rate={rate}
+          lang={lang}
+        />
+      </span>
+      <p
+        className="min-w-0 text-center font-medium leading-snug text-[#333]"
+        style={{ fontSize: size }}
+      >
+        {text}
+      </p>
+      <span aria-hidden className="block w-full" />
     </div>
   );
 }
@@ -882,7 +881,9 @@ export function LearningSession({
                   ) : (
                     <div className="h-10" aria-hidden />
                   )}
-                  <div className={options.showImages ? "mt-8" : "mt-4"}>
+                  <div
+                    className={`mx-auto w-full max-w-[20rem] ${options.showImages ? "mt-8" : "mt-4"}`}
+                  >
                     <CenteredWord
                       text={
                         typingOpen
@@ -893,13 +894,17 @@ export function LearningSession({
                       rate={rate}
                       lang={speakLang}
                     />
-                    <p className="mt-2 min-h-[18px] w-full text-center font-mono text-[13px] tracking-wide text-[#9AA3AD]">
-                      {typingOpen
-                        ? "\u00A0"
-                        : options.showPronunciation && phonetic
-                          ? phonetic
-                          : "\u00A0"}
-                    </p>
+                    <div className="mt-2 grid w-full grid-cols-[1.5rem_minmax(0,1fr)_1.5rem] gap-x-1.5">
+                      <span aria-hidden />
+                      <p className="min-h-[18px] text-center font-mono text-[13px] tracking-wide text-[#9AA3AD]">
+                        {typingOpen
+                          ? "\u00A0"
+                          : options.showPronunciation && phonetic
+                            ? phonetic
+                            : "\u00A0"}
+                      </p>
+                      <span aria-hidden />
+                    </div>
                   </div>
                 </div>
               </div>
@@ -931,11 +936,15 @@ export function LearningSession({
                   </div>
                 ) : null}
 
-                {/* TR + EN text centers share one axis; speaker hangs left of EN only. */}
+                {/* Icon / TR / EN share one center column; speaker only in EN left gutter. */}
                 <div className="mx-auto w-full max-w-[20rem]">
-                  <p className="px-8 text-center text-[14px] font-medium leading-5 text-[#7A8792]">
-                    {card.translation || "—"}
-                  </p>
+                  <div className="grid w-full grid-cols-[1.5rem_minmax(0,1fr)_1.5rem] gap-x-1.5">
+                    <span aria-hidden />
+                    <p className="text-center text-[14px] font-medium leading-5 text-[#7A8792]">
+                      {card.translation || "—"}
+                    </p>
+                    <span aria-hidden />
+                  </div>
                   <div className="mt-1.5">
                     <CenteredWord
                       text={
@@ -948,13 +957,17 @@ export function LearningSession({
                       lang={speakLang}
                     />
                   </div>
-                  <p className="mt-0.5 min-h-[15px] w-full px-8 text-center font-mono text-[12px] tracking-wide text-[#9AA3AD]">
-                    {typingOpen
-                      ? "\u00A0"
-                      : options.showPronunciation && phonetic
-                        ? phonetic
-                        : "\u00A0"}
-                  </p>
+                  <div className="mt-0.5 grid w-full grid-cols-[1.5rem_minmax(0,1fr)_1.5rem] gap-x-1.5">
+                    <span aria-hidden />
+                    <p className="min-h-[15px] text-center font-mono text-[12px] tracking-wide text-[#9AA3AD]">
+                      {typingOpen
+                        ? "\u00A0"
+                        : options.showPronunciation && phonetic
+                          ? phonetic
+                          : "\u00A0"}
+                    </p>
+                    <span aria-hidden />
+                  </div>
                 </div>
 
                 <div className="mx-auto my-1.5 h-1 w-8 rounded-full bg-[#E5EBF0]" />

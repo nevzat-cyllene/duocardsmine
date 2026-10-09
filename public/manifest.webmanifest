@@ -3,7 +3,7 @@
   "name": "CylleneCards",
   "short_name": "CylleneCards",
   "description": "CylleneCards — kişisel dil öğrenme alanı",
-  "start_url": "/",
+  "start_url": "/login",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait-primary",
