@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowLeft, Languages, LoaderCircle, Plus, Send, Sparkles, X } from "lucide-react";
 import { MammothAvatar } from "@/components/mammoth-avatar";
 import { PracticeChatShell } from "@/components/practice-chat-shell";
+import { RoleplayTypewriter } from "@/components/roleplay-typewriter";
 import { SpeakButton } from "@/components/speak-button";
 import { useLanguage } from "@/components/language-provider";
 import { t } from "@/lib/i18n";
@@ -71,6 +72,8 @@ type Bubble = {
   translation?: string | null;
   translating?: boolean;
   isError?: boolean;
+  /** Reveal with keyboard-style typewriter (assistant only). */
+  typing?: boolean;
 };
 
 async function translateBubble(text: string) {
@@ -177,7 +180,10 @@ export function RoleplaySession({ cards }: { cards: PracticeCard[] }) {
   const [customOpen, setCustomOpen] = useState(false);
   const [customTitle, setCustomTitle] = useState("");
   const [customBrief, setCustomBrief] = useState("");
+  const [typeTick, setTypeTick] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const scrollTickRef = useRef(0);
+  const typingBusy = bubbles.some((b) => b.typing);
 
   const scenarioTitles: Record<string, { tr: string; en: string }> = {
     hotel: { tr: "Otel", en: "Hotel" },
@@ -201,8 +207,14 @@ export function RoleplaySession({ cards }: { cards: PracticeCard[] }) {
   };
 
   useEffect(() => {
-    if (scenario && !loading) inputRef.current?.focus();
-  }, [scenario, loading]);
+    if (scenario && !loading && !typingBusy) inputRef.current?.focus();
+  }, [scenario, loading, typingBusy]);
+
+  function finishTyping(id: string) {
+    setBubbles((items) =>
+      items.map((item) => (item.id === id ? { ...item, typing: false } : item)),
+    );
+  }
 
   async function start(item: Scenario) {
     setScenario(item);
@@ -218,7 +230,7 @@ export function RoleplaySession({ cards }: { cards: PracticeCard[] }) {
         nativeLanguage,
         targetLanguage,
       });
-      setBubbles([{ id: `a-${Date.now()}`, role: "assistant", text: answer }]);
+      setBubbles([{ id: `a-${Date.now()}`, role: "assistant", text: answer, typing: true }]);
     } catch (error) {
       setBubbles([
         {
@@ -252,7 +264,7 @@ export function RoleplaySession({ cards }: { cards: PracticeCard[] }) {
 
   async function send(event?: FormEvent) {
     event?.preventDefault();
-    if (!scenario || !input.trim() || loading) return;
+    if (!scenario || !input.trim() || loading || typingBusy) return;
     const message = input.trim();
     setInput("");
     const history = bubbles
@@ -271,7 +283,10 @@ export function RoleplaySession({ cards }: { cards: PracticeCard[] }) {
         nativeLanguage,
         targetLanguage,
       });
-      setBubbles((items) => [...items, { id: `a-${Date.now()}`, role: "assistant", text: answer }]);
+      setBubbles((items) => [
+        ...items,
+        { id: `a-${Date.now()}`, role: "assistant", text: answer, typing: true },
+      ]);
     } catch (error) {
       setBubbles((items) => [
         ...items,
@@ -288,7 +303,7 @@ export function RoleplaySession({ cards }: { cards: PracticeCard[] }) {
   }
 
   async function retryLast() {
-    if (!scenario || loading) return;
+    if (!scenario || loading || typingBusy) return;
     const clean = bubbles.filter((b) => !b.isError);
     const lastUser = [...clean].reverse().find((b) => b.role === "user");
     setBubbles(clean);
@@ -311,7 +326,10 @@ export function RoleplaySession({ cards }: { cards: PracticeCard[] }) {
         nativeLanguage,
         targetLanguage,
       });
-      setBubbles((items) => [...items.filter((b) => !b.isError), { id: `a-${Date.now()}`, role: "assistant", text: answer }]);
+      setBubbles((items) => [
+        ...items.filter((b) => !b.isError),
+        { id: `a-${Date.now()}`, role: "assistant", text: answer, typing: true },
+      ]);
     } catch (error) {
       setBubbles((items) => [
         ...items.filter((b) => !b.isError),
@@ -435,7 +453,7 @@ export function RoleplaySession({ cards }: { cards: PracticeCard[] }) {
     <PracticeChatShell
       title="ROLEPLAY"
       badge={<span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#C8E6C9] text-[#2E7D32]">🎭</span>}
-      autoScrollKey={`${bubbles.length}-${loading ? "1" : "0"}`}
+      autoScrollKey={`${bubbles.length}-${loading ? "1" : "0"}-${typeTick}`}
       footer={(
         <form onSubmit={send} className="flex items-end gap-2 px-3 pt-2">
           <input
@@ -443,12 +461,12 @@ export function RoleplaySession({ cards }: { cards: PracticeCard[] }) {
             value={input}
             onChange={(event) => setInput(event.target.value)}
             placeholder={t(language, "yourReply")}
-            disabled={loading && bubbles.length === 0}
+            disabled={loading || typingBusy}
             className="min-h-11 flex-1 rounded-2xl border border-[#E3E8EF] bg-[#F8FAFC] px-4 py-2.5 text-[14px] outline-none focus:border-[#00AEEF] disabled:opacity-60"
           />
           <button
             type="submit"
-            disabled={loading || !input.trim()}
+            disabled={loading || typingBusy || !input.trim()}
             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#00AEEF] text-white shadow-sm transition active:scale-95 disabled:opacity-45"
           >
             {loading ? <LoaderCircle size={18} className="animate-spin" /> : <Send size={18} />}
@@ -488,7 +506,22 @@ export function RoleplaySession({ cards }: { cards: PracticeCard[] }) {
               }`}
             >
               <div className="px-3.5 py-3">
-                <p className="whitespace-pre-wrap text-[14px] leading-6 text-[#2F343A]">{bubble.text}</p>
+                {bubble.isError ? (
+                  <p className="whitespace-pre-wrap text-[14px] leading-6 text-[#2F343A]">{bubble.text}</p>
+                ) : (
+                  <RoleplayTypewriter
+                    text={bubble.text}
+                    active={Boolean(bubble.typing)}
+                    onDone={() => {
+                      finishTyping(bubble.id);
+                      setTypeTick((n) => n + 1);
+                    }}
+                    onTick={() => {
+                      scrollTickRef.current += 1;
+                      if (scrollTickRef.current % 4 === 0) setTypeTick((n) => n + 1);
+                    }}
+                  />
+                )}
                 {bubble.isError ? (
                   <button
                     type="button"
@@ -497,7 +530,7 @@ export function RoleplaySession({ cards }: { cards: PracticeCard[] }) {
                   >
                     {tr ? "Tekrar dene" : "Retry"}
                   </button>
-                ) : (
+                ) : !bubble.typing ? (
                   <div className="mt-2 flex gap-3 text-icon-blue">
                     <SpeakButton text={bubble.text} size={18} />
                     <button
@@ -539,7 +572,7 @@ export function RoleplaySession({ cards }: { cards: PracticeCard[] }) {
                       )}
                     </button>
                   </div>
-                )}
+                ) : null}
               </div>
               {bubble.showTranslation && !bubble.translating && !bubble.isError && (
                 <div className="border-t border-[#E3F2FD] bg-[#F5FAFF] px-3.5 py-2.5 text-[13px] leading-5 text-[#555]">

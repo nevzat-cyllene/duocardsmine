@@ -213,6 +213,26 @@ button, input, textarea { font: inherit; }
   30% { opacity: 1; transform: translateY(-3px); }
 }
 
+/* Soft caret while assistant text is revealed */
+.roleplay-caret {
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  margin-left: 1px;
+  vertical-align: -0.12em;
+  border-radius: 1px;
+  background: #1565C0;
+  animation: roleplay-caret-blink 0.9s steps(1, end) infinite;
+}
+@keyframes roleplay-caret-blink {
+  0%, 45% { opacity: 1; }
+  50%, 100% { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .roleplay-caret { animation: none; opacity: 1; }
+  .roleplay-typing-dot { animation: none; opacity: 0.7; }
+}
+
 @keyframes shake {
   0%, 100% { transform: translateX(0); }
   25% { transform: translateX(-5px); }
