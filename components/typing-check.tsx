@@ -213,7 +213,7 @@ export function TypingCheck({
                       </button>
                       <p className="text-left text-[14.5px] font-medium leading-[1.45] text-[#4A4A4A]">
                         {highlightTarget(example, target).map((part, i) =>
-                          part.hit ? (
+                          part.highlight ? (
                             <span key={i} className="text-[#FF9800]">
                               {part.text}
                             </span>
