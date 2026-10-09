@@ -11,11 +11,13 @@ export function RoleplayTypewriter({
   active,
   onDone,
   onTick,
+  className = "whitespace-pre-wrap text-[14px] leading-6 text-[#2F343A]",
 }: {
   text: string;
   active: boolean;
   onDone?: () => void;
   onTick?: () => void;
+  className?: string;
 }) {
   const [shown, setShown] = useState(() => (active ? 0 : text.length));
   const doneRef = useRef(false);
@@ -84,7 +86,7 @@ export function RoleplayTypewriter({
   const typing = active && shown < text.length;
 
   return (
-    <p className="whitespace-pre-wrap text-[14px] leading-6 text-[#2F343A]">
+    <p className={className}>
       {visible}
       {typing ? <span className="roleplay-caret" aria-hidden /> : null}
     </p>

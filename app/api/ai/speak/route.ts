@@ -7,6 +7,7 @@ export const runtime = "nodejs";
 type SpeakSuggestion = { en: string; tr: string };
 type SpeakPayload = {
   prompt: string;
+  promptTr: string;
   suggestions: SpeakSuggestion[];
 };
 
@@ -14,6 +15,10 @@ function normalizePayload(raw: unknown): SpeakPayload | null {
   if (!raw || typeof raw !== "object") return null;
   const obj = raw as Record<string, unknown>;
   const prompt = typeof obj.prompt === "string" ? obj.prompt.trim() : "";
+  const promptTr =
+    (typeof obj.promptTr === "string" && obj.promptTr.trim()) ||
+    (typeof obj.prompt_tr === "string" && obj.prompt_tr.trim()) ||
+    "";
   const suggestionsRaw = Array.isArray(obj.suggestions) ? obj.suggestions : [];
   const suggestions = suggestionsRaw
     .map((item) => {
@@ -27,7 +32,7 @@ function normalizePayload(raw: unknown): SpeakPayload | null {
     .filter((item): item is SpeakSuggestion => Boolean(item))
     .slice(0, 2);
   if (!prompt || suggestions.length < 2) return null;
-  return { prompt, suggestions };
+  return { prompt, promptTr: promptTr || prompt, suggestions };
 }
 
 export async function POST(request: Request) {
@@ -78,6 +83,7 @@ export async function POST(request: Request) {
       `You create DuoCards-style SPEAK practice turns for English learners (B1–B2).
 Return JSON with exactly:
 - "prompt": one short natural spoken question in English (max 12 words), everyday conversation.
+- "promptTr": accurate Turkish translation of that same prompt question.
 - "suggestions": exactly 2 objects { "en", "tr" }.
   - "en": a natural first-person answer the learner could say aloud (1 sentence, max 18 words).
   - "tr": accurate Turkish translation of that English answer.
