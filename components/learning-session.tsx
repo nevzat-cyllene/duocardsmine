@@ -33,6 +33,7 @@ import { PronunciationResult } from "@/components/pronunciation-result";
 import { StreakFlameBadge } from "@/components/streak-flame-badge";
 import { TypingCheck, scoreSpelling } from "@/components/typing-check";
 import { CardFaceIcon } from "@/components/card-face-icon";
+import { VoiceRecordBar } from "@/components/voice-record-bar";
 import { useLanguage } from "@/components/language-provider";
 import { useSaveToast } from "@/components/save-toast";
 import { createClient } from "@/lib/supabase/browser";
@@ -60,6 +61,7 @@ import {
 import { DAILY_FIRE_GOAL, type StreakStats } from "@/lib/streak";
 import { updateLearnCacheQueue } from "@/lib/learn-cache";
 import type { LearnCard } from "@/lib/learn-types";
+import { voiceRecordSupported } from "@/lib/voice-record";
 import { t } from "@/lib/i18n";
 
 type Card = LearnCard;
@@ -331,7 +333,7 @@ export function LearningSession({
   >({});
   const [exampleTranslation, setExampleTranslation] = useState("");
   const [translatingExample, setTranslatingExample] = useState(false);
-  const [micListening, setMicListening] = useState(false);
+  const [recording, setRecording] = useState(false);
   const [pronResult, setPronResult] = useState<{
     score: number;
     heard: string;
@@ -357,11 +359,6 @@ export function LearningSession({
   const enrichInflight = useRef(new Set<string>());
   const spokenFor = useRef<string | null>(null);
   const hydratedQueue = useRef(false);
-  const recognitionRef = useRef<{
-    stop: () => void;
-    abort: () => void;
-  } | null>(null);
-
   useEffect(() => {
     setOptions(readLearnOptions());
     function sync(event: Event) {
@@ -399,11 +396,6 @@ export function LearningSession({
 
     return () => {
       window.removeEventListener("wordnest-learn-options", sync);
-      try {
-        recognitionRef.current?.abort();
-      } catch {
-        /* ignore */
-      }
     };
   }, []);
 
@@ -494,7 +486,7 @@ export function LearningSession({
 
   function openTypingCheck() {
     if (!card) return;
-    stopPronunciationMic();
+    setRecording(false);
     setPronResult(null);
     unlockSpeech();
     setTypingDraft("");
@@ -609,20 +601,10 @@ export function LearningSession({
     };
   }, [card]);
 
-  function stopPronunciationMic() {
-    const rec = recognitionRef.current;
-    recognitionRef.current = null;
-    try {
-      rec?.stop();
-    } catch {
-      /* ignore */
-    }
-    setMicListening(false);
-  }
-
-  async function startPronunciationCheck() {
-    if (!card || micListening) {
-      stopPronunciationMic();
+  function openPronunciationCheck() {
+    if (!card) return;
+    if (recording) {
+      setRecording(false);
       return;
     }
 
@@ -633,30 +615,7 @@ export function LearningSession({
       return;
     }
 
-    const win =
-      typeof window !== "undefined"
-        ? (window as unknown as {
-            SpeechRecognition?: new () => BrowserSpeechRecognition;
-            webkitSpeechRecognition?: new () => BrowserSpeechRecognition;
-            SpeechGrammarList?: new () => BrowserSpeechGrammarList;
-            webkitSpeechGrammarList?: new () => BrowserSpeechGrammarList;
-          })
-        : undefined;
-
-    const SpeechRecognitionCtor =
-      win?.SpeechRecognition || win?.webkitSpeechRecognition;
-
-    if (!SpeechRecognitionCtor) {
-      flash(t(language, "pronMicUnsupported"));
-      return;
-    }
-
-    try {
-      if (navigator.mediaDevices?.getUserMedia) {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        stream.getTracks().forEach((track) => track.stop());
-      }
-    } catch {
+    if (!voiceRecordSupported()) {
       flash(t(language, "pronMicUnsupported"));
       return;
     }
@@ -666,88 +625,22 @@ export function LearningSession({
     setTypingOpen(false);
     setTypingDraft("");
     setTypingResult(null);
-    const expected = card.target.trim();
-    const recognition = new SpeechRecognitionCtor();
-    recognition.lang = speakLang.startsWith("en") ? speakLang : "en-US";
-    recognition.interimResults = false;
-    recognition.continuous = false;
-    recognition.maxAlternatives = 5;
-
-    // Bias ASR toward the target word when the browser supports JSGF grammars.
-    const GrammarListCtor = win?.SpeechGrammarList || win?.webkitSpeechGrammarList;
-    if (GrammarListCtor) {
-      try {
-        const safe = expected.replace(/[\\/;<>|()[\]{}.*+?^$]/g, " ").trim();
-        if (safe) {
-          const list = new GrammarListCtor();
-          list.addFromString(`#JSGF V1.0; grammar word; public <word> = ${safe} ;`, 1);
-          recognition.grammars = list;
-        }
-      } catch {
-        /* grammars unsupported — fine */
-      }
-    }
-
-    recognitionRef.current = recognition;
-    setMicListening(true);
     flash(t(language, "pronListen"));
+    setRecording(true);
+  }
 
-    recognition.onresult = (event: BrowserSpeechRecognitionEvent) => {
-      const alternatives: Array<{ transcript: string; confidence?: number }> = [];
-      const resultCount = event.results?.length || 0;
-      for (let r = 0; r < resultCount; r += 1) {
-        const results = event.results[r];
-        const altCount = results?.length || 0;
-        for (let i = 0; i < altCount; i += 1) {
-          const alt = results?.[i];
-          if (!alt?.transcript) continue;
-          alternatives.push({
-            transcript: alt.transcript,
-            confidence:
-              typeof alt.confidence === "number" && alt.confidence > 0
-                ? alt.confidence
-                : undefined,
-          });
-        }
-      }
-      const best = bestPronunciationMatch(expected, alternatives);
-      const left = consumePronunciationTry(plan);
-      setPronTries(left);
-      setPronResult({
-        score: best.score,
-        heard: best.heard,
-        remaining: left,
-      });
-      setMicListening(false);
-      recognitionRef.current = null;
-    };
-
-    recognition.onerror = (event) => {
-      setMicListening(false);
-      recognitionRef.current = null;
-      const err = event?.error || "";
-      if (err === "aborted" || err === "no-speech") {
-        if (err === "no-speech") flash(t(language, "speakTryAgain"));
-        return;
-      }
-      if (err === "not-allowed" || err === "service-not-allowed") {
-        flash(t(language, "pronMicUnsupported"));
-        return;
-      }
-      flash(t(language, "speakTryAgain"));
-    };
-
-    recognition.onend = () => {
-      setMicListening(false);
-      recognitionRef.current = null;
-    };
-
-    try {
-      recognition.start();
-    } catch {
-      setMicListening(false);
-      flash(t(language, "speakTryAgain"));
-    }
+  function handlePronunciationTranscript(text: string) {
+    if (!card) return;
+    setRecording(false);
+    const expected = card.target.trim();
+    const best = bestPronunciationMatch(expected, [{ transcript: text }]);
+    const left = consumePronunciationTry(plan);
+    setPronTries(left);
+    setPronResult({
+      score: best.score,
+      heard: best.heard,
+      remaining: left,
+    });
   }
 
   const handleFilterChange = useCallback((filter: CardFilter) => {
@@ -1141,10 +1034,10 @@ export function LearningSession({
           <button
             type="button"
             aria-label={language === "tr" ? "Telaffuz kontrolü" : "Pronunciation check"}
-            aria-pressed={micListening}
-            onClick={() => void startPronunciationCheck()}
+            aria-pressed={recording}
+            onClick={openPronunciationCheck}
             className={`flex h-12 w-12 items-center justify-center rounded-full border border-[#E2E8F0] bg-white text-[#9AA3AD] shadow-sm transition ${
-              micListening
+              recording
                 ? "speak-mic-listening !border-[#42A5F5] !bg-[#E3F2FD] !text-[#1E88E5]"
                 : ""
             }`}
@@ -1224,35 +1117,18 @@ export function LearningSession({
           }}
         />
       ) : null}
+      <VoiceRecordBar
+        open={recording}
+        language={language}
+        sttLanguage="en"
+        prompt={card?.target}
+        onCancel={() => setRecording(false)}
+        onTranscript={handlePronunciationTranscript}
+        onError={(message) => flash(message)}
+      />
     </div>
   );
 }
-
-type BrowserSpeechGrammarList = {
-  addFromString: (grammar: string, weight?: number) => void;
-};
-
-type BrowserSpeechRecognition = {
-  lang: string;
-  interimResults: boolean;
-  continuous: boolean;
-  maxAlternatives: number;
-  grammars?: BrowserSpeechGrammarList;
-  onresult: ((event: BrowserSpeechRecognitionEvent) => void) | null;
-  onerror: ((event?: { error?: string }) => void) | null;
-  onend: (() => void) | null;
-  start: () => void;
-  stop: () => void;
-  abort: () => void;
-};
-
-type BrowserSpeechRecognitionEvent = {
-  results: ArrayLike<
-    ArrayLike<{ transcript: string; confidence?: number }> & {
-      isFinal?: boolean;
-    }
-  >;
-};
 
 function defaultSafeOptions(): LearnOptions {
   return {
