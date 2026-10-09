@@ -11,118 +11,71 @@ const BUILD_ID =
 const SW_URL = `/pwa-sw.js?v=${encodeURIComponent(BUILD_ID)}`;
 
 /**
- * Installable SW registration (query-busted) + soft /api/build refresh.
- * Do not call preventDefault on beforeinstallprompt — Chrome needs its native install UI.
- * First controller activation does NOT reload (avoids cold-start Application error).
+ * Installable SW registration only.
+ * Never hard-reloads the page — controllerchange / build probes were racing React
+ * (Application error) and making Match / cold starts feel like a self-refresh.
  */
 export function PwaUpdater() {
   useEffect(() => {
     if (typeof window === "undefined" || !("serviceWorker" in navigator)) return;
 
-    let refreshing = false;
-    // First time a SW takes control: stay put so install stays available / no race.
-    let hadController = Boolean(navigator.serviceWorker.controller);
+    let cancelled = false;
 
-    function onControllerChange() {
-      if (!hadController) {
-        hadController = true;
-        return;
-      }
-      if (refreshing) return;
-      refreshing = true;
-      window.location.reload();
-    }
-    navigator.serviceWorker.addEventListener("controllerchange", onControllerChange);
-
-    async function checkServerBuild() {
+    async function register() {
       try {
-        const response = await fetch(`/api/build?t=${Date.now()}`, {
-          cache: "no-store",
-          headers: { Accept: "application/json" },
-        });
-        if (!response.ok) return;
-        const data = (await response.json()) as { build?: string };
-        const serverBuild = String(data.build || "").trim();
-        if (serverBuild && BUILD_ID && serverBuild !== BUILD_ID && !refreshing) {
-          refreshing = true;
-          window.location.reload();
-        }
-      } catch {
-        /* offline */
-      }
-    }
-
-    async function registerAndWatch() {
-      try {
-        // Drop stale registrations (old /sw.js, previous pwa-sw.js without current ?v=).
         const existing = await navigator.serviceWorker.getRegistrations();
         await Promise.all(
           existing.map(async (reg) => {
             const script =
               reg.active?.scriptURL || reg.waiting?.scriptURL || reg.installing?.scriptURL || "";
-            if (!script.includes(`v=${encodeURIComponent(BUILD_ID)}`)) {
+            // Keep any active pwa-sw.js — only drop legacy /sw.js and foreign scopes.
+            if (script && !script.includes("/pwa-sw.js") && !script.includes("/api/pwa-sw")) {
               await reg.unregister().catch(() => undefined);
             }
           }),
         );
+
+        if (cancelled) return;
 
         const registration = await navigator.serviceWorker.register(SW_URL, {
           scope: "/",
           updateViaCache: "none",
         });
 
-        const nudgeWaiting = () => {
-          if (registration.waiting) {
-            registration.waiting.postMessage("SKIP_WAITING");
-          }
-        };
-
-        nudgeWaiting();
+        // Activate waiting worker quietly — do NOT reload the tab.
+        if (registration.waiting) {
+          registration.waiting.postMessage("SKIP_WAITING");
+        }
 
         registration.addEventListener("updatefound", () => {
           const installing = registration.installing;
           if (!installing) return;
           installing.addEventListener("statechange", () => {
-            if (installing.state === "installed") {
-              if (registration.waiting) registration.waiting.postMessage("SKIP_WAITING");
-              else installing.postMessage("SKIP_WAITING");
+            if (installing.state === "installed" && registration.waiting) {
+              registration.waiting.postMessage("SKIP_WAITING");
             }
           });
         });
 
-        const check = () => {
-          void registration.update().then(() => nudgeWaiting()).catch(() => undefined);
-          void checkServerBuild();
+        // Soft update check — never reload.
+        const softUpdate = () => {
+          void registration.update().catch(() => undefined);
         };
-
-        check();
-        const interval = window.setInterval(check, 30_000);
-
-        const onVisible = () => {
-          if (document.visibilityState === "visible") check();
-        };
-        document.addEventListener("visibilitychange", onVisible);
-        window.addEventListener("focus", check);
-        window.addEventListener("online", check);
-
-        return () => {
-          window.clearInterval(interval);
-          document.removeEventListener("visibilitychange", onVisible);
-          window.removeEventListener("focus", check);
-          window.removeEventListener("online", check);
-        };
+        softUpdate();
+        const interval = window.setInterval(softUpdate, 60_000);
+        return () => window.clearInterval(interval);
       } catch {
         return undefined;
       }
     }
 
     let cleanup: (() => void) | undefined;
-    void registerAndWatch().then((fn) => {
+    void register().then((fn) => {
       cleanup = fn;
     });
 
     return () => {
-      navigator.serviceWorker.removeEventListener("controllerchange", onControllerChange);
+      cancelled = true;
       cleanup?.();
     };
   }, []);

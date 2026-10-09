@@ -66,8 +66,9 @@ function buildRound(pool: PracticeCard[]) {
   };
 }
 
-/* ——— Cheerful, polished game SFX ——— */
+/* ——— Soft, game-like SFX (Web Audio) ——— */
 let sharedCtx: AudioContext | null = null;
+let masterOut: GainNode | null = null;
 
 function audioCtx() {
   if (typeof window === "undefined") return null;
@@ -75,83 +76,150 @@ function audioCtx() {
     window.AudioContext ||
     (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
   if (!Ctor) return null;
-  if (!sharedCtx) sharedCtx = new Ctor();
+  if (!sharedCtx) {
+    sharedCtx = new Ctor();
+    masterOut = sharedCtx.createGain();
+    masterOut.gain.value = 0.85;
+    masterOut.connect(sharedCtx.destination);
+  }
   if (sharedCtx.state === "suspended") void sharedCtx.resume();
   return sharedCtx;
 }
 
-function chime(
+function dest() {
+  const ctx = audioCtx();
+  return ctx && masterOut ? masterOut : null;
+}
+
+/** Soft tonal note with gentle attack + short delay “space”. */
+function tone(
   freq: number,
   start: number,
   dur: number,
-  gain = 0.07,
+  gain = 0.06,
   type: OscillatorType = "sine",
 ) {
   const ctx = audioCtx();
-  if (!ctx) return;
+  const out = dest();
+  if (!ctx || !out) return;
+
   const osc = ctx.createOscillator();
   const harm = ctx.createOscillator();
   const g = ctx.createGain();
   const filter = ctx.createBiquadFilter();
+  const delay = ctx.createDelay(0.35);
+  const delayGain = ctx.createGain();
 
   osc.type = type;
   harm.type = "triangle";
   osc.frequency.setValueAtTime(freq, start);
-  harm.frequency.setValueAtTime(freq * 2, start);
+  harm.frequency.setValueAtTime(freq * 2.01, start);
+  harm.frequency.exponentialRampToValueAtTime(freq * 1.99, start + dur);
 
   filter.type = "lowpass";
-  filter.frequency.setValueAtTime(4200, start);
-  filter.Q.setValueAtTime(0.7, start);
+  filter.frequency.setValueAtTime(2800, start);
+  filter.Q.setValueAtTime(0.55, start);
 
   g.gain.setValueAtTime(0.0001, start);
-  g.gain.exponentialRampToValueAtTime(gain, start + 0.012);
-  g.gain.exponentialRampToValueAtTime(gain * 0.55, start + dur * 0.35);
+  g.gain.exponentialRampToValueAtTime(gain, start + 0.018);
+  g.gain.exponentialRampToValueAtTime(gain * 0.45, start + dur * 0.4);
   g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+
+  delay.delayTime.value = 0.055;
+  delayGain.gain.value = 0.22;
 
   osc.connect(filter);
   harm.connect(filter);
   filter.connect(g);
-  g.connect(ctx.destination);
+  g.connect(out);
+  g.connect(delay);
+  delay.connect(delayGain);
+  delayGain.connect(out);
+
   osc.start(start);
   harm.start(start);
-  osc.stop(start + dur + 0.04);
-  harm.stop(start + dur + 0.04);
+  osc.stop(start + dur + 0.05);
+  harm.stop(start + dur + 0.05);
 }
 
-/** Bright major sparkle — cheerful match confirm. */
+/** Tiny filtered noise burst — “pop” texture. */
+function sparkle(start: number, dur = 0.08, gain = 0.028) {
+  const ctx = audioCtx();
+  const out = dest();
+  if (!ctx || !out) return;
+
+  const n = Math.max(1, Math.floor(ctx.sampleRate * dur));
+  const buffer = ctx.createBuffer(1, n, ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < n; i += 1) {
+    data[i] = (Math.random() * 2 - 1) * (1 - i / n);
+  }
+
+  const src = ctx.createBufferSource();
+  src.buffer = buffer;
+  const filter = ctx.createBiquadFilter();
+  filter.type = "bandpass";
+  filter.frequency.setValueAtTime(2400, start);
+  filter.Q.setValueAtTime(1.2, start);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, start);
+  g.gain.exponentialRampToValueAtTime(gain, start + 0.008);
+  g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+
+  src.connect(filter);
+  filter.connect(g);
+  g.connect(out);
+  src.start(start);
+  src.stop(start + dur + 0.02);
+}
+
+function playSelect() {
+  const ctx = audioCtx();
+  if (!ctx) return;
+  const t = ctx.currentTime;
+  tone(660, t, 0.06, 0.028, "sine");
+  sparkle(t, 0.04, 0.016);
+}
+
+/** Warm major lift — satisfying match. */
 function playCorrect() {
   const ctx = audioCtx();
   if (!ctx) return;
   const t = ctx.currentTime;
-  chime(523.25, t, 0.11, 0.055, "triangle"); // C5
-  chime(659.25, t + 0.05, 0.12, 0.06, "sine"); // E5
-  chime(783.99, t + 0.1, 0.14, 0.065, "sine"); // G5
-  chime(1046.5, t + 0.16, 0.2, 0.05, "triangle"); // C6
+  sparkle(t, 0.07, 0.022);
+  tone(523.25, t, 0.12, 0.048, "triangle");
+  tone(659.25, t + 0.055, 0.13, 0.052, "sine");
+  tone(783.99, t + 0.11, 0.16, 0.055, "sine");
+  tone(1046.5, t + 0.18, 0.22, 0.04, "triangle");
 }
 
 function playWrong() {
   const ctx = audioCtx();
   if (!ctx) return;
   const t = ctx.currentTime;
-  chime(220, t, 0.1, 0.045, "triangle");
-  chime(185, t + 0.07, 0.12, 0.035, "sine");
+  tone(196, t, 0.12, 0.038, "triangle");
+  tone(164.81, t + 0.08, 0.14, 0.03, "sine");
 }
 
 function playWin() {
   const ctx = audioCtx();
   if (!ctx) return;
   const t = ctx.currentTime;
-  chime(523.25, t, 0.1, 0.055, "triangle");
-  chime(659.25, t + 0.08, 0.1, 0.06, "sine");
-  chime(783.99, t + 0.16, 0.11, 0.06, "sine");
-  chime(1046.5, t + 0.24, 0.22, 0.07, "triangle");
-  chime(1318.5, t + 0.34, 0.26, 0.045, "sine");
+  const notes = [523.25, 659.25, 783.99, 1046.5, 1318.5, 1567.98];
+  notes.forEach((freq, i) => {
+    tone(freq, t + i * 0.07, 0.16 + i * 0.02, 0.045 - i * 0.003, i % 2 ? "sine" : "triangle");
+  });
+  sparkle(t + 0.12, 0.12, 0.03);
+  sparkle(t + 0.28, 0.14, 0.024);
 }
 
 export function MatchSession({ cards }: { cards: PracticeCard[] }) {
   const { language } = useLanguage();
   const previousIds = useRef<string[]>([]);
-  const initial = useMemo(() => buildRound(pickPool(cards)), [cards]);
+  const cardsRef = useRef(cards);
+  cardsRef.current = cards;
+  // Seed once — do NOT rebuild when PracticeModeEntry soft-refreshes cards (felt like a self-reload).
+  const initial = useMemo(() => buildRound(pickPool(cards)), []);
   const [words, setWords] = useState(initial.words);
   const [meanings, setMeanings] = useState(initial.meanings);
   const [total, setTotal] = useState(initial.total);
@@ -162,10 +230,12 @@ export function MatchSession({ cards }: { cards: PracticeCard[] }) {
   const [leavingIds, setLeavingIds] = useState<string[]>([]);
   const [locked, setLocked] = useState(false);
   const [matchedCount, setMatchedCount] = useState(0);
+  const winPlayed = useRef(false);
   const done = total > 0 && matchedCount >= total;
 
   function applyRound(round: ReturnType<typeof buildRound>) {
     previousIds.current = round.ids;
+    winPlayed.current = false;
     setWords(round.words);
     setMeanings(round.meanings);
     setTotal(round.total);
@@ -179,15 +249,14 @@ export function MatchSession({ cards }: { cards: PracticeCard[] }) {
   }
 
   useEffect(() => {
-    applyRound(buildRound(pickPool(cards)));
-  }, [cards]);
-
-  useEffect(() => {
-    if (done && total > 0) playWin();
+    if (done && total > 0 && !winPlayed.current) {
+      winPlayed.current = true;
+      playWin();
+    }
   }, [done, total]);
 
   function restart() {
-    applyRound(buildRound(pickPool(cards, previousIds.current)));
+    applyRound(buildRound(pickPool(cardsRef.current, previousIds.current)));
   }
 
   function pick(tile: Tile) {
@@ -212,6 +281,7 @@ export function MatchSession({ cards }: { cards: PracticeCard[] }) {
     }
 
     if (!selected) {
+      playSelect();
       setSelected(tile);
       setWrongIds([]);
       return;

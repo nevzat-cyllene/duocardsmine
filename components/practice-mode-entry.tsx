@@ -45,8 +45,10 @@ export function PracticeModeEntry({ mode }: { mode: string }) {
         if (!response.ok) throw new Error("cards");
         const data = (await response.json()) as { cards: PracticeCard[] };
         if (cancelled) return;
-        writePracticeCache(data.cards || []);
-        setCards(data.cards || []);
+        const next = data.cards || [];
+        writePracticeCache(next);
+        // Only swap if empty → filled. Avoid remounting Match mid-round.
+        setCards((prev) => (prev && prev.length > 0 ? prev : next));
       } catch {
         /* keep cache */
       } finally {
