@@ -12,12 +12,15 @@ export function RoleplayTypewriter({
   onDone,
   onTick,
   className = "whitespace-pre-wrap text-[14px] leading-6 text-[#2F343A]",
+  /** 1 = default pace; 2 = half speed (delays ×2). */
+  speed = 1,
 }: {
   text: string;
   active: boolean;
   onDone?: () => void;
   onTick?: () => void;
   className?: string;
+  speed?: number;
 }) {
   const [shown, setShown] = useState(() => (active ? 0 : text.length));
   const doneRef = useRef(false);
@@ -65,22 +68,24 @@ export function RoleplayTypewriter({
         return;
       }
       const just = text[i - 1] || "";
-      const delay = /[.!?…]/.test(just)
-        ? 120
-        : /[,;:]/.test(just)
-          ? 55
-          : just === " "
-            ? 26
-            : 18;
+      const pace = Math.max(0.5, speed);
+      const delay =
+        (/[.!?…]/.test(just)
+          ? 120
+          : /[,;:]/.test(just)
+            ? 55
+            : just === " "
+              ? 26
+              : 18) * pace;
       timer = window.setTimeout(tick, delay);
     };
 
-    timer = window.setTimeout(tick, 36);
+    timer = window.setTimeout(tick, 36 * Math.max(0.5, speed));
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [active, text]);
+  }, [active, text, speed]);
 
   const visible = text.slice(0, shown);
   const typing = active && shown < text.length;

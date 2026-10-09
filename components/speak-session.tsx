@@ -20,27 +20,29 @@ type SpeakRound = {
   suggestions: SpeakSuggestion[];
 };
 
-function fallbackRound(cards: PracticeCard[], excludePrompt?: string): SpeakRound {
-  const pool = softShuffle(cards.filter((c) => c.target.trim()));
-  const primary = pool.find((c) => c.target !== excludePrompt) || pool[0] || cards[0];
-  const secondary = pool.find((c) => c.id !== primary?.id) || primary;
+type SpeakBubble = {
+  id: string;
+  role: "assistant" | "user";
+  text: string;
+  translation: string;
+  typing?: boolean;
+};
+
+function fallbackRound(focus: PracticeCard[], pool: PracticeCard[]): SpeakRound {
+  const primary = focus[0] || pool[0];
+  const secondary = focus[1] || pool.find((c) => c.id !== primary?.id) || primary;
   const target = primary?.target?.trim() || "this";
-  const prompt = `What's your favorite thing about "${target}"?`;
-  const promptTr = `"${target}" hakkında en sevdiğin şey nedir?`;
+  const prompt = `How often do you use "${target}" in daily life?`;
+  const promptTr = `Günlük hayatta "${target}" ifadesini ne sıklıkla kullanırsın?`;
   const s1En =
-    primary?.example?.trim() || `I really love talking about ${target}.`;
+    primary?.example?.trim() || `I try to use ${target} whenever it fits.`;
   const s1Tr =
-    primary?.example_translation?.trim() ||
-    primary?.translation?.trim() ||
-    s1En;
+    primary?.example_translation?.trim() || primary?.translation?.trim() || s1En;
+  const s2Target = secondary?.target?.trim() || target;
   const s2En =
-    secondary?.example?.trim() && secondary.id !== primary?.id
-      ? secondary.example.trim()
-      : `My favorite is definitely ${secondary?.target || target}.`;
+    secondary?.example?.trim() || `I also like saying ${s2Target} in short chats.`;
   const s2Tr =
-    secondary?.example_translation?.trim() ||
-    secondary?.translation?.trim() ||
-    s2En;
+    secondary?.example_translation?.trim() || secondary?.translation?.trim() || s2En;
   return {
     prompt,
     promptTr,
@@ -49,6 +51,13 @@ function fallbackRound(cards: PracticeCard[], excludePrompt?: string): SpeakRoun
       { en: s2En, tr: s2Tr },
     ],
   };
+}
+
+function pickFocusCards(queue: PracticeCard[], usedIds: Set<string>, count = 3) {
+  if (!queue.length) return [] as PracticeCard[];
+  const fresh = queue.filter((c) => !usedIds.has(c.id));
+  const source = softShuffle(fresh.length ? fresh : queue);
+  return source.slice(0, Math.min(count, source.length));
 }
 
 function getSpeechRecognitionCtor(): (new () => BrowserSpeechRecognition) | null {
@@ -94,6 +103,46 @@ async function ensureMicPermission(): Promise<boolean> {
   }
 }
 
+async function translateEnToTr(text: string): Promise<string> {
+  try {
+    const res = await fetch("/api/translate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text, from: "en", to: "tr" }),
+    });
+    if (!res.ok) return "";
+    const data = (await res.json()) as { translation?: string };
+    return String(data.translation || "").trim();
+  } catch {
+    return "";
+  }
+}
+
+function BubbleActions({
+  text,
+  onToggleTranslate,
+  tone = "assistant",
+}: {
+  text: string;
+  onToggleTranslate: () => void;
+  tone?: "assistant" | "user";
+}) {
+  const icon = tone === "user" ? "text-[#1565C0]" : "text-[#64B5F6]";
+  return (
+    <div className={`mt-2.5 flex items-center gap-3 ${icon}`}>
+      <SpeakButton text={text} size={18} />
+      <button
+        type="button"
+        aria-label="Translate"
+        onClick={onToggleTranslate}
+        className="transition active:scale-90"
+      >
+        <Languages size={18} strokeWidth={2} />
+      </button>
+    </div>
+  );
+}
+
 export function SpeakSession({ cards }: { cards: PracticeCard[] }) {
   const { language } = useLanguage();
   const { flash } = useSaveToast();
@@ -102,15 +151,14 @@ export function SpeakSession({ cards }: { cards: PracticeCard[] }) {
     [cards],
   );
 
-  const [round, setRound] = useState<SpeakRound | null>(null);
+  const [bubbles, setBubbles] = useState<SpeakBubble[]>([]);
+  const [suggestions, setSuggestions] = useState<SpeakSuggestion[]>([]);
   const [loading, setLoading] = useState(true);
-  const [showTranslation, setShowTranslation] = useState(false);
+  const [awaitingAi, setAwaitingAi] = useState(false);
   const [promptReady, setPromptReady] = useState(false);
+  const [openTr, setOpenTr] = useState<Record<string, boolean>>({});
   const [listening, setListening] = useState(false);
   const [interim, setInterim] = useState("");
-  const [finalText, setFinalText] = useState("");
-  const [answered, setAnswered] = useState(false);
-  const [roundKey, setRoundKey] = useState(0);
 
   const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
   const excludePromptRef = useRef("");
@@ -118,6 +166,10 @@ export function SpeakSession({ cards }: { cards: PracticeCard[] }) {
   const wantListenRef = useRef(false);
   const finalBufferRef = useRef("");
   const restartCountRef = useRef(0);
+  const bubblesRef = useRef<SpeakBubble[]>([]);
+  const acceptingRef = useRef(false);
+  const usedFocusIdsRef = useRef<Set<string>>(new Set());
+  bubblesRef.current = bubbles;
 
   const stopListening = useCallback(() => {
     wantListenRef.current = false;
@@ -131,24 +183,29 @@ export function SpeakSession({ cards }: { cards: PracticeCard[] }) {
     setListening(false);
   }, []);
 
-  const loadRound = useCallback(
-    async (excludePrompt?: string) => {
-      setLoading(true);
-      setShowTranslation(false);
-      setPromptReady(false);
-      setInterim("");
-      setFinalText("");
-      setAnswered(false);
-      handledFinalRef.current = false;
-      finalBufferRef.current = "";
-      stopListening();
+  const fetchRound = useCallback(
+    async (opts?: { lastAnswer?: string; excludePrompt?: string }) => {
+      const seed = queue.slice(0, 12);
+      if (!seed.length) return null;
 
-      const seed = queue.slice(0, 10);
-      if (!seed.length) {
-        setRound(null);
-        setLoading(false);
-        return;
+      // Rotate recent study cards so SPEAK keeps drilling latest words/structures.
+      if (usedFocusIdsRef.current.size >= Math.max(1, seed.length - 1)) {
+        usedFocusIdsRef.current = new Set();
       }
+      const focus = pickFocusCards(seed, usedFocusIdsRef.current, 3);
+      focus.forEach((card) => usedFocusIdsRef.current.add(card.id));
+
+      const history = bubblesRef.current.slice(-10).map((b) => ({
+        role: b.role === "assistant" ? "assistant" : "user",
+        content: b.text,
+      }));
+
+      const cardPayload = (card: PracticeCard) => ({
+        target: card.target,
+        translation: card.translation,
+        example: card.example,
+        example_translation: card.example_translation,
+      });
 
       try {
         const res = await fetch("/api/ai/speak", {
@@ -156,13 +213,11 @@ export function SpeakSession({ cards }: { cards: PracticeCard[] }) {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             nativeLanguage: language === "tr" ? "tr" : "en",
-            excludePrompt: excludePrompt || "",
-            cards: seed.map((card) => ({
-              target: card.target,
-              translation: card.translation,
-              example: card.example,
-              example_translation: card.example_translation,
-            })),
+            excludePrompt: opts?.excludePrompt || excludePromptRef.current || "",
+            lastAnswer: opts?.lastAnswer || "",
+            history,
+            focusCards: focus.map(cardPayload),
+            cards: seed.map(cardPayload),
           }),
         });
         if (!res.ok) throw new Error("speak api failed");
@@ -170,54 +225,112 @@ export function SpeakSession({ cards }: { cards: PracticeCard[] }) {
         if (!data?.prompt || !Array.isArray(data.suggestions) || data.suggestions.length < 2) {
           throw new Error("invalid payload");
         }
-        const next: SpeakRound = {
+        return {
           prompt: data.prompt.trim(),
           promptTr: String(data.promptTr || data.prompt_tr || "").trim() || data.prompt.trim(),
           suggestions: data.suggestions.slice(0, 2).map((s) => ({
             en: String(s.en || "").trim(),
             tr: String(s.tr || s.en || "").trim(),
           })),
-        };
-        excludePromptRef.current = next.prompt;
-        setRound(next);
+        } satisfies SpeakRound;
       } catch {
-        const next = fallbackRound(seed, excludePrompt);
-        excludePromptRef.current = next.prompt;
-        setRound(next);
-      } finally {
-        setLoading(false);
+        return fallbackRound(focus, seed);
       }
     },
-    [language, queue, stopListening],
+    [language, queue],
   );
 
-  useEffect(() => {
-    void loadRound();
-    return () => stopListening();
-  }, [loadRound, stopListening]);
+  const appendAssistant = useCallback((round: SpeakRound) => {
+    excludePromptRef.current = round.prompt;
+    setSuggestions(round.suggestions);
+    setPromptReady(false);
+    setBubbles((prev) => [
+      ...prev,
+      {
+        id: `a-${Date.now()}`,
+        role: "assistant",
+        text: round.prompt,
+        translation: round.promptTr,
+        typing: true,
+      },
+    ]);
+  }, []);
 
-  function acceptAnswer(text: string) {
-    const clean = text.trim();
-    if (!clean || handledFinalRef.current) return;
-    handledFinalRef.current = true;
-    wantListenRef.current = false;
-    setFinalText(clean);
+  const startConversation = useCallback(async () => {
+    setLoading(true);
+    setBubbles([]);
+    setSuggestions([]);
+    setPromptReady(false);
     setInterim("");
-    setAnswered(true);
-    setListening(false);
-    try {
-      recognitionRef.current?.stop();
-    } catch {
-      /* ignore */
-    }
-    recognitionRef.current = null;
-    flash(t(language, "speakNice"));
-  }
+    usedFocusIdsRef.current = new Set();
+    stopListening();
+    const round = await fetchRound();
+    setLoading(false);
+    if (round) appendAssistant(round);
+  }, [appendAssistant, fetchRound, stopListening]);
+
+  useEffect(() => {
+    void startConversation();
+    return () => stopListening();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- mount once per cards queue identity
+  }, [queue]);
+
+  const continueAfterAnswer = useCallback(
+    async (answer: string) => {
+      setAwaitingAi(true);
+      setSuggestions([]);
+      setPromptReady(false);
+      const round = await fetchRound({
+        lastAnswer: answer,
+        excludePrompt: excludePromptRef.current,
+      });
+      setAwaitingAi(false);
+      if (round) appendAssistant(round);
+    },
+    [appendAssistant, fetchRound],
+  );
+
+  const acceptAnswer = useCallback(
+    (text: string) => {
+      const clean = text.trim();
+      if (!clean || handledFinalRef.current || acceptingRef.current) return;
+      if (!promptReady || awaitingAi || loading) return;
+      handledFinalRef.current = true;
+      acceptingRef.current = true;
+      wantListenRef.current = false;
+      setInterim("");
+      setListening(false);
+      try {
+        recognitionRef.current?.stop();
+      } catch {
+        /* ignore */
+      }
+      recognitionRef.current = null;
+
+      const id = `u-${Date.now()}`;
+      setBubbles((prev) => [
+        ...prev,
+        { id, role: "user", text: clean, translation: "" },
+      ]);
+      setSuggestions([]);
+
+      void (async () => {
+        const tr = await translateEnToTr(clean);
+        if (tr) {
+          setBubbles((prev) =>
+            prev.map((b) => (b.id === id ? { ...b, translation: tr } : b)),
+          );
+        }
+        acceptingRef.current = false;
+        await continueAfterAnswer(clean);
+      })();
+    },
+    [awaitingAi, continueAfterAnswer, loading, promptReady],
+  );
 
   async function startListening() {
-    if (answered || loading || !promptReady) return;
+    if (awaitingAi || loading || !promptReady || acceptingRef.current) return;
     if (listening) {
-      // Manual stop: keep whatever we heard so far.
       const buffered = (finalBufferRef.current || interim).trim();
       stopListening();
       if (buffered) acceptAnswer(buffered);
@@ -240,13 +353,11 @@ export function SpeakSession({ cards }: { cards: PracticeCard[] }) {
     finalBufferRef.current = "";
     restartCountRef.current = 0;
     setInterim("");
-    setFinalText("");
     wantListenRef.current = true;
 
     const bindRecognition = (recognition: BrowserSpeechRecognition) => {
       recognition.lang = "en-US";
       recognition.interimResults = true;
-      // continuous helps PC mics that pause briefly mid-sentence
       recognition.continuous = true;
       recognition.maxAlternatives = 1;
       recognitionRef.current = recognition;
@@ -265,7 +376,6 @@ export function SpeakSession({ cards }: { cards: PracticeCard[] }) {
         }
         const live = `${finalBufferRef.current}${interimText ? ` ${interimText}` : ""}`.trim();
         setInterim(live);
-        // Auto-accept after a solid final phrase when continuous is on and user paused.
         if (finalChunk.trim() && !interimText && finalBufferRef.current.split(/\s+/).length >= 3) {
           window.setTimeout(() => {
             if (!wantListenRef.current || handledFinalRef.current) return;
@@ -277,10 +387,7 @@ export function SpeakSession({ cards }: { cards: PracticeCard[] }) {
       recognition.onerror = (event) => {
         const err = event?.error || "";
         if (err === "aborted") return;
-        if (err === "no-speech" && wantListenRef.current && restartCountRef.current < 4) {
-          // Stay listening — Chrome fires no-speech when the user hasn't started yet.
-          return;
-        }
+        if (err === "no-speech" && wantListenRef.current && restartCountRef.current < 4) return;
         setListening(false);
         recognitionRef.current = null;
         wantListenRef.current = false;
@@ -288,11 +395,8 @@ export function SpeakSession({ cards }: { cards: PracticeCard[] }) {
           flash(t(language, "speakMicUnsupported"));
           return;
         }
-        if (finalBufferRef.current.trim()) {
-          acceptAnswer(finalBufferRef.current);
-        } else {
-          flash(t(language, "speakTryAgain"));
-        }
+        if (finalBufferRef.current.trim()) acceptAnswer(finalBufferRef.current);
+        else flash(t(language, "speakTryAgain"));
       };
 
       recognition.onend = () => {
@@ -331,14 +435,9 @@ export function SpeakSession({ cards }: { cards: PracticeCard[] }) {
   }
 
   function applySuggestion(text: string) {
-    if (answered || loading) return;
+    if (awaitingAi || loading || !promptReady) return;
     stopListening();
     acceptAnswer(text);
-  }
-
-  function goNext() {
-    setRoundKey((k) => k + 1);
-    void loadRound(excludePromptRef.current);
   }
 
   if (!queue.length) {
@@ -358,7 +457,8 @@ export function SpeakSession({ cards }: { cards: PracticeCard[] }) {
     );
   }
 
-  const displayTranscript = finalText || interim;
+  const micEnabled = promptReady && !awaitingAi && !loading && !acceptingRef.current;
+  const lastAssistantId = [...bubbles].reverse().find((b) => b.role === "assistant")?.id;
 
   return (
     <PracticeChatShell
@@ -368,41 +468,30 @@ export function SpeakSession({ cards }: { cards: PracticeCard[] }) {
           <Mic size={15} />
         </span>
       }
-      autoScrollKey={`${roundKey}-${answered}-${displayTranscript}-${promptReady}`}
+      autoScrollKey={`${bubbles.length}-${interim}-${awaitingAi}-${promptReady}`}
       footerClassName="z-10 shrink-0 bg-transparent pb-[max(0.75rem,env(safe-area-inset-bottom))]"
       footer={
         <div className="flex flex-col items-center gap-3 px-4 pb-4 pt-3">
-          <p
-            className={`min-h-[1.25rem] max-w-[90%] text-center text-[13px] leading-5 ${
-              finalText ? "font-medium text-[#333]" : "text-[#9AA3AD]"
-            }`}
-          >
-            {displayTranscript ||
+          <p className="min-h-[1.25rem] max-w-[90%] text-center text-[13px] leading-5 text-[#9AA3AD]">
+            {interim ||
               (listening ? t(language, "speakListening") : t(language, "speakTapMic"))}
           </p>
-
-          {answered ? (
-            <button type="button" onClick={goNext} className="duo-btn !h-12 w-full max-w-xs">
-              {t(language, "speakNext")}
-            </button>
-          ) : (
-            <button
-              type="button"
-              aria-label={listening ? "Stop listening" : "Start listening"}
-              aria-pressed={listening}
-              disabled={loading || !promptReady}
-              onClick={() => void startListening()}
-              className={`speak-mic-btn flex h-[76px] w-[76px] items-center justify-center rounded-full bg-[#42A5F5] text-white shadow-[0_8px_24px_rgba(66,165,245,0.45)] transition active:scale-95 disabled:opacity-50 ${
-                listening ? "speak-mic-listening" : ""
-              }`}
-            >
-              <Mic size={32} strokeWidth={2.2} />
-            </button>
-          )}
+          <button
+            type="button"
+            aria-label={listening ? "Stop listening" : "Start listening"}
+            aria-pressed={listening}
+            disabled={!micEnabled && !listening}
+            onClick={() => void startListening()}
+            className={`speak-mic-btn flex h-[76px] w-[76px] items-center justify-center rounded-full bg-[#42A5F5] text-white shadow-[0_8px_24px_rgba(66,165,245,0.45)] transition active:scale-95 disabled:opacity-50 ${
+              listening ? "speak-mic-listening" : ""
+            }`}
+          >
+            <Mic size={32} strokeWidth={2.2} />
+          </button>
         </div>
       }
     >
-      {loading || !round ? (
+      {loading && !bubbles.length ? (
         <div className="flex items-start gap-2.5">
           <MammothAvatar size={44} />
           <div className="flex items-center gap-1.5 rounded-[18px] bg-white px-4 py-3.5 shadow-[0_2px_10px_rgba(38,50,56,0.08)]">
@@ -411,72 +500,97 @@ export function SpeakSession({ cards }: { cards: PracticeCard[] }) {
             <span className="roleplay-typing-dot" />
           </div>
         </div>
-      ) : (
-        <>
-          <div className="flex items-start gap-2.5">
+      ) : null}
+
+      {bubbles.map((bubble) =>
+        bubble.role === "assistant" ? (
+          <div key={bubble.id} className="flex items-start gap-2.5">
             <MammothAvatar size={44} />
             <div className="min-w-0 max-w-[82%] overflow-hidden rounded-[18px] bg-white shadow-[0_2px_10px_rgba(38,50,56,0.08)]">
               <div className="px-3.5 py-3">
                 <RoleplayTypewriter
-                  key={`${roundKey}-${round.prompt}`}
-                  text={round.prompt}
-                  active
+                  key={bubble.id}
+                  text={bubble.text}
+                  active={Boolean(bubble.typing)}
+                  speed={2}
                   className="text-[16px] leading-6 text-[#333]"
-                  onDone={() => setPromptReady(true)}
+                  onDone={() => {
+                    setBubbles((prev) =>
+                      prev.map((b) => (b.id === bubble.id ? { ...b, typing: false } : b)),
+                    );
+                    if (bubble.id === lastAssistantId) setPromptReady(true);
+                  }}
                 />
-                {promptReady ? (
-                  <div className="mt-2.5 flex items-center gap-3 text-[#64B5F6]">
-                    <SpeakButton text={round.prompt} size={18} />
-                    <button
-                      type="button"
-                      aria-label="Translate"
-                      onClick={() => setShowTranslation((v) => !v)}
-                      className="transition active:scale-90"
-                    >
-                      <Languages size={18} strokeWidth={2} />
-                    </button>
-                  </div>
+                {!bubble.typing ? (
+                  <BubbleActions
+                    text={bubble.text}
+                    onToggleTranslate={() =>
+                      setOpenTr((prev) => ({ ...prev, [bubble.id]: !prev[bubble.id] }))
+                    }
+                  />
                 ) : null}
               </div>
-              {showTranslation && promptReady ? (
+              {openTr[bubble.id] && !bubble.typing && bubble.translation ? (
                 <div className="border-t border-[#E3F2FD] bg-[#F5FAFF] px-3.5 py-2.5 text-[13px] leading-5 text-[#555]">
-                  {round.promptTr}
+                  {bubble.translation}
                 </div>
               ) : null}
             </div>
           </div>
-
-          {finalText ? (
-            <div className="flex justify-end">
-              <div className="max-w-[82%] rounded-[18px] rounded-br-md bg-[#B3E5FC] px-4 py-2.5 text-[15px] leading-6 text-[#333] shadow-sm">
-                {finalText}
+        ) : (
+          <div key={bubble.id} className="flex justify-end">
+            <div className="max-w-[82%] overflow-hidden rounded-[18px] rounded-br-md bg-[#B3E5FC] shadow-sm">
+              <div className="px-4 py-2.5">
+                <p className="text-[15px] leading-6 text-[#333]">{bubble.text}</p>
+                <BubbleActions
+                  text={bubble.text}
+                  tone="user"
+                  onToggleTranslate={() =>
+                    setOpenTr((prev) => ({ ...prev, [bubble.id]: !prev[bubble.id] }))
+                  }
+                />
               </div>
+              {openTr[bubble.id] && bubble.translation ? (
+                <div className="border-t border-[#90CAF9]/60 bg-[#E1F5FE] px-4 py-2.5 text-[13px] leading-5 text-[#37474F]">
+                  {bubble.translation}
+                </div>
+              ) : null}
             </div>
-          ) : null}
-
-          {promptReady ? (
-            <div className="pt-2">
-              <p className="mb-2 text-right text-[11px] font-semibold tracking-[0.06em] text-[#B0B8C1]">
-                {t(language, "youCanSay")}
-              </p>
-              <div className="space-y-2.5">
-                {round.suggestions.map((suggestion) => (
-                  <button
-                    key={suggestion.en}
-                    type="button"
-                    disabled={answered}
-                    onClick={() => applySuggestion(suggestion.en)}
-                    className="w-full rounded-[16px] bg-white px-4 py-3.5 text-center shadow-[0_2px_10px_rgba(38,50,56,0.07)] transition active:scale-[0.99] disabled:opacity-70"
-                  >
-                    <p className="text-[15px] font-medium leading-6 text-[#333]">{suggestion.en}</p>
-                    <p className="mt-1.5 text-[13px] leading-5 text-[#9AA3AD]">{suggestion.tr}</p>
-                  </button>
-                ))}
-              </div>
-            </div>
-          ) : null}
-        </>
+          </div>
+        ),
       )}
+
+      {awaitingAi ? (
+        <div className="flex items-start gap-2.5">
+          <MammothAvatar size={44} />
+          <div className="flex items-center gap-1.5 rounded-[18px] bg-white px-4 py-3.5 shadow-[0_2px_10px_rgba(38,50,56,0.08)]">
+            <span className="roleplay-typing-dot" />
+            <span className="roleplay-typing-dot" />
+            <span className="roleplay-typing-dot" />
+          </div>
+        </div>
+      ) : null}
+
+      {promptReady && !awaitingAi && suggestions.length > 0 ? (
+        <div className="pt-2">
+          <p className="mb-2 text-right text-[11px] font-semibold tracking-[0.06em] text-[#B0B8C1]">
+            {t(language, "youCanSay")}
+          </p>
+          <div className="space-y-2.5">
+            {suggestions.map((suggestion) => (
+              <button
+                key={suggestion.en}
+                type="button"
+                onClick={() => applySuggestion(suggestion.en)}
+                className="w-full rounded-[16px] bg-white px-4 py-3.5 text-center shadow-[0_2px_10px_rgba(38,50,56,0.07)] transition active:scale-[0.99]"
+              >
+                <p className="text-[15px] font-medium leading-6 text-[#333]">{suggestion.en}</p>
+                <p className="mt-1.5 text-[13px] leading-5 text-[#9AA3AD]">{suggestion.tr}</p>
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
     </PracticeChatShell>
   );
 }
