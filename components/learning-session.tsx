@@ -246,8 +246,8 @@ function DeckPeek({ depth }: { depth: 1 | 2 }) {
 }
 
 /**
- * EN text is centered on its own (same axis as TR above).
- * Speaker sits just before EN and is NOT part of the centering box.
+ * Group is centered; speaker is always glued to the start of the FIRST line
+ * (never vertically mid-block when the phrase wraps).
  */
 function CenteredWord({
   text,
@@ -261,17 +261,17 @@ function CenteredWord({
   size?: number;
 }) {
   return (
-    <div className="flex w-full justify-center px-8">
-      <div className="relative inline-block max-w-full">
+    <div className="flex w-full justify-center px-6">
+      <div className="inline-flex max-w-[min(100%,22rem)] items-start gap-1.5">
         <SpeakButton
           text={text}
           size={18}
           rate={rate}
           lang={lang}
-          className="absolute right-full top-1/2 mr-1.5 -translate-y-1/2 shrink-0 text-[#64B5F6]"
+          className="mt-[0.12em] shrink-0 self-start text-[#64B5F6]"
         />
         <p
-          className="text-center font-medium leading-snug text-[#333]"
+          className="min-w-0 text-left font-medium leading-snug text-[#333]"
           style={{ fontSize: size }}
         >
           {text}
