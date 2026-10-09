@@ -51,6 +51,59 @@ button, input, textarea { font: inherit; }
 }
 .scrollbar-none::-webkit-scrollbar { display: none; }
 
+/* Cold-start splash — painted before React; removed by BootSplashController. */
+#boot-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 99999;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.25rem;
+  background: #F5F7FA;
+  color: #1A1A1A;
+  transition: opacity 0.42s ease, visibility 0.42s ease;
+}
+#boot-splash.boot-splash-out {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+#boot-splash .boot-splash-logo {
+  width: min(42vw, 168px);
+  height: min(42vw, 168px);
+  object-fit: contain;
+  opacity: 0;
+  transform: scale(0.92);
+}
+#boot-splash.boot-splash-ready .boot-splash-logo {
+  animation: boot-logo-in 0.7s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+#boot-splash .boot-splash-by {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #6B7280;
+  opacity: 0;
+  transform: translateY(8px);
+}
+#boot-splash.boot-splash-ready .boot-splash-by {
+  animation: boot-by-in 0.65s cubic-bezier(0.22, 1, 0.36, 1) 0.28s forwards;
+}
+#boot-splash .boot-splash-by strong {
+  color: #1565C0;
+  font-weight: 700;
+}
+@keyframes boot-logo-in {
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes boot-by-in {
+  to { opacity: 1; transform: translateY(0); }
+}
+
 @layer components {
   .app-card { @apply rounded-[16px] border border-border bg-surface shadow-soft; }
   .duo-card { @apply rounded-[16px] bg-white shadow-soft; }
