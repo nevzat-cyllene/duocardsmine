@@ -14,6 +14,10 @@ import { t } from "@/lib/i18n";
 import type { ActivityStats } from "@/lib/activity-stats";
 import type { StreakStats } from "@/lib/streak";
 import { metricBucket } from "@/lib/progress-display";
+import {
+  applyProgressPatches,
+  subscribeProgressPatches,
+} from "@/lib/progress-live";
 
 export type DashboardCard = {
   id: string;
@@ -54,12 +58,29 @@ export function DashboardView({
   const menuRef = useRef<HTMLDivElement>(null);
   const wasHiddenRef = useRef(false);
 
-  // Keep list in sync with server render — full RSC refresh only (no partial client list).
+  // Server snapshot + any live review patches (updates counts as soon as a card is swiped).
   useEffect(() => {
-    setCards(initialCards);
+    setCards(applyProgressPatches(initialCards));
   }, [initialCards]);
 
-  // After learn/practice, coming back to home should pick up fresh bucket counts.
+  useEffect(() => {
+    return subscribeProgressPatches((patch) => {
+      setCards((prev) =>
+        prev.map((card) =>
+          card.id === patch.cardId
+            ? {
+                ...card,
+                state: patch.state,
+                review_box: patch.review_box,
+                due_at: patch.due_at,
+              }
+            : card,
+        ),
+      );
+    });
+  }, []);
+
+  // Soft refresh when returning to the tab (keeps lists in sync with DB).
   useEffect(() => {
     function onVisibility() {
       if (document.visibilityState === "hidden") {

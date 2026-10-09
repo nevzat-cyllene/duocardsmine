@@ -7,13 +7,20 @@ type BeforeInstallPromptEvent = Event & {
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 };
 
-/**
- * Last solid installable pattern (c903d98): stable SW URL (no query), BIP button.
- * Soft updates only — no hard reload / controllerchange race.
- */
-/** Stable URL (no query) so Chrome matches SW scope to start_url. */
+declare global {
+  interface Window {
+    __cylleneBip?: BeforeInstallPromptEvent | null;
+  }
+}
+
+/** Stable URL (no query) — Chrome matches SW to start_url. */
 const SW_URL = "/pwa-sw.js";
 
+/**
+ * Installable SW + in-app install button.
+ * BIP is also captured early in layout <head> → window.__cylleneBip (event can fire before React).
+ * Soft SW updates only — no hard reload races.
+ */
 export function PwaUpdater() {
   const [installEvent, setInstallEvent] = useState<BeforeInstallPromptEvent | null>(null);
   const [installed, setInstalled] = useState(false);
@@ -24,15 +31,26 @@ export function PwaUpdater() {
     const standalone =
       window.matchMedia("(display-mode: standalone)").matches ||
       Boolean((navigator as Navigator & { standalone?: boolean }).standalone);
-    if (standalone) setInstalled(true);
+    if (standalone) {
+      setInstalled(true);
+      return;
+    }
+
+    // Pick up BIP that fired before hydration.
+    if (window.__cylleneBip) {
+      setInstallEvent(window.__cylleneBip);
+    }
 
     function onBip(event: Event) {
       event.preventDefault();
-      setInstallEvent(event as BeforeInstallPromptEvent);
+      const bip = event as BeforeInstallPromptEvent;
+      window.__cylleneBip = bip;
+      setInstallEvent(bip);
     }
     function onInstalled() {
       setInstalled(true);
       setInstallEvent(null);
+      window.__cylleneBip = null;
     }
     window.addEventListener("beforeinstallprompt", onBip);
     window.addEventListener("appinstalled", onInstalled);
@@ -56,7 +74,6 @@ export function PwaUpdater() {
               reg.waiting?.scriptURL ||
               reg.installing?.scriptURL ||
               "";
-            // Drop legacy /sw.js, dynamic API SW, and query-busted pwa-sw (breaks install).
             if (
               script.includes("/sw.js") ||
               script.includes("/api/pwa-sw") ||
@@ -126,6 +143,7 @@ export function PwaUpdater() {
             const choice = await installEvent.userChoice;
             if (choice.outcome === "accepted") setInstalled(true);
             setInstallEvent(null);
+            window.__cylleneBip = null;
           })();
         }}
       >

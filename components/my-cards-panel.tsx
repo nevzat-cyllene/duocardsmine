@@ -13,6 +13,10 @@ import {
   compareCardsForList,
   dueStatusLabel,
 } from "@/lib/progress-display";
+import {
+  applyProgressPatches,
+  subscribeProgressPatches,
+} from "@/lib/progress-live";
 import { t } from "@/lib/i18n";
 
 type Card = {
@@ -51,7 +55,29 @@ export function MyCardsPanel({ initialCards, onCardsChange }: { initialCards: Ca
   const [menu, setMenu] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const listRef = useRef<HTMLDivElement>(null);
-  useEffect(() => { setCards(initialCards); }, [initialCards]);
+  useEffect(() => {
+    setCards(applyProgressPatches(initialCards));
+  }, [initialCards]);
+
+  useEffect(() => {
+    return subscribeProgressPatches((patch) => {
+      setCards((prev) => {
+        const next = prev.map((card) =>
+          card.id === patch.cardId
+            ? {
+                ...card,
+                state: patch.state,
+                review_box: patch.review_box,
+                due_at: patch.due_at,
+              }
+            : card,
+        );
+        onCardsChange?.(next);
+        return next;
+      });
+    });
+  }, [onCardsChange]);
+
   // Refresh relative due labels (minutes → hours → days) without full reload.
   useEffect(() => {
     const id = window.setInterval(() => setNow(Date.now()), 60_000);

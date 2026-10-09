@@ -63,6 +63,7 @@ import { DAILY_FIRE_GOAL, type StreakStats } from "@/lib/streak";
 import { clearLearnCache, updateLearnCacheQueue } from "@/lib/learn-cache";
 import type { LearnCard } from "@/lib/learn-types";
 import { clearPracticeCache } from "@/lib/practice-cache";
+import { publishProgressPatch } from "@/lib/progress-live";
 import { metricBucket } from "@/lib/progress-display";
 import { voiceRecordSupported } from "@/lib/voice-record";
 import { t } from "@/lib/i18n";
@@ -708,7 +709,7 @@ export function LearningSession({
       result === "correct" ? window.innerWidth + 80 : -(window.innerWidth + 80)
     );
 
-    // Persist in parallel with the swipe animation — mark dirty so home counts refresh on leave.
+    // Persist in parallel with the swipe — live-patch home metrics as soon as the API returns.
     reviewsDirtyRef.current = true;
     void fetch("/api/reviews", {
       method: "POST",
@@ -721,7 +722,20 @@ export function LearningSession({
     })
       .then(async (response) => {
         if (!response.ok) throw new Error();
-        // Reviewed cards leave the due "TO LEARN" bucket once SRS sets a future due_at.
+        const data = (await response.json()) as {
+          state?: string;
+          reviewBox?: number;
+          nextDueAt?: string;
+        };
+        const state = String(data.state || "LEARNING");
+        const due_at = data.nextDueAt || null;
+        const review_box = typeof data.reviewBox === "number" ? data.reviewBox : 0;
+        publishProgressPatch({
+          cardId: reviewedId,
+          state,
+          review_box,
+          due_at,
+        });
         if (
           metricBucket({
             state: reviewed.progress?.state || "NEW",
