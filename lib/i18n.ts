@@ -64,6 +64,13 @@ const messages = {
   speakListening: { tr: "Dinliyorum… konuşmaya başla", en: "Listening… start speaking" },
   speakTapMic: { tr: "Konuşmak için mikrofona dokun", en: "Tap the mic to speak" },
   voiceRecording: { tr: "Kayıt alınıyor… bitince ✓ ye bas", en: "Recording… tap ✓ when done" },
+  voiceCancel: { tr: "İptal", en: "Cancel" },
+  voiceConfirm: { tr: "Onayla", en: "Confirm" },
+  voiceTranscribing: { tr: "Yazıya çevriliyor…", en: "Transcribing…" },
+  voiceMaxLength: {
+    tr: "Maksimum süre doldu — gönderiliyor.",
+    en: "Max length reached — sending.",
+  },
   speakMicUnsupported: {
     tr: "Bu tarayıcı ses kaydını desteklemiyor. Öneri cümlesine dokunabilirsin.",
     en: "This browser can't record audio. You can tap a suggestion instead.",

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Check, LoaderCircle, X } from "lucide-react";
+import { t } from "@/lib/i18n";
 import {
   cancelVoiceRecorder,
   readAnalyserLevels,
@@ -83,6 +84,7 @@ export function VoiceRecordBar({
         }, 250);
 
         maxTimerRef.current = window.setTimeout(() => {
+          onError?.(t(language, "voiceMaxLength"));
           void confirm();
         }, MAX_MS);
       } catch {
@@ -172,11 +174,11 @@ export function VoiceRecordBar({
       <div
         className="pointer-events-auto flex w-full max-w-md items-center gap-2 rounded-full bg-[#1565C0] px-2.5 py-2 shadow-[0_10px_32px_rgba(21,101,192,0.45)]"
         role="dialog"
-        aria-label={language === "tr" ? "Ses kaydı" : "Voice recording"}
+        aria-label={t(language, "voiceRecording")}
       >
         <button
           type="button"
-          aria-label={language === "tr" ? "İptal" : "Cancel"}
+          aria-label={t(language, "voiceCancel")}
           disabled={busy}
           onClick={discard}
           className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/15 text-white transition active:scale-90 disabled:opacity-50"
@@ -202,17 +204,13 @@ export function VoiceRecordBar({
             })}
           </div>
           <p className="mt-0.5 text-center text-[11px] font-medium tracking-wide text-white/85">
-            {busy
-              ? language === "tr"
-                ? "Yazıya çevriliyor…"
-                : "Transcribing…"
-              : formatTimer(elapsed)}
+            {busy ? t(language, "voiceTranscribing") : formatTimer(elapsed)}
           </p>
         </div>
 
         <button
           type="button"
-          aria-label={language === "tr" ? "Onayla" : "Confirm"}
+          aria-label={t(language, "voiceConfirm")}
           disabled={!canConfirm}
           onClick={() => void confirm()}
           className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white text-[#1565C0] transition active:scale-90 disabled:opacity-40"
