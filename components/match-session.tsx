@@ -12,8 +12,9 @@ import { prefetchSpeechQueue, speakText, unlockSpeech } from "@/lib/speech";
 /** Fit 7 pairs on one screen. */
 const PAIR_COUNT = 7;
 /** Brief hold so the pair is readable — keep the game snappy. */
-const MATCH_HOLD_MS = 300;
-const MATCH_FADE_MS = 280;
+/** Hold on green “hit”, then collect dissolve. */
+const MATCH_HOLD_MS = 360;
+const MATCH_FADE_MS = 400;
 const WRONG_MS = 260;
 
 type Tile = {
@@ -406,9 +407,9 @@ export function MatchSession({ cards }: { cards: PracticeCard[] }) {
         </div>
       ) : (
         <div className="flex min-h-0 flex-1 flex-col">
-          <div className="grid min-h-0 flex-1 grid-cols-2 gap-2.5">
+          <div className="grid min-h-0 flex-1 grid-cols-2 gap-2.5 overflow-visible">
             <div
-              className="grid min-h-0 flex-1 gap-2"
+              className="grid min-h-0 flex-1 gap-2 overflow-visible"
               style={{ gridTemplateRows: `repeat(${total}, minmax(0, 1fr))` }}
             >
               {words.map((tile) => (
@@ -425,7 +426,7 @@ export function MatchSession({ cards }: { cards: PracticeCard[] }) {
               ))}
             </div>
             <div
-              className="grid min-h-0 flex-1 gap-2"
+              className="grid min-h-0 flex-1 gap-2 overflow-visible"
               style={{ gridTemplateRows: `repeat(${total}, minmax(0, 1fr))` }}
             >
               {meanings.map((tile) => (
@@ -482,16 +483,17 @@ function MatchTile({
       type="button"
       onClick={onPick}
       className={[
-        "box-border relative flex min-h-0 w-full items-center overflow-hidden rounded-[16px] border px-3.5 text-left text-[13px] font-semibold leading-snug transition-[transform,box-shadow,background-color,border-color] duration-150",
+        "box-border relative flex min-h-0 w-full items-center rounded-[16px] border px-3.5 text-left text-[13px] font-semibold leading-snug will-change-transform",
+        leaving || matched ? "overflow-visible" : "overflow-hidden",
         leaving
           ? "match-tile-leave"
           : wrong
-            ? "animate-[shake_0.28s_ease-in-out] border-red-300 bg-red-50 text-red-700"
+            ? "animate-[shake_0.28s_ease-in-out] border-red-300 bg-red-50 text-red-700 transition-[transform,box-shadow] duration-150"
             : matched
               ? "match-tile-hit"
               : selected
-                ? "z-[1]"
-                : "active:scale-[.985]",
+                ? "z-[1] transition-[transform,box-shadow,background-color,border-color] duration-150"
+                : "active:scale-[.985] transition-[transform,box-shadow,background-color,border-color] duration-150",
       ].join(" ")}
       style={
         wrong
