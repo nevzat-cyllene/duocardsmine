@@ -134,6 +134,8 @@ export function EditCardForm({ card }: { card: Card }) {
       imageUrl = await resolveCardImage(target, enriched.imageScene, enriched.definition);
       if (imageUrl === GENERIC_CARD_IMAGE) imageUrl = null;
     }
+    // Persist whatever illustration the editor is showing (new AI art / refreshed scene).
+    if (isRealImage(previewImage)) imageUrl = previewImage;
     const payload = {
       ...form,
       definition: enriched?.definition || form.definition,

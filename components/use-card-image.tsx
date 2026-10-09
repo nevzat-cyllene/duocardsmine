@@ -60,9 +60,10 @@ export function useCardImage(
   return src || cardImageFallback();
 }
 
-/** Library and home lists. Stored AI image URLs are ignored; the icon panel is the face. */
+/** Library and home lists — prefer saved illustration, else emoji face. */
 export function CardThumb({
   target,
+  stored,
   iconKey,
   partOfSpeech,
   meaningHint,
@@ -76,6 +77,19 @@ export function CardThumb({
   partOfSpeech?: string | null;
   className?: string;
 }) {
+  if (isUsableStored(stored)) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={stored!}
+        alt=""
+        loading="lazy"
+        decoding="async"
+        className={`h-full w-full object-cover ${className ?? ""}`}
+      />
+    );
+  }
+
   return (
     <CardFaceIcon
       iconKey={iconKey}

@@ -138,7 +138,11 @@ export function MyCardsPanel({ initialCards, onCardsChange }: { initialCards: Ca
                 >
                   <ProgressBattery card={card} />
                   <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-full bg-sky-50">
-                    <CardThumb target={card.target} stored={card.image_url} />
+                    <CardThumb
+                      target={card.target}
+                      stored={card.image_url}
+                      meaningHint={card.translation}
+                    />
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="grid grid-cols-[20px_minmax(0,1fr)] items-start gap-x-1">
