@@ -182,7 +182,7 @@ export function LibraryHub({
 }: {
   cards?: LibraryCardRow[];
   decks?: LibraryDeckRow[];
-} = {}) {
+}) {
   const { language, targetLanguage } = useLanguage();
   const tr = language === "tr";
   const [recent, setRecent] = useState<RecentItem[]>([]);

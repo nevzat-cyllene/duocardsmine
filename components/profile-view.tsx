@@ -17,7 +17,7 @@ type ProfileData = {
   cefrLevel: string | null;
 };
 
-export function ProfileView({ profile: initial }: { profile?: ProfileData | null } = {}) {
+export function ProfileView({ profile: initial = null }: { profile?: ProfileData | null }) {
   const { language, nativeLanguage, targetLanguage } = useLanguage();
   const tr = language === "tr";
   const [profile, setProfile] = useState<ProfileData>(
