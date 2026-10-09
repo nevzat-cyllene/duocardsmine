@@ -31,3 +31,13 @@ export function writePracticeCache(cards: PracticeCard[]) {
     /* memory still works */
   }
 }
+
+export function clearPracticeCache() {
+  memory = null;
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.removeItem(KEY);
+  } catch {
+    /* ignore */
+  }
+}

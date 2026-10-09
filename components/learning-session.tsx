@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   PointerEvent,
   SyntheticEvent,
@@ -59,8 +60,10 @@ import {
   readPronunciationTries,
 } from "@/lib/pronunciation";
 import { DAILY_FIRE_GOAL, type StreakStats } from "@/lib/streak";
-import { updateLearnCacheQueue } from "@/lib/learn-cache";
+import { clearLearnCache, updateLearnCacheQueue } from "@/lib/learn-cache";
 import type { LearnCard } from "@/lib/learn-types";
+import { clearPracticeCache } from "@/lib/practice-cache";
+import { metricBucket } from "@/lib/progress-display";
 import { voiceRecordSupported } from "@/lib/voice-record";
 import { t } from "@/lib/i18n";
 
@@ -261,8 +264,8 @@ function DeckPeek({ depth }: { depth: 1 | 2 }) {
 }
 
 /**
- * Text sits on the card's true center axis. Side columns are equal width so the
- * speaker (left of first line) does not shift the word's visual center.
+ * Word/phrase is truly centered (same axis as TR above). Speaker is absolutely
+ * glued to the start of the first line so it does not shift the text center.
  */
 function CenteredWord({
   text,
@@ -279,25 +282,24 @@ function CenteredWord({
   size?: number;
 }) {
   return (
-    <div className="grid w-full grid-cols-[1.5rem_minmax(0,1fr)_1.5rem] items-start gap-x-1.5 leading-snug">
-      <span
-        className="inline-flex h-[1lh] w-full items-center justify-center self-start text-[#64B5F6]"
-        style={{ fontSize: size }}
-      >
-        <SpeakButton
-          text={speakValue || text}
-          size={18}
-          rate={rate}
-          lang={lang}
-        />
-      </span>
+    <div className="w-full">
       <p
-        className="min-w-0 text-center font-medium leading-snug text-[#333]"
+        className="relative mx-auto w-fit max-w-full text-center font-medium leading-snug text-[#333]"
         style={{ fontSize: size }}
       >
+        <span
+          className="absolute top-0 right-full mr-1.5 inline-flex h-[1lh] items-center justify-center text-[#64B5F6]"
+          style={{ fontSize: size }}
+        >
+          <SpeakButton
+            text={speakValue || text}
+            size={18}
+            rate={rate}
+            lang={lang}
+          />
+        </span>
         {text}
       </p>
-      <span aria-hidden className="block w-full" />
     </div>
   );
 }
@@ -313,6 +315,8 @@ export function LearningSession({
 }) {
   const { language } = useLanguage();
   const { flash } = useSaveToast();
+  const router = useRouter();
+  const reviewsDirtyRef = useRef(false);
   const [options, setOptions] = useState<LearnOptions>(defaultSafeOptions);
   const [allCards, setAllCards] = useState(initialCards);
   const [index, setIndex] = useState(0);
@@ -417,6 +421,27 @@ export function LearningSession({
     setTodayFires(initialStreak.todayFires);
     setStreakDays(initialStreak.streakDays);
   }, [initialStreak]);
+
+  // After studying, drop stale learn/practice caches and force home metrics to refetch.
+  useEffect(() => {
+    function invalidateHomeMetrics() {
+      if (!reviewsDirtyRef.current) return;
+      reviewsDirtyRef.current = false;
+      clearLearnCache();
+      clearPracticeCache();
+      router.refresh();
+    }
+    function onVisibility() {
+      if (document.visibilityState === "hidden") invalidateHomeMetrics();
+    }
+    window.addEventListener("pagehide", invalidateHomeMetrics);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("pagehide", invalidateHomeMetrics);
+      document.removeEventListener("visibilitychange", onVisibility);
+      invalidateHomeMetrics();
+    };
+  }, [router]);
 
   function bumpFire() {
     setTodayFires((current) => {
@@ -683,7 +708,8 @@ export function LearningSession({
       result === "correct" ? window.innerWidth + 80 : -(window.innerWidth + 80)
     );
 
-    // Fire-and-forget: the next card never waits for the network.
+    // Persist in parallel with the swipe animation — mark dirty so home counts refresh on leave.
+    reviewsDirtyRef.current = true;
     void fetch("/api/reviews", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -693,10 +719,21 @@ export function LearningSession({
         direction: "target_to_native",
       }),
     })
-      .then((response) => {
+      .then(async (response) => {
         if (!response.ok) throw new Error();
+        // Reviewed cards leave the due "TO LEARN" bucket once SRS sets a future due_at.
+        if (
+          metricBucket({
+            state: reviewed.progress?.state || "NEW",
+            due_at: reviewed.progress?.due_at ?? null,
+          }) === "toLearn"
+        ) {
+          setToLearnCount((n) => Math.max(0, n - 1));
+        }
       })
-      .catch(() => setMessage(t(language, "progressSaveFail")));
+      .catch(() => {
+        setMessage(t(language, "progressSaveFail"));
+      });
 
     await new Promise((resolve) => window.setTimeout(resolve, 160));
     setUndoStack((stack) => [...stack.slice(-19), { card: reviewed, result }]);
@@ -894,17 +931,13 @@ export function LearningSession({
                       rate={rate}
                       lang={speakLang}
                     />
-                    <div className="mt-2 grid w-full grid-cols-[1.5rem_minmax(0,1fr)_1.5rem] gap-x-1.5">
-                      <span aria-hidden />
-                      <p className="min-h-[18px] text-center font-mono text-[13px] tracking-wide text-[#9AA3AD]">
-                        {typingOpen
-                          ? "\u00A0"
-                          : options.showPronunciation && phonetic
-                            ? phonetic
-                            : "\u00A0"}
-                      </p>
-                      <span aria-hidden />
-                    </div>
+                    <p className="mt-2 min-h-[18px] w-full text-center font-mono text-[13px] tracking-wide text-[#9AA3AD]">
+                      {typingOpen
+                        ? "\u00A0"
+                        : options.showPronunciation && phonetic
+                          ? phonetic
+                          : "\u00A0"}
+                    </p>
                   </div>
                 </div>
               </div>
@@ -936,15 +969,11 @@ export function LearningSession({
                   </div>
                 ) : null}
 
-                {/* Icon / TR / EN share one center column; speaker only in EN left gutter. */}
+                {/* TR + EN centers share the card axis; speaker hangs left of EN only. */}
                 <div className="mx-auto w-full max-w-[20rem]">
-                  <div className="grid w-full grid-cols-[1.5rem_minmax(0,1fr)_1.5rem] gap-x-1.5">
-                    <span aria-hidden />
-                    <p className="text-center text-[14px] font-medium leading-5 text-[#7A8792]">
-                      {card.translation || "—"}
-                    </p>
-                    <span aria-hidden />
-                  </div>
+                  <p className="text-center text-[14px] font-medium leading-5 text-[#7A8792]">
+                    {card.translation || "—"}
+                  </p>
                   <div className="mt-1.5">
                     <CenteredWord
                       text={
@@ -957,17 +986,13 @@ export function LearningSession({
                       lang={speakLang}
                     />
                   </div>
-                  <div className="mt-0.5 grid w-full grid-cols-[1.5rem_minmax(0,1fr)_1.5rem] gap-x-1.5">
-                    <span aria-hidden />
-                    <p className="min-h-[15px] text-center font-mono text-[12px] tracking-wide text-[#9AA3AD]">
-                      {typingOpen
-                        ? "\u00A0"
-                        : options.showPronunciation && phonetic
-                          ? phonetic
-                          : "\u00A0"}
-                    </p>
-                    <span aria-hidden />
-                  </div>
+                  <p className="mt-0.5 min-h-[15px] w-full text-center font-mono text-[12px] tracking-wide text-[#9AA3AD]">
+                    {typingOpen
+                      ? "\u00A0"
+                      : options.showPronunciation && phonetic
+                        ? phonetic
+                        : "\u00A0"}
+                  </p>
                 </div>
 
                 <div className="mx-auto my-1.5 h-1 w-8 rounded-full bg-[#E5EBF0]" />

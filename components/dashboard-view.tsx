@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { BarChart3, ChevronDown, Palette } from "lucide-react";
 import { useLanguage } from "@/components/language-provider";
@@ -45,17 +46,34 @@ export function DashboardView({
 }) {
   const { language, nativeLanguage, targetLanguage } = useLanguage();
   const { theme, setTheme } = useTheme();
+  const router = useRouter();
   const [cards, setCards] = useState(initialCards);
   const [langOpen, setLangOpen] = useState(false);
   const [statsOpen, setStatsOpen] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const menuRef = useRef<HTMLDivElement>(null);
+  const wasHiddenRef = useRef(false);
 
-  // Keep list in sync with server render — do NOT refetch a second partial list
-  // on focus (that was the 553 → 464 jump).
+  // Keep list in sync with server render — full RSC refresh only (no partial client list).
   useEffect(() => {
     setCards(initialCards);
   }, [initialCards]);
+
+  // After learn/practice, coming back to home should pick up fresh bucket counts.
+  useEffect(() => {
+    function onVisibility() {
+      if (document.visibilityState === "hidden") {
+        wasHiddenRef.current = true;
+        return;
+      }
+      if (wasHiddenRef.current) {
+        wasHiddenRef.current = false;
+        router.refresh();
+      }
+    }
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, [router]);
 
   // Only tick due labels / bucket crossings; never replace the card set here.
   useEffect(() => {

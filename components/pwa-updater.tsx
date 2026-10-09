@@ -2,23 +2,18 @@
 
 import { useEffect, useState } from "react";
 
-const BUILD_ID =
-  process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA ||
-  process.env.NEXT_PUBLIC_BUILD_ID ||
-  "dev";
-
-/** Same pattern as the last known-installable deploy (6cec3bd). */
-const SW_URL = `/pwa-sw.js?v=${encodeURIComponent(BUILD_ID)}`;
-
 type BeforeInstallPromptEvent = Event & {
   prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 };
 
 /**
- * Installable SW registration + in-app “Uygulamayı yükle” when Chrome fires BIP.
- * Never hard-reloads the page — controllerchange / build probes raced React before.
+ * Last solid installable pattern (c903d98): stable SW URL (no query), BIP button.
+ * Soft updates only — no hard reload / controllerchange race.
  */
+/** Stable URL (no query) so Chrome matches SW scope to start_url. */
+const SW_URL = "/pwa-sw.js";
+
 export function PwaUpdater() {
   const [installEvent, setInstallEvent] = useState<BeforeInstallPromptEvent | null>(null);
   const [installed, setInstalled] = useState(false);
@@ -57,9 +52,16 @@ export function PwaUpdater() {
         await Promise.all(
           existing.map(async (reg) => {
             const script =
-              reg.active?.scriptURL || reg.waiting?.scriptURL || reg.installing?.scriptURL || "";
-            // Keep any active pwa-sw.js — only drop legacy /sw.js and foreign scopes.
-            if (script && !script.includes("/pwa-sw.js") && !script.includes("/api/pwa-sw")) {
+              reg.active?.scriptURL ||
+              reg.waiting?.scriptURL ||
+              reg.installing?.scriptURL ||
+              "";
+            // Drop legacy /sw.js, dynamic API SW, and query-busted pwa-sw (breaks install).
+            if (
+              script.includes("/sw.js") ||
+              script.includes("/api/pwa-sw") ||
+              (script.includes("/pwa-sw.js") && script.includes("?"))
+            ) {
               await reg.unregister().catch(() => undefined);
             }
           }),
@@ -72,7 +74,6 @@ export function PwaUpdater() {
           updateViaCache: "none",
         });
 
-        // Activate waiting worker quietly — do NOT reload the tab.
         if (registration.waiting) {
           registration.waiting.postMessage("SKIP_WAITING");
         }
@@ -93,7 +94,8 @@ export function PwaUpdater() {
         softUpdate();
         const interval = window.setInterval(softUpdate, 60_000);
         return () => window.clearInterval(interval);
-      } catch {
+      } catch (error) {
+        console.error("SW register failed", error);
         return undefined;
       }
     }
