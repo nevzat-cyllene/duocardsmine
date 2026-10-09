@@ -43,28 +43,38 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <meta name="mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-title" content="CylleneCards" />
+        <meta name="apple-mobile-web-app-status-bar-style" content="default" />
         <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
         <link rel="icon" href="/icon.png" type="image/png" />
+        {/* iOS launch images — text/brand only, no logo-in-square */}
+        <link
+          rel="apple-touch-startup-image"
+          href="/brand/startup-1290x2796.png"
+          media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3)"
+        />
+        <link
+          rel="apple-touch-startup-image"
+          href="/brand/startup-1170x2532.png"
+          media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3)"
+        />
+        <link
+          rel="apple-touch-startup-image"
+          href="/brand/startup-1125x2436.png"
+          media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3)"
+        />
       </head>
       <body className="font-sans" style={{ background: "#F5F7FA" }}>
-        {/* First paint before React — covers ugly cold-start FOUC on mobile. */}
+        {/* First paint: minimal typographic splash only */}
         <div id="boot-splash" aria-hidden="true">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            className="boot-splash-logo"
-            src="/icons/logo.png"
-            alt=""
-            width={168}
-            height={168}
-            decoding="async"
-          />
           <p className="boot-splash-by">
-            by <strong>Cyllene Tech</strong>
+            <span className="boot-splash-by-prefix">by</span>
+            <span className="boot-splash-by-name">Cyllene Tech</span>
           </p>
+          <span className="boot-splash-line" />
         </div>
         <script
           dangerouslySetInnerHTML={{
-            __html: `(function(){try{var k="cyllene-boot-splash-seen-v1";var e=document.getElementById("boot-splash");if(!e)return;if(sessionStorage.getItem(k)==="1"){e.remove();return;}requestAnimationFrame(function(){e.classList.add("boot-splash-ready");});}catch(t){}})();`,
+            __html: `(function(){try{var k="cyllene-boot-splash-seen-v2";var e=document.getElementById("boot-splash");if(!e)return;if(sessionStorage.getItem(k)==="1"){e.remove();return;}requestAnimationFrame(function(){e.classList.add("boot-splash-ready");});}catch(t){}})();`,
           }}
         />
         <BootSplashController />
