@@ -8,7 +8,12 @@ import { SpeakButton } from "@/components/speak-button";
 import { CardThumb } from "@/components/use-card-image";
 import { useLanguage } from "@/components/language-provider";
 import { clearLearnCache } from "@/lib/learn-cache";
-import { batteryLevel, batteryToneClass, dueStatusLabel } from "@/lib/progress-display";
+import {
+  batteryLevel,
+  batteryToneClass,
+  compareCardsForList,
+  dueStatusLabel,
+} from "@/lib/progress-display";
 import { t } from "@/lib/i18n";
 
 type Card = {
@@ -54,7 +59,17 @@ export function MyCardsPanel({ initialCards, onCardsChange }: { initialCards: Ca
     const id = window.setInterval(() => setNow(Date.now()), 60_000);
     return () => window.clearInterval(id);
   }, []);
-  const visible = useMemo(() => cards.filter((card) => `${card.target} ${card.translation || ""} ${card.example || ""}`.toLocaleLowerCase().includes(query.toLocaleLowerCase())), [cards, query]);
+  const visible = useMemo(() => {
+    const q = query.toLocaleLowerCase();
+    return cards
+      .filter((card) =>
+        `${card.target} ${card.translation || ""} ${card.example || ""}`
+          .toLocaleLowerCase()
+          .includes(q),
+      )
+      .slice()
+      .sort((a, b) => compareCardsForList(a, b, now));
+  }, [cards, query, now]);
 
   useEffect(() => {
     if (!menu) return;
@@ -141,10 +156,18 @@ export function MyCardsPanel({ initialCards, onCardsChange }: { initialCards: Ca
                           <p className="prose-sentence line-clamp-3 text-[14px] leading-[1.5] text-[#9E9E9E]">{card.example}</p>
                         </>
                       ) : null}
-                      <span aria-hidden className="h-0" />
-                      <p className="mt-0.5 truncate text-[12.5px] font-medium leading-4 text-[#C9A227]">
-                        {dueStatusLabel(card, language, now)}
-                      </p>
+                      {(() => {
+                        const dueLabel = dueStatusLabel(card, language, now);
+                        if (!dueLabel) return null;
+                        return (
+                          <>
+                            <span aria-hidden className="h-0" />
+                            <p className="mt-0.5 truncate text-[12.5px] font-medium leading-4 text-[#C9A227]">
+                              {dueLabel}
+                            </p>
+                          </>
+                        );
+                      })()}
                     </div>
                   </div>
                   <button

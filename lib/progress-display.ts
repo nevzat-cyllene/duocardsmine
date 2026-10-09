@@ -59,9 +59,56 @@ function plural(n: number, one: string, many: string) {
   return n === 1 ? one : many;
 }
 
+/** 0 = study now, 1 = waiting in SRS cycle, 2 = learned. */
+export function listSortTier(card: ProgressLike, now = Date.now()): 0 | 1 | 2 {
+  const state = (card.state || "NEW").toUpperCase();
+  if (state === "LEARNED" || state === "KNOWN") return 2;
+  if (state === "NEW" || !state || !card.due_at) return 0;
+  const due = Date.parse(card.due_at);
+  if (!Number.isFinite(due) || due <= now) return 0;
+  return 1;
+}
+
+function dueTimestamp(card: ProgressLike): number {
+  if (!card.due_at) return 0;
+  const due = Date.parse(card.due_at);
+  return Number.isFinite(due) ? due : 0;
+}
+
 /**
- * DuoCards-style line under each word: when it returns for review / learned.
- * Uses due_at + state from SRS (review_box intervals).
+ * My Cards order:
+ * 1) needs study now (NEW / due)
+ * 2) waiting — soonest return first (2h → 12h → 1d → …)
+ * 3) learned last
+ */
+export function compareCardsForList(
+  a: ProgressLike & { target?: string },
+  b: ProgressLike & { target?: string },
+  now = Date.now(),
+): number {
+  const ta = listSortTier(a, now);
+  const tb = listSortTier(b, now);
+  if (ta !== tb) return ta - tb;
+
+  if (ta === 0) {
+    // Due/overdue first (oldest due), then brand-new with no due_at.
+    const da = dueTimestamp(a) || 0;
+    const db = dueTimestamp(b) || 0;
+    if (da !== db) return da - db;
+  }
+
+  if (ta === 1) {
+    // Waiting: shorter remaining interval first.
+    return dueTimestamp(a) - dueTimestamp(b);
+  }
+
+  // Learned: alphabetical for a stable tail.
+  return String(a.target || "").localeCompare(String(b.target || ""), "en");
+}
+
+/**
+ * Yellow status only for cards already in the cycle that will return later.
+ * No “şimdi çalış” on due/new cards; learned has no line either.
  */
 export function dueStatusLabel(
   card: ProgressLike,
@@ -69,21 +116,13 @@ export function dueStatusLabel(
   now = Date.now(),
 ): string {
   const state = (card.state || "NEW").toUpperCase();
-  const tr = lang === "tr";
-
-  if (state === "LEARNED" || state === "KNOWN") {
-    return tr ? "öğrenildi" : "learned";
-  }
-
-  if (state === "NEW" || !card.due_at) {
-    return tr ? "şimdi çalış" : "due now";
-  }
+  if (state === "LEARNED" || state === "KNOWN") return "";
+  if (state === "NEW" || !state || !card.due_at) return "";
 
   const due = Date.parse(card.due_at);
-  if (!Number.isFinite(due) || due <= now) {
-    return tr ? "şimdi döndü" : "returns now";
-  }
+  if (!Number.isFinite(due) || due <= now) return "";
 
+  const tr = lang === "tr";
   const ms = due - now;
   const minute = 60_000;
   const hour = 60 * minute;
@@ -93,23 +132,23 @@ export function dueStatusLabel(
   if (ms < hour) {
     const n = Math.max(1, Math.round(ms / minute));
     return tr
-      ? `${n} dk sonra`
-      : `in ${n} ${plural(n, "minute", "minutes")}`;
+      ? `${n} dk sonra geri gelir`
+      : `returns in ${n} ${plural(n, "minute", "minutes")}`;
   }
   if (ms < day) {
     const n = Math.max(1, Math.round(ms / hour));
     return tr
-      ? `${n} saat sonra`
-      : `in ${n} ${plural(n, "hour", "hours")}`;
+      ? `${n} saat sonra geri gelir`
+      : `returns in ${n} ${plural(n, "hour", "hours")}`;
   }
   if (ms < month) {
     const n = Math.max(1, Math.round(ms / day));
     return tr
       ? `${n} gün sonra geri gelir`
-      : `${n} ${plural(n, "day", "days")} until returns back`;
+      : `returns in ${n} ${plural(n, "day", "days")}`;
   }
   const n = Math.max(1, Math.round(ms / month));
   return tr
     ? `${n} ay sonra geri gelir`
-    : `${n} ${plural(n, "month", "months")} until returns back`;
+    : `returns in ${n} ${plural(n, "month", "months")}`;
 }
