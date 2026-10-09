@@ -48,6 +48,9 @@ const messages = {
   yourReply: { tr: "Yanıtın…", en: "Your reply…" },
   askTutor: { tr: "Eğitmene sor…", en: "Ask your tutor…" },
   listenRepeat: { tr: "Dinle ve tekrar et", en: "Listen & repeat" },
+  typeOrSpeak: { tr: "yaz veya konuş", en: "type or speak" },
+  youCanReply: { tr: "ŞUNLARI SÖYLEYEBİLİRSİN", en: "YOU CAN SAY" },
+
   nextWord: { tr: "Sonraki kelime →", en: "Next word →" },
   dailyDone: { tr: "Günlük tamam!", en: "Daily done!" },
   dailyDoneHint: { tr: "Yeni kartların veya zamanı gelen tekrarların olduğunda burada görünecek.", en: "New or due cards will show up here." },
