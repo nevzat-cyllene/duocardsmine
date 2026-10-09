@@ -1,5 +1,5 @@
 ﻿/* Bump CACHE_NAME on every meaningful shell change so old caches are dropped. */
-const CACHE_NAME = "cyllenecards-shell-v14";
+const CACHE_NAME = "cyllenecards-shell-v15";
 
 // Only cache static assets that never redirect. Do NOT precache "/" —
 // authenticated apps redirect / → /login and that breaks SW install.
@@ -20,7 +20,7 @@ self.addEventListener("install", (event) => {
           /* ignore individual failures so install still succeeds */
         }
       }
-    }),
+    }).then(() => self.skipWaiting()),
   );
 });
 
