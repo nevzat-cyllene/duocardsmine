@@ -1,5 +1,5 @@
-﻿/* CylleneCards SW — installable pattern from last solid deploy (c903d98). */
-const CACHE_NAME = "cyllenecards-shell-v19";
+/* CylleneCards SW - installable (no BOM). */
+const CACHE_NAME = "cyllenecards-shell-v20";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(self.skipWaiting());
@@ -33,7 +33,6 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Navigations: follow redirects (auth / → /login must not yield opaque redirect).
   if (event.request.mode === "navigate") {
     event.respondWith(
       fetch(event.request.url, {

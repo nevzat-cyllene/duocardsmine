@@ -16,6 +16,8 @@ declare global {
 /** Stable URL (no query) — Chrome matches SW scope to start_url. */
 const SW_URL = "/pwa-sw.js";
 const SW_BOOT_KEY = "cyllene-sw-boot-reload";
+/** One-shot: drop broken UTF-8-BOM service workers that blocked install. */
+const SW_BOM_FIX_KEY = "cyllene-sw-bom-fix-v20";
 
 function isStandalone(): boolean {
   if (typeof window === "undefined") return false;
@@ -92,6 +94,7 @@ export function PwaUpdater() {
     async function register() {
       try {
         const existing = await navigator.serviceWorker.getRegistrations();
+        const nukeBroken = !sessionStorage.getItem(SW_BOM_FIX_KEY);
         await Promise.all(
           existing.map(async (reg) => {
             const script =
@@ -99,17 +102,17 @@ export function PwaUpdater() {
               reg.waiting?.scriptURL ||
               reg.installing?.scriptURL ||
               "";
-            // Drop legacy / broken registrations (query-busted SW breaks install).
-            if (
-              !script ||
-              script.includes("/sw.js") ||
+            const legacy =
               script.includes("/api/pwa-sw") ||
-              (script.includes("/pwa-sw.js") && script.includes("?"))
-            ) {
+              (script.includes("/pwa-sw.js") && script.includes("?")) ||
+              (script.includes("/sw.js") && !script.includes("/pwa-sw.js"));
+            // Force-clear once so browsers drop the BOM-corrupted worker.
+            if (nukeBroken || legacy) {
               await reg.unregister().catch(() => undefined);
             }
           }),
         );
+        if (nukeBroken) sessionStorage.setItem(SW_BOM_FIX_KEY, "1");
 
         if (cancelled) return;
 
