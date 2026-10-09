@@ -52,3 +52,64 @@ export function batteryToneClass(tone: "low" | "mid" | "high" | "full") {
   if (tone === "mid") return "bg-practiced";
   return "bg-to-learn";
 }
+
+type UiLang = "tr" | "en";
+
+function plural(n: number, one: string, many: string) {
+  return n === 1 ? one : many;
+}
+
+/**
+ * DuoCards-style line under each word: when it returns for review / learned.
+ * Uses due_at + state from SRS (review_box intervals).
+ */
+export function dueStatusLabel(
+  card: ProgressLike,
+  lang: UiLang = "tr",
+  now = Date.now(),
+): string {
+  const state = (card.state || "NEW").toUpperCase();
+  const tr = lang === "tr";
+
+  if (state === "LEARNED" || state === "KNOWN") {
+    return tr ? "öğrenildi" : "learned";
+  }
+
+  if (state === "NEW" || !card.due_at) {
+    return tr ? "şimdi çalış" : "due now";
+  }
+
+  const due = Date.parse(card.due_at);
+  if (!Number.isFinite(due) || due <= now) {
+    return tr ? "şimdi döndü" : "returns now";
+  }
+
+  const ms = due - now;
+  const minute = 60_000;
+  const hour = 60 * minute;
+  const day = 24 * hour;
+  const month = 30 * day;
+
+  if (ms < hour) {
+    const n = Math.max(1, Math.round(ms / minute));
+    return tr
+      ? `${n} dk sonra`
+      : `in ${n} ${plural(n, "minute", "minutes")}`;
+  }
+  if (ms < day) {
+    const n = Math.max(1, Math.round(ms / hour));
+    return tr
+      ? `${n} saat sonra`
+      : `in ${n} ${plural(n, "hour", "hours")}`;
+  }
+  if (ms < month) {
+    const n = Math.max(1, Math.round(ms / day));
+    return tr
+      ? `${n} gün sonra geri gelir`
+      : `${n} ${plural(n, "day", "days")} until returns back`;
+  }
+  const n = Math.max(1, Math.round(ms / month));
+  return tr
+    ? `${n} ay sonra geri gelir`
+    : `${n} ${plural(n, "month", "months")} until returns back`;
+}

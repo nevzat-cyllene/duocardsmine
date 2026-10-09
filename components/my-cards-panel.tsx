@@ -8,7 +8,7 @@ import { SpeakButton } from "@/components/speak-button";
 import { CardThumb } from "@/components/use-card-image";
 import { useLanguage } from "@/components/language-provider";
 import { clearLearnCache } from "@/lib/learn-cache";
-import { batteryLevel, batteryToneClass } from "@/lib/progress-display";
+import { batteryLevel, batteryToneClass, dueStatusLabel } from "@/lib/progress-display";
 import { t } from "@/lib/i18n";
 
 type Card = {
@@ -46,8 +46,14 @@ export function MyCardsPanel({ initialCards, onCardsChange }: { initialCards: Ca
   const [query, setQuery] = useState("");
   const [cards, setCards] = useState(initialCards);
   const [menu, setMenu] = useState<string | null>(null);
+  const [now, setNow] = useState(() => Date.now());
   const listRef = useRef<HTMLDivElement>(null);
   useEffect(() => { setCards(initialCards); }, [initialCards]);
+  // Refresh relative due labels (minutes → hours → days) without full reload.
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), 60_000);
+    return () => window.clearInterval(id);
+  }, []);
   const visible = useMemo(() => cards.filter((card) => `${card.target} ${card.translation || ""} ${card.example || ""}`.toLocaleLowerCase().includes(query.toLocaleLowerCase())), [cards, query]);
 
   useEffect(() => {
@@ -135,6 +141,10 @@ export function MyCardsPanel({ initialCards, onCardsChange }: { initialCards: Ca
                           <p className="prose-sentence line-clamp-3 text-[14px] leading-[1.5] text-[#9E9E9E]">{card.example}</p>
                         </>
                       ) : null}
+                      <span aria-hidden className="h-0" />
+                      <p className="mt-0.5 truncate text-[12.5px] font-medium leading-4 text-[#C9A227]">
+                        {dueStatusLabel(card, language, now)}
+                      </p>
                     </div>
                   </div>
                   <button
