@@ -233,6 +233,24 @@ button, input, textarea { font: inherit; }
   .roleplay-typing-dot { animation: none; opacity: 0.7; }
 }
 
+/* SPEAK mic listening pulse */
+.speak-mic-listening {
+  animation: speak-mic-pulse 1.2s ease-in-out infinite;
+}
+@keyframes speak-mic-pulse {
+  0%, 100% {
+    transform: scale(1);
+    box-shadow: 0 8px 24px rgba(66, 165, 245, 0.45);
+  }
+  50% {
+    transform: scale(1.06);
+    box-shadow: 0 10px 32px rgba(66, 165, 245, 0.65);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .speak-mic-listening { animation: none; }
+}
+
 @keyframes shake {
   0%, 100% { transform: translateX(0); }
   25% { transform: translateX(-5px); }

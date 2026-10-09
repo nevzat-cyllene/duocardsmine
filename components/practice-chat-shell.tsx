@@ -14,6 +14,7 @@ export function PracticeChatShell({
   children,
   footer,
   autoScrollKey,
+  footerClassName = "",
 }: {
   title: string;
   badge: ReactNode;
@@ -21,6 +22,8 @@ export function PracticeChatShell({
   footer?: ReactNode;
   /** Change this (e.g. bubble count / loading) to scroll to latest message. */
   autoScrollKey?: string | number;
+  /** Override footer chrome (e.g. transparent SPEAK mic dock). */
+  footerClassName?: string;
 }) {
   const scrollerRef = useRef<HTMLDivElement>(null);
 
@@ -58,7 +61,12 @@ export function PracticeChatShell({
       </div>
 
       {footer ? (
-        <div className="z-10 shrink-0 border-t border-[#E8EEF5] bg-white pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+        <div
+          className={
+            footerClassName ||
+            "z-10 shrink-0 border-t border-[#E8EEF5] bg-white pb-[max(0.5rem,env(safe-area-inset-bottom))]"
+          }
+        >
           {footer}
         </div>
       ) : null}

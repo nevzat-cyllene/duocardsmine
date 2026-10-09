@@ -176,7 +176,7 @@ function ExampleLine({
         <SpeakButton
           text={example}
           size={18}
-          className="h-[1.5em] w-[1.5em] justify-self-center self-start text-[#64B5F6]"
+          className="h-[1lh] w-[1lh] justify-self-center self-start text-[#64B5F6]"
           label="Cümleyi dinle"
           rate={rate}
           lang={lang}
@@ -262,14 +262,13 @@ function CenteredWord({
 }) {
   return (
     <div className="flex w-full justify-center px-6">
-      <div className="inline-flex max-w-[min(100%,22rem)] items-start gap-1.5">
-        <SpeakButton
-          text={text}
-          size={18}
-          rate={rate}
-          lang={lang}
-          className="mt-[0.12em] shrink-0 self-start text-[#64B5F6]"
-        />
+      <div className="inline-flex max-w-[min(100%,22rem)] items-start gap-1.5 leading-snug">
+        <span
+          className="inline-flex h-[1lh] w-[1lh] shrink-0 items-center justify-center self-start text-[#64B5F6]"
+          style={{ fontSize: size }}
+        >
+          <SpeakButton text={text} size={18} rate={rate} lang={lang} />
+        </span>
         <p
           className="min-w-0 text-left font-medium leading-snug text-[#333]"
           style={{ fontSize: size }}
