@@ -1,6 +1,6 @@
 "use client";
 
-import type { MouseEvent, PointerEvent } from "react";
+import { useRef, type MouseEvent, type PointerEvent } from "react";
 import { Volume2 } from "lucide-react";
 import { speakClozePrompt, speakText, unlockSpeech } from "@/lib/speech";
 
@@ -26,6 +26,9 @@ export function SpeakButton({
   stopPropagation = true,
   cloze = false,
 }: SpeakButtonProps) {
+  // Start on pointerdown (not click) so audio begins before finger lifts.
+  const playedByPointerRef = useRef(false);
+
   function guard(event: MouseEvent | PointerEvent) {
     if (!stopPropagation) return;
     event.stopPropagation();
@@ -45,13 +48,20 @@ export function SpeakButton({
       aria-label={label || `Play ${text}`}
       title={label || "Dinle"}
       onPointerDown={(event) => {
-        // Unlock audio on gesture start (needed after mic / SpeechRecognition).
         guard(event);
+        if (event.button !== 0) return;
         unlockSpeech();
+        playedByPointerRef.current = true;
+        play();
       }}
       onPointerUp={guard}
       onClick={(event) => {
         guard(event);
+        // Keyboard / accessibility: click without a prior pointerdown play.
+        if (playedByPointerRef.current) {
+          playedByPointerRef.current = false;
+          return;
+        }
         play();
       }}
       className={`speak-btn inline-flex shrink-0 items-center justify-center ${className}`}

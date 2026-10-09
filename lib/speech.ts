@@ -3,6 +3,8 @@ import { accentToLang, readLearnOptions, type Accent } from "@/lib/learn-options
 let cachedVoice: SpeechSynthesisVoice | null | undefined;
 let cachedAccent: Accent | null = null;
 let currentAudio: HTMLAudioElement | null = null;
+let sharedAudio: HTMLAudioElement | null = null;
+let sharedAudioUrl = "";
 let currentBufferSource: AudioBufferSourceNode | null = null;
 let unlockAudio: HTMLAudioElement | null = null;
 let speakToken = 0;
@@ -227,6 +229,16 @@ function edgeRateParam(options?: { rate?: number }) {
   return "-8%";
 }
 
+function getSharedAudio() {
+  if (typeof window === "undefined") return null;
+  if (!sharedAudio) {
+    sharedAudio = new Audio();
+    sharedAudio.preload = "auto";
+  }
+  return sharedAudio;
+}
+
+/** Fire-and-forget playback via one reused element — fastest path for cache hits. */
 function playBlobUrl(
   url: string,
   token: number,
@@ -234,9 +246,26 @@ function playBlobUrl(
   options?: { lang?: string; rate?: number },
   accent?: Accent,
 ) {
-  const audio = new Audio(url);
-  audio.preload = "auto";
+  const audio = getSharedAudio() || new Audio();
+  try {
+    audio.pause();
+  } catch {
+    /* ignore */
+  }
+  audio.onended = null;
+  audio.onerror = null;
   audio.playbackRate = 1;
+  // Only reassign src when it changed — avoids redundant network/decode work.
+  if (sharedAudioUrl !== url) {
+    audio.src = url;
+    sharedAudioUrl = url;
+  } else {
+    try {
+      audio.currentTime = 0;
+    } catch {
+      /* ignore */
+    }
+  }
   currentAudio = audio;
   audio.onended = () => {
     if (currentAudio === audio) currentAudio = null;
@@ -386,22 +415,25 @@ function playBlobUrlAwait(
         if (token === speakToken) speakBrowserFallback(value, options, accent);
       });
     };
-    if (audio.readyState >= 3) start();
-    else {
-      audio.oncanplaythrough = () => {
-        audio.oncanplaythrough = null;
-        if (token !== speakToken) {
-          finish();
-          return;
-        }
-        start();
-      };
-      audio.load();
-      window.setTimeout(() => {
-        if (token !== speakToken) return;
-        if (currentAudio === audio && audio.paused) start();
-      }, 400);
+    // Cached blob/data URLs are complete local files — waiting for canplaythrough
+    // adds noticeable lag before Andrew starts. Play immediately.
+    if (url.startsWith("blob:") || url.startsWith("data:") || audio.readyState >= 2) {
+      start();
+      return;
     }
+    audio.oncanplay = () => {
+      audio.oncanplay = null;
+      if (token !== speakToken) {
+        finish();
+        return;
+      }
+      start();
+    };
+    audio.load();
+    window.setTimeout(() => {
+      if (token !== speakToken) return;
+      if (currentAudio === audio && audio.paused) start();
+    }, 80);
   });
 }
 
@@ -541,15 +573,23 @@ async function speakSegment(
   const resolvedAccent = accent || resolveAccent(options);
   const rateKey = edgeRateParam(options);
   const cached = audioUrlCache.get(cacheKeyFor(value, resolvedAccent, rateKey));
-  const play = tight ? playBlobUrlTight : playBlobUrlAwait;
   if (cached) {
-    await play(cached, token, value, options, resolvedAccent);
+    // Non-cloze cache hit: fire-and-forget shared Audio (no canplaythrough wait).
+    if (!tight) {
+      playBlobUrl(cached, token, value, options, resolvedAccent);
+      return;
+    }
+    await playBlobUrlTight(cached, token, value, options, resolvedAccent);
     return;
   }
   const url = await fetchNeuralUrl(value, resolvedAccent, options);
   if (token !== speakToken) return;
   if (url) {
-    await play(url, token, value, options, resolvedAccent);
+    if (!tight) {
+      playBlobUrl(url, token, value, options, resolvedAccent);
+      return;
+    }
+    await playBlobUrlTight(url, token, value, options, resolvedAccent);
     return;
   }
   speakBrowserFallback(value, options, resolvedAccent);

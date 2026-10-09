@@ -13,6 +13,7 @@ import { useSaveToast } from "@/components/save-toast";
 import { t } from "@/lib/i18n";
 import type { PracticeCard } from "@/lib/practice-types";
 import { pickPracticeSet } from "@/lib/practice-priority";
+import { prefetchSpeech } from "@/lib/speech";
 import { voiceRecordSupported } from "@/lib/voice-record";
 import {
   cardPayload,
@@ -174,6 +175,8 @@ export function SpeakSession({ cards }: { cards: PracticeCard[] }) {
         typing: true,
       },
     ]);
+    // Warm Andrew while the typewriter runs so the speaker icon is instant.
+    void prefetchSpeech(round.prompt, { lang: "en-US" });
   }, []);
 
   const startConversation = useCallback(async () => {
@@ -223,6 +226,7 @@ export function SpeakSession({ cards }: { cards: PracticeCard[] }) {
         { id, role: "user", text: clean, translation: "" },
       ]);
       setSuggestions([]);
+      void prefetchSpeech(clean, { lang: "en-US" });
 
       void (async () => {
         const tr = await translateEnToTr(clean);

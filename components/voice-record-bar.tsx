@@ -5,7 +5,7 @@ import { Check, LoaderCircle, X } from "lucide-react";
 import { t } from "@/lib/i18n";
 import {
   cancelVoiceRecorder,
-  readAnalyserLevels,
+  readAnalyserRms,
   startVoiceRecorder,
   stopVoiceRecorder,
   transcribeVoiceBlob,
@@ -15,6 +15,7 @@ import {
 const MIN_MS = 400;
 const MAX_MS = 30_000;
 const BAR_COUNT = 32;
+const FLOOR = 0.04;
 
 type VoiceRecordBarProps = {
   open: boolean;
@@ -35,6 +36,10 @@ function formatTimer(ms: number) {
   return `${m}:${String(s).padStart(2, "0")}`;
 }
 
+function flatLevels() {
+  return Array.from({ length: BAR_COUNT }, () => FLOOR);
+}
+
 export function VoiceRecordBar({
   open,
   language,
@@ -44,14 +49,18 @@ export function VoiceRecordBar({
   onTranscript,
   onError,
 }: VoiceRecordBarProps) {
-  const [levels, setLevels] = useState<number[]>(() => Array(BAR_COUNT).fill(0.04));
+  const [levels, setLevels] = useState<number[]>(flatLevels);
   const [elapsed, setElapsed] = useState(0);
   const [busy, setBusy] = useState(false);
   const sessionRef = useRef<VoiceRecorder | null>(null);
+  const historyRef = useRef<number[]>(flatLevels());
   const rafRef = useRef(0);
   const timerRef = useRef(0);
   const maxTimerRef = useRef(0);
   const startingRef = useRef(false);
+  const sampleAccRef = useRef(0);
+  const sampleCountRef = useRef(0);
+  const lastPushRef = useRef(0);
 
   useEffect(() => {
     if (!open) return;
@@ -68,12 +77,32 @@ export function VoiceRecordBar({
           return;
         }
         sessionRef.current = session;
+        historyRef.current = flatLevels();
+        setLevels(flatLevels());
         setElapsed(0);
+        sampleAccRef.current = 0;
+        sampleCountRef.current = 0;
+        lastPushRef.current = Date.now();
 
         const tick = () => {
           if (!sessionRef.current) return;
-          setLevels(readAnalyserLevels(sessionRef.current.analyser, BAR_COUNT));
-          setElapsed(Date.now() - sessionRef.current.startedAt);
+          const rms = readAnalyserRms(sessionRef.current.analyser);
+          sampleAccRef.current = Math.max(sampleAccRef.current, rms);
+          sampleCountRef.current += 1;
+          const now = Date.now();
+          // ~12 columns/sec so speech notches scroll right→left over time.
+          if (now - lastPushRef.current >= 80) {
+            const sample =
+              sampleCountRef.current > 0 ? sampleAccRef.current : FLOOR;
+            const next = historyRef.current.slice(1);
+            next.push(sample < 0.08 ? FLOOR : sample);
+            historyRef.current = next;
+            setLevels([...next]);
+            sampleAccRef.current = 0;
+            sampleCountRef.current = 0;
+            lastPushRef.current = now;
+          }
+          setElapsed(now - sessionRef.current.startedAt);
           rafRef.current = window.requestAnimationFrame(tick);
         };
         rafRef.current = window.requestAnimationFrame(tick);
@@ -189,22 +218,20 @@ export function VoiceRecordBar({
         <div className="min-w-0 flex-1">
           <div className="flex h-8 items-end justify-between gap-[2px] px-1">
             {levels.map((level, index) => {
-              const active = level > 0.12;
-              const height = active ? Math.max(14, Math.round(level * 28)) : 3;
+              const active = level > 0.1;
+              const height = active ? Math.max(10, Math.round(level * 28)) : 3;
               return (
                 <span
                   key={index}
                   className={`w-[3px] rounded-full ${active ? "bg-white" : "bg-white/35"}`}
-                  style={{
-                    height,
-                    transition: "height 60ms linear",
-                  }}
+                  style={{ height }}
                 />
               );
             })}
           </div>
+          {/* Always show timer — never swap to “Transcribing…” */}
           <p className="mt-0.5 text-center text-[11px] font-medium tracking-wide text-white/85">
-            {busy ? t(language, "voiceTranscribing") : formatTimer(elapsed)}
+            {formatTimer(elapsed)}
           </p>
         </div>
 

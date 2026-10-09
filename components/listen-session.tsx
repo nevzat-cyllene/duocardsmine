@@ -13,7 +13,7 @@ import { useSaveToast } from "@/components/save-toast";
 import { t } from "@/lib/i18n";
 import type { PracticeCard } from "@/lib/practice-types";
 import { pickPracticeSet } from "@/lib/practice-priority";
-import { speakText, unlockSpeech } from "@/lib/speech";
+import { prefetchSpeech, speakText, unlockSpeech } from "@/lib/speech";
 import { voiceRecordSupported } from "@/lib/voice-record";
 import {
   cardPayload,
@@ -166,6 +166,7 @@ export function ListenSession({ cards }: { cards: PracticeCard[] }) {
         typing: true,
       },
     ]);
+    void prefetchSpeech(round.prompt, { lang: "en-US" });
   }, []);
 
   const startConversation = useCallback(async () => {
@@ -214,6 +215,7 @@ export function ListenSession({ cards }: { cards: PracticeCard[] }) {
       const id = `u-${Date.now()}`;
       setBubbles((prev) => [...prev, { id, role: "user", text: clean, translation: "" }]);
       setSuggestions([]);
+      void prefetchSpeech(clean, { lang: "en-US" });
 
       void (async () => {
         const tr = await translateEnToTr(clean);

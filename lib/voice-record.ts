@@ -102,6 +102,23 @@ export function readAnalyserLevels(analyser: AnalyserNode, barCount = 28): numbe
   return levels;
 }
 
+/** Single 0–1 amplitude sample for scrolling history waveforms. */
+export function readAnalyserRms(analyser: AnalyserNode): number {
+  const buffer = new Uint8Array(analyser.fftSize);
+  analyser.getByteTimeDomainData(buffer);
+  let sum = 0;
+  let peak = 0;
+  for (let i = 0; i < buffer.length; i += 1) {
+    const v = Math.abs(buffer[i] - 128) / 128;
+    sum += v * v;
+    if (v > peak) peak = v;
+  }
+  const rms = Math.sqrt(sum / buffer.length);
+  // Blend peak + RMS so short consonants still leave a notch.
+  const level = Math.min(1, rms * 2.4 + peak * 0.55);
+  return level < 0.045 ? 0.04 : level;
+}
+
 export async function stopVoiceRecorder(session: VoiceRecorder): Promise<Blob> {
   const { recorder, stream, audioContext } = session;
   const chunks =
