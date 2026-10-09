@@ -31,6 +31,8 @@ import {
 } from "@/lib/library-recent";
 import { LibraryList } from "@/components/library-list";
 import { createClient } from "@/lib/supabase/browser";
+import { assertCanAddCard } from "@/lib/plan-gate";
+import { FREE_TO_LEARN_LIMIT } from "@/lib/plan-limits";
 
 function resolveVideo(id: string): LibraryVideo | null {
   const curated = getVideo(id);
@@ -371,6 +373,13 @@ export function LibrarySetPage({
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error(tr ? "Oturum gerekli." : "Sign in required.");
 
+      const { plan, toLearn } = await assertCanAddCard(
+        supabase,
+        user.id,
+        user.email,
+        tr ? "tr" : "en",
+      );
+
       const { data: existing } = await supabase
         .from("cards")
         .select("normalized_target")
@@ -378,7 +387,7 @@ export function LibrarySetPage({
         .is("deck_id", null);
       const keys = new Set((existing || []).map((row) => row.normalized_target));
 
-      const toInsert = curated.words
+      let toInsert = curated.words
         .map((word) => ({
           user_id: user.id,
           target: word.target,
@@ -388,6 +397,10 @@ export function LibrarySetPage({
           source: `library-set:${curated.id}`,
         }))
         .filter((word) => word.normalized_target && !keys.has(word.normalized_target));
+
+      if (plan === "FREE") {
+        toInsert = toInsert.slice(0, Math.max(0, FREE_TO_LEARN_LIMIT - toLearn));
+      }
 
       if (!toInsert.length) {
         setMessage(tr ? "Bu set zaten kartlarında." : "This set is already in your cards.");

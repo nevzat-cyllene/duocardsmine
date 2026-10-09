@@ -100,6 +100,15 @@ export function ProfileView({ profile: initial = null }: { profile?: ProfileData
               {(profile.targetLanguage ?? targetLanguage ?? "EN").toUpperCase()}{" "}
               {tr ? "öğreniliyor" : "in progress"}
             </p>
+            <p className="mt-1 text-[12px] text-[#9AA3AD]">
+              {(profile.plan || "").toUpperCase() === "PREMIUM"
+                ? tr
+                  ? "Sınırsız kart · ateş streak’i açık"
+                  : "Unlimited cards · fire streak on"
+                : tr
+                  ? "Ücretsiz: Öğren listesinde en fazla 20 kart"
+                  : "Free: max 20 cards in To Learn"}
+            </p>
           </div>
         </div>
       </div>

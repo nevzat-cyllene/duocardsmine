@@ -9,6 +9,7 @@ import { CardEditorLayout } from "@/components/card-editor-layout";
 import { useCardImage } from "@/components/use-card-image";
 import { GENERIC_CARD_IMAGE, isLongPhrase, resolveCardImage } from "@/lib/card-image";
 import { clearLearnCache } from "@/lib/learn-cache";
+import { assertCanAddCard } from "@/lib/plan-gate";
 import { useSaveToast } from "@/components/save-toast";
 import { t } from "@/lib/i18n";
 import type { EnrichedWord } from "@/lib/ai/schemas";
@@ -25,7 +26,7 @@ export function normalizeTarget(value: string) {
     .trim();
 }
 
-type Session = { supabase: SupabaseClient; userId: string };
+type Session = { supabase: SupabaseClient; userId: string; email: string | null };
 
 export function NewCardForm() {
   const router = useRouter();
@@ -55,7 +56,7 @@ export function NewCardForm() {
           const supabase = await createClient();
           const { data: { user } } = await supabase.auth.getUser();
           if (!user) return null;
-          return { supabase, userId: user.id };
+          return { supabase, userId: user.id, email: user.email || null };
         } catch {
           return null;
         }
@@ -246,7 +247,8 @@ export function NewCardForm() {
     try {
       const current = await session();
       if (!current) throw new Error(language === "tr" ? "Kart eklemek için giriş yapmalısın." : "Sign in before adding a card.");
-      const { supabase, userId } = current;
+      const { supabase, userId, email } = current;
+      await assertCanAddCard(supabase, userId, email, language);
       const trimmed = target.trim();
       const normalizedTarget = normalizeTarget(trimmed);
       const existing = await findDuplicate(trimmed);

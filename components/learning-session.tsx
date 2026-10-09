@@ -30,9 +30,14 @@ import {
 } from "@/components/word-detail-modal";
 import { LearnOptionsModal } from "@/components/learn-options-modal";
 import { PronunciationResult } from "@/components/pronunciation-result";
+import { StreakFlameBadge } from "@/components/streak-flame-badge";
+import { TypingCheck, scoreSpelling } from "@/components/typing-check";
 import { CardFaceIcon } from "@/components/card-face-icon";
 import { useLanguage } from "@/components/language-provider";
 import { useSaveToast } from "@/components/save-toast";
+import { createClient } from "@/lib/supabase/browser";
+import { countToLearn, type PlanId } from "@/lib/plan-limits";
+import { resolvePlan } from "@/lib/premium";
 import {
   prefetchSpeechQueue,
   speakText,
@@ -258,11 +263,14 @@ function DeckPeek({ depth }: { depth: 1 | 2 }) {
  */
 function CenteredWord({
   text,
+  speakText: speakValue,
   rate,
   lang,
   size = 22,
 }: {
   text: string;
+  /** Audio source when display text is masked (typing mode). */
+  speakText?: string;
   rate: number;
   lang: string;
   size?: number;
@@ -274,7 +282,12 @@ function CenteredWord({
           className="inline-flex h-[1lh] w-[1lh] shrink-0 items-center justify-center self-start text-[#64B5F6]"
           style={{ fontSize: size }}
         >
-          <SpeakButton text={text} size={18} rate={rate} lang={lang} />
+          <SpeakButton
+            text={speakValue || text}
+            size={18}
+            rate={rate}
+            lang={lang}
+          />
         </span>
         <p
           className="min-w-0 text-left font-medium leading-snug text-[#333]"
@@ -324,6 +337,14 @@ export function LearningSession({
     remaining: number;
   } | null>(null);
   const [pronTries, setPronTries] = useState(8);
+  const [plan, setPlan] = useState<PlanId>("FREE");
+  const [toLearnCount, setToLearnCount] = useState(0);
+  const [typingOpen, setTypingOpen] = useState(false);
+  const [typingDraft, setTypingDraft] = useState("");
+  const [typingResult, setTypingResult] = useState<{
+    score: number;
+    typed: string;
+  } | null>(null);
   const dragRef = useRef({
     x: 0,
     startX: 0,
@@ -349,6 +370,28 @@ export function LearningSession({
       else setOptions(readLearnOptions());
     }
     window.addEventListener("wordnest-learn-options", sync);
+
+    void (async () => {
+      try {
+        const supabase = await createClient();
+        const {
+          data: { user },
+        } = await supabase.auth.getUser();
+        if (!user) return;
+        const [{ data: profile }, { data: progress }] = await Promise.all([
+          supabase.from("profiles").select("plan").eq("id", user.id).maybeSingle(),
+          supabase
+            .from("card_progress")
+            .select("state,review_box,due_at")
+            .eq("user_id", user.id),
+        ]);
+        setPlan(resolvePlan(user.email, profile?.plan));
+        setToLearnCount(countToLearn(progress || []));
+      } catch {
+        /* keep defaults */
+      }
+    })();
+
     return () => {
       window.removeEventListener("wordnest-learn-options", sync);
       try {
@@ -426,6 +469,9 @@ export function LearningSession({
     setShowExampleTranslation(false);
     setExampleTranslation(card?.example_translation || "");
     setTranslatingExample(false);
+    setTypingOpen(false);
+    setTypingDraft("");
+    setTypingResult(null);
   }, [card?.id, card?.example_translation]);
 
   function playCardWord(force = false) {
@@ -433,6 +479,34 @@ export function LearningSession({
     if (!force && spokenFor.current === card.id) return;
     spokenFor.current = card.id;
     speakText(card.target, { rate, lang: speakLang, auto: !force, force });
+  }
+
+  function closeTypingCheck() {
+    setTypingOpen(false);
+    setTypingDraft("");
+    setTypingResult(null);
+  }
+
+  function openTypingCheck() {
+    if (!card) return;
+    stopPronunciationMic();
+    setPronResult(null);
+    unlockSpeech();
+    setTypingDraft("");
+    setTypingResult(null);
+    setTypingOpen(true);
+    setFlipped(false);
+    speakText(card.target, { rate, lang: speakLang, force: true });
+  }
+
+  function submitTypingCheck() {
+    if (!card) return;
+    const typed = typingDraft.trim();
+    if (!typed) return;
+    setTypingResult({
+      score: scoreSpelling(card.target, typed),
+      typed,
+    });
   }
 
   // Current card enrich first and never “stick” a failed/cancelled request in the cache set.
@@ -586,6 +660,9 @@ export function LearningSession({
 
     unlockSpeech();
     setPronResult(null);
+    setTypingOpen(false);
+    setTypingDraft("");
+    setTypingResult(null);
     const expected = card.target;
     const recognition = new SpeechRecognitionCtor();
     recognition.lang = speakLang.startsWith("en") ? speakLang : "en-US";
@@ -823,17 +900,14 @@ export function LearningSession({
         >
           <ChevronLeft size={30} strokeWidth={1.6} />
         </Link>
-        <div
-          className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-[15px] font-bold ${
-            streakDays > 0
-              ? "bg-[#FFE0B2] text-[#E65100]"
-              : "bg-[#ECEFF1] text-[#90A4AE]"
-          }`}
-          title={language === "tr" ? "Günlük streak" : "Daily streak"}
-        >
-          <span aria-hidden>{streakDays > 0 ? "🔥" : "🧊"}</span>
-          <span>{streakDays}</span>
-        </div>
+        <StreakFlameBadge
+          streakDays={streakDays}
+          todayFires={todayFires}
+          dailyGoal={DAILY_FIRE_GOAL}
+          language={language}
+          plan={plan}
+          toLearnCount={toLearnCount}
+        />
       </header>
 
       <div className="relative min-h-0 flex-1 overflow-hidden">
@@ -900,14 +974,21 @@ export function LearningSession({
                   )}
                   <div className={options.showImages ? "mt-8" : "mt-4"}>
                     <CenteredWord
-                      text={card.target}
+                      text={
+                        typingOpen
+                          ? "•".repeat(Math.max(3, Math.min(12, card.target.length)))
+                          : card.target
+                      }
+                      speakText={card.target}
                       rate={rate}
                       lang={speakLang}
                     />
                     <p className="mt-2 min-h-[18px] w-full text-center font-mono text-[13px] tracking-wide text-[#9AA3AD]">
-                      {options.showPronunciation && phonetic
-                        ? phonetic
-                        : "\u00A0"}
+                      {typingOpen
+                        ? "\u00A0"
+                        : options.showPronunciation && phonetic
+                          ? phonetic
+                          : "\u00A0"}
                     </p>
                   </div>
                 </div>
@@ -947,13 +1028,22 @@ export function LearningSession({
                   </p>
                   <div className="mt-1.5">
                     <CenteredWord
-                      text={card.target}
+                      text={
+                        typingOpen
+                          ? "•".repeat(Math.max(3, Math.min(12, card.target.length)))
+                          : card.target
+                      }
+                      speakText={card.target}
                       rate={rate}
                       lang={speakLang}
                     />
                   </div>
                   <p className="mt-0.5 min-h-[15px] w-full px-8 text-center font-mono text-[12px] tracking-wide text-[#9AA3AD]">
-                    {options.showPronunciation && phonetic ? phonetic : "\u00A0"}
+                    {typingOpen
+                      ? "\u00A0"
+                      : options.showPronunciation && phonetic
+                        ? phonetic
+                        : "\u00A0"}
                   </p>
                 </div>
 
@@ -1015,13 +1105,17 @@ export function LearningSession({
         <div className="flex items-center gap-4">
           <button
             type="button"
-            aria-label="Yazma modu"
+            aria-label={language === "tr" ? "Yazım kontrolü" : "Spelling check"}
+            aria-pressed={typingOpen}
             onClick={() => {
-              unlockSpeech();
-              setFlipped(true);
-              playCardWord();
+              if (typingOpen) closeTypingCheck();
+              else openTypingCheck();
             }}
-            className="flex h-12 w-12 items-center justify-center rounded-full border border-[#E2E8F0] bg-white text-[#9AA3AD] shadow-sm"
+            className={`flex h-12 w-12 items-center justify-center rounded-full border border-[#E2E8F0] bg-white text-[#9AA3AD] shadow-sm transition ${
+              typingOpen
+                ? "!border-[#42A5F5] !bg-[#E3F2FD] !text-[#1E88E5]"
+                : ""
+            }`}
           >
             <Keyboard size={22} strokeWidth={1.55} />
           </button>
@@ -1071,13 +1165,32 @@ export function LearningSession({
         onFilterChange={handleFilterChange}
       />
       <PronunciationResult
-        open={Boolean(pronResult)}
+        open={Boolean(pronResult) && !typingOpen}
         score={pronResult?.score ?? 0}
         heard={pronResult?.heard}
         remainingTries={pronResult?.remaining ?? pronTries}
         language={language}
         onClose={() => setPronResult(null)}
       />
+      {card ? (
+        <TypingCheck
+          open={typingOpen}
+          target={card.target}
+          translation={card.translation}
+          language={language}
+          lang={speakLang}
+          rate={rate}
+          draft={typingDraft}
+          onDraftChange={setTypingDraft}
+          result={typingResult}
+          onClose={closeTypingCheck}
+          onSubmit={submitTypingCheck}
+          onClearResult={() => {
+            setTypingResult(null);
+            setTypingDraft("");
+          }}
+        />
+      ) : null}
     </div>
   );
 }

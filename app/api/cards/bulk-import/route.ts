@@ -2,7 +2,8 @@ import { readFile } from "fs/promises";
 import path from "path";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { cardImageUrl } from "@/lib/card-image";
+import { FREE_TO_LEARN_LIMIT, canAddCard, countToLearn } from "@/lib/plan-limits";
+import { resolvePlan } from "@/lib/premium";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -31,6 +32,29 @@ export async function POST() {
     const seed = await loadSeed();
     if (!seed.length) return NextResponse.json({ error: "Seed boş." }, { status: 400 });
 
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("plan")
+      .eq("id", user.id)
+      .maybeSingle();
+    const plan = resolvePlan(user.email, profile?.plan);
+
+    const { data: progressRows } = await supabase
+      .from("card_progress")
+      .select("state,review_box,due_at")
+      .eq("user_id", user.id);
+    const toLearnNow = countToLearn(progressRows || []);
+    const gate = canAddCard(plan, toLearnNow);
+    if (!gate.ok) {
+      return NextResponse.json(
+        {
+          error: `Free plan: at most ${FREE_TO_LEARN_LIMIT} cards in To Learn. Learn some first or go Premium.`,
+          code: "TO_LEARN_LIMIT",
+        },
+        { status: 403 },
+      );
+    }
+
     const { data: existing } = await supabase
       .from("cards")
       .select("normalized_target")
@@ -38,7 +62,12 @@ export async function POST() {
       .is("deck_id", null);
 
     const existingKeys = new Set((existing || []).map((row) => row.normalized_target));
-    const toInsert = seed.filter((card) => card.normalized_target && !existingKeys.has(card.normalized_target));
+    let toInsert = seed.filter((card) => card.normalized_target && !existingKeys.has(card.normalized_target));
+
+    if (plan === "FREE") {
+      const slots = Math.max(0, FREE_TO_LEARN_LIMIT - toLearnNow);
+      toInsert = toInsert.slice(0, slots);
+    }
 
     if (!toInsert.length) {
       return NextResponse.json({ ok: true, inserted: 0, skipped: seed.length, total: seed.length });

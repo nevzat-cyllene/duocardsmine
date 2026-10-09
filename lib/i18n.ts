@@ -93,6 +93,10 @@ const messages = {
   resetProgress: { tr: "ilerlemeyi sıfırla", en: "reset progress" },
   loadingExamples: { tr: "Örnekler hazırlanıyor…", en: "Loading examples…" },
   close: { tr: "Kapat", en: "Close" },
+  freeToLearnLimit: {
+    tr: "Ücretsiz planda Öğren listesinde en fazla 20 kart olabilir.",
+    en: "Free plan allows at most 20 cards in To Learn.",
+  },
 } as const;
 
 export type MessageKey = keyof typeof messages;

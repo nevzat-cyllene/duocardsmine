@@ -65,14 +65,23 @@ export function HomeHero({ learned, total, streak, message }: HomeHeroProps) {
           </div>
         </div>
 
-        {/* Streak days — Duolingo/DuoCards flame badge */}
+        {/* Streak days — lit when goal progress or streak exists */}
         <div
           className={`absolute right-4 top-2 flex h-9 min-w-9 items-center justify-center gap-0.5 rounded-full px-2 text-sm font-bold shadow-sm ${
-            hot ? "bg-[#FFE0B2] text-[#E65100]" : "bg-[#ECEFF1] text-[#90A4AE]"
+            hot
+              ? "bg-[#FFCC80] text-[#E65100] shadow-[0_0_14px_rgba(255,152,0,0.4)]"
+              : learned > 0
+                ? "bg-[#FFE0B2] text-[#E65100]"
+                : "bg-[#ECEFF1] text-[#90A4AE]"
           }`}
           title="Streak"
         >
-          <span className="text-base leading-none" aria-hidden>{hot ? "🔥" : "🧊"}</span>
+          <span
+            className={`text-base leading-none ${hot ? "streak-flame-live" : ""}`}
+            aria-hidden
+          >
+            {hot || learned > 0 ? "🔥" : "🧊"}
+          </span>
           <span>{streak}</span>
         </div>
       </div>

@@ -251,6 +251,20 @@ button, input, textarea { font: inherit; }
   .speak-mic-listening { animation: none; }
 }
 
+/* Streak flame when daily goal is met */
+.streak-flame-live {
+  display: inline-block;
+  animation: streak-flame-flicker 1.1s ease-in-out infinite;
+  transform-origin: 50% 85%;
+}
+@keyframes streak-flame-flicker {
+  0%, 100% { transform: scale(1) rotate(-2deg); filter: drop-shadow(0 0 4px rgba(255, 152, 0, 0.55)); }
+  50% { transform: scale(1.12) rotate(2deg); filter: drop-shadow(0 0 10px rgba(255, 87, 34, 0.7)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .streak-flame-live { animation: none; }
+}
+
 @keyframes shake {
   0%, 100% { transform: translateX(0); }
   25% { transform: translateX(-5px); }

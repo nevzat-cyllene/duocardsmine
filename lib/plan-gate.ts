@@ -1,0 +1,45 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import {
+  canAddCard,
+  countToLearn,
+  freeLimitMessage,
+  planFromProfile,
+  type PlanId,
+} from "@/lib/plan-limits";
+
+export async function loadUserPlan(
+  supabase: SupabaseClient,
+  userId: string,
+  email?: string | null,
+): Promise<PlanId> {
+  const { data } = await supabase
+    .from("profiles")
+    .select("plan")
+    .eq("id", userId)
+    .maybeSingle();
+  return planFromProfile(email, data?.plan);
+}
+
+export async function loadToLearnCount(supabase: SupabaseClient, userId: string) {
+  const { data } = await supabase
+    .from("card_progress")
+    .select("state,review_box,due_at")
+    .eq("user_id", userId);
+  return countToLearn(data || []);
+}
+
+/** Throws an Error with a localized message when free To Learn slots are full. */
+export async function assertCanAddCard(
+  supabase: SupabaseClient,
+  userId: string,
+  email: string | null | undefined,
+  lang: "tr" | "en",
+) {
+  const plan = await loadUserPlan(supabase, userId, email);
+  const toLearn = await loadToLearnCount(supabase, userId);
+  const gate = canAddCard(plan, toLearn);
+  if (!gate.ok) {
+    throw new Error(freeLimitMessage(lang, gate.limit));
+  }
+  return { plan, toLearn };
+}
