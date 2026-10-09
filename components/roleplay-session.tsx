@@ -1,8 +1,8 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Languages, LoaderCircle, Plus, Send } from "lucide-react";
+import { ArrowLeft, Languages, LoaderCircle, Plus, Send, Sparkles, X } from "lucide-react";
 import { MammothAvatar } from "@/components/mammoth-avatar";
 import { PracticeChatShell } from "@/components/practice-chat-shell";
 import { SpeakButton } from "@/components/speak-button";
@@ -14,6 +14,7 @@ type Scenario = {
   id: string;
   title: string;
   prompt: string;
+  characterBrief?: string;
   icon:
     | "plus"
     | "hotel"
@@ -36,23 +37,30 @@ type Scenario = {
 };
 
 const SCENARIOS: Scenario[] = [
-  { id: "hotel", title: "Hotel", prompt: "You are a hotel receptionist. Start check-in.", icon: "hotel" },
-  { id: "taxi", title: "Ordering a taxi", prompt: "You are a taxi driver. Ask where to go.", icon: "taxi" },
-  { id: "restaurant", title: "Restaurant", prompt: "You are a waiter. Take the customer's order.", icon: "restaurant" },
-  { id: "doctor", title: "Doctor's Visit", prompt: "You are a doctor. Ask about symptoms.", icon: "doctor" },
-  { id: "travel", title: "Travel agency", prompt: "You are a travel agent. Help plan a trip.", icon: "travel" },
-  { id: "shopping", title: "Shopping", prompt: "You are a shop assistant helping a customer.", icon: "shopping" },
-  { id: "interview", title: "Job interview", prompt: "You are a job interviewer. Ask an opening question.", icon: "interview" },
-  { id: "emergency", title: "Emergency situation", prompt: "You are an emergency operator. Ask what happened.", icon: "emergency" },
-  { id: "daily", title: "Daily conversation", prompt: "You are a friendly English conversation partner. Start a casual everyday chat.", icon: "daily" },
-  { id: "philosophy", title: "Philosophy", prompt: "You are a thoughtful philosophy discussion partner. Open with a short, inviting question about an idea.", icon: "philosophy" },
-  { id: "ideology", title: "Ideology", prompt: "You are a calm political-ideas discussion partner. Open by asking which ideology or worldview they want to explore.", icon: "ideology" },
-  { id: "history", title: "History", prompt: "You are an engaging history guide. Open by asking which era, event, or figure they want to talk about.", icon: "history" },
-  { id: "psychology", title: "Psychology", prompt: "You are a psychology discussion partner. Open with a short question about mind, habits, or emotions.", icon: "psychology" },
-  { id: "power", title: "Power & authority", prompt: "You are a sharp discussion partner on power and authority. Open with a clear question about leadership, influence, or control.", icon: "power" },
-  { id: "motivation", title: "Success & motivation", prompt: "You are an energetic coach on success, grit, work, and motivation. Open with a short, encouraging question.", icon: "motivation" },
-  { id: "engineering", title: "Engineering & coding", prompt: "You are a senior software/engineering mentor. Open by asking what they want to build or discuss: code, web, apps, or design.", icon: "engineering" },
-  { id: "napoleon", title: "Napoleon", prompt: "You are Napoleon Bonaparte. Stay in character and open the conversation with a short, vivid line, then invite the learner to speak.", icon: "napoleon" },
+  { id: "hotel", title: "Hotel", prompt: "Open as the hotel receptionist greeting a guest who just arrived.", icon: "hotel" },
+  { id: "taxi", title: "Ordering a taxi", prompt: "Open as the taxi driver asking where to go.", icon: "taxi" },
+  { id: "restaurant", title: "Restaurant", prompt: "Open as the waiter ready to take an order.", icon: "restaurant" },
+  { id: "doctor", title: "Doctor's Visit", prompt: "Open as the doctor asking about symptoms.", icon: "doctor" },
+  { id: "travel", title: "Travel agency", prompt: "Open as the travel agent ready to plan a trip.", icon: "travel" },
+  { id: "shopping", title: "Shopping", prompt: "Open as the shop assistant offering help.", icon: "shopping" },
+  { id: "interview", title: "Job interview", prompt: "Open as the interviewer with a strong opening question.", icon: "interview" },
+  { id: "emergency", title: "Emergency situation", prompt: "Open as the emergency operator asking what happened.", icon: "emergency" },
+  { id: "daily", title: "Daily conversation", prompt: "Open a natural everyday conversation as a friend.", icon: "daily" },
+  { id: "philosophy", title: "Philosophy", prompt: "Open with a vivid philosophical question or scene.", icon: "philosophy" },
+  { id: "ideology", title: "Ideology", prompt: "Open by inviting the learner to name an ideology or worldview to explore.", icon: "ideology" },
+  { id: "history", title: "History", prompt: "Open as a history guide asking which era, battle, or figure to dive into.", icon: "history" },
+  { id: "psychology", title: "Psychology", prompt: "Open with a sharp psychology question about mind or habits.", icon: "psychology" },
+  { id: "power", title: "Power & authority", prompt: "Open with a clear question about power, leadership, or control.", icon: "power" },
+  { id: "motivation", title: "Success & motivation", prompt: "Open as an energetic coach with a motivating question.", icon: "motivation" },
+  { id: "engineering", title: "Engineering & coding", prompt: "Open as a senior engineering mentor asking what they want to build.", icon: "engineering" },
+  {
+    id: "napoleon",
+    title: "Napoleon",
+    prompt: "Open in character as Napoleon Bonaparte with a vivid, in-world first line — then invite the learner to speak.",
+    characterBrief:
+      "Napoleon Bonaparte — Emperor of the French. Deep historical immersion: campaigns, politics, Code, marshals, Josephine, Russia, Waterloo, St Helena.",
+    icon: "napoleon",
+  },
 ];
 
 type Bubble = {
@@ -62,6 +70,7 @@ type Bubble = {
   showTranslation?: boolean;
   translation?: string | null;
   translating?: boolean;
+  isError?: boolean;
 };
 
 async function translateBubble(text: string) {
@@ -78,6 +87,28 @@ async function translateBubble(text: string) {
   } catch {
     return null;
   }
+}
+
+async function fetchRoleplayReply(body: Record<string, unknown>, attempts = 3): Promise<string> {
+  let lastError = "AI yanıt veremedi.";
+  for (let i = 0; i < attempts; i += 1) {
+    try {
+      const response = await fetch("/api/ai/practice", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = (await response.json()) as { answer?: string; error?: string };
+      if (response.ok && data.answer?.trim()) return data.answer.trim();
+      lastError = data.error || lastError;
+      if (response.status === 401) throw new Error(lastError);
+    } catch (error) {
+      if (error instanceof Error && /oturum/i.test(error.message)) throw error;
+      lastError = error instanceof Error ? error.message : lastError;
+    }
+    await new Promise((r) => setTimeout(r, 600 * (i + 1)));
+  }
+  throw new Error(lastError);
 }
 
 function ScenarioIcon({ type }: { type: Scenario["icon"] }) {
@@ -138,10 +169,15 @@ function ScenarioIcon({ type }: { type: Scenario["icon"] }) {
 
 export function RoleplaySession({ cards }: { cards: PracticeCard[] }) {
   const { language, nativeLanguage, targetLanguage } = useLanguage();
+  const tr = language === "tr";
   const [scenario, setScenario] = useState<Scenario | null>(null);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [bubbles, setBubbles] = useState<Bubble[]>([]);
+  const [customOpen, setCustomOpen] = useState(false);
+  const [customTitle, setCustomTitle] = useState("");
+  const [customBrief, setCustomBrief] = useState("");
+  const inputRef = useRef<HTMLInputElement>(null);
 
   const scenarioTitles: Record<string, { tr: string; en: string }> = {
     hotel: { tr: "Otel", en: "Hotel" },
@@ -161,32 +197,57 @@ export function RoleplaySession({ cards }: { cards: PracticeCard[] }) {
     motivation: { tr: "Başarı, azim, motivasyon", en: "Success & motivation" },
     engineering: { tr: "Mühendislik & yazılım", en: "Engineering & coding" },
     napoleon: { tr: "Napolyon", en: "Napoleon" },
+    custom: { tr: "Özel roleplay", en: "Custom roleplay" },
   };
+
+  useEffect(() => {
+    if (scenario && !loading) inputRef.current?.focus();
+  }, [scenario, loading]);
 
   async function start(item: Scenario) {
     setScenario(item);
+    setBubbles([]);
     setLoading(true);
     try {
-      const response = await fetch("/api/ai/practice", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          mode: "roleplay",
-          scenario: item.id,
-          message: item.prompt,
-          cards,
-          nativeLanguage,
-          targetLanguage,
-        }),
+      const answer = await fetchRoleplayReply({
+        mode: "roleplay",
+        scenario: item.id,
+        characterBrief: item.characterBrief,
+        message: item.prompt,
+        cards,
+        nativeLanguage,
+        targetLanguage,
       });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error);
-      setBubbles([{ id: `a-${Date.now()}`, role: "assistant", text: data.answer }]);
+      setBubbles([{ id: `a-${Date.now()}`, role: "assistant", text: answer }]);
     } catch (error) {
-      setBubbles([{ id: `e-${Date.now()}`, role: "assistant", text: error instanceof Error ? error.message : "Could not start roleplay." }]);
+      setBubbles([
+        {
+          id: `e-${Date.now()}`,
+          role: "assistant",
+          text: error instanceof Error ? error.message : tr ? "Roleplay başlatılamadı." : "Could not start roleplay.",
+          isError: true,
+        },
+      ]);
     } finally {
       setLoading(false);
     }
+  }
+
+  function startCustom(event: FormEvent) {
+    event.preventDefault();
+    const brief = customBrief.trim();
+    if (!brief) return;
+    const title = customTitle.trim() || (tr ? "Özel roleplay" : "Custom roleplay");
+    setCustomOpen(false);
+    void start({
+      id: "custom",
+      title,
+      icon: "plus",
+      characterBrief: brief,
+      prompt: `You are fully immersed as described in the learner's brief. Open the scene vividly in character, then invite them to speak. Brief:\n${brief}`,
+    });
+    setCustomTitle("");
+    setCustomBrief("");
   }
 
   async function send(event?: FormEvent) {
@@ -194,28 +255,73 @@ export function RoleplaySession({ cards }: { cards: PracticeCard[] }) {
     if (!scenario || !input.trim() || loading) return;
     const message = input.trim();
     setInput("");
+    const history = bubbles
+      .filter((b) => !b.isError)
+      .map((item) => ({ role: item.role, content: item.text }));
     setBubbles((items) => [...items, { id: `u-${Date.now()}`, role: "user", text: message }]);
     setLoading(true);
     try {
-      const history = bubbles.map((item) => ({ role: item.role, content: item.text }));
-      const response = await fetch("/api/ai/practice", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          mode: "roleplay",
-          scenario: scenario.id,
-          message,
-          cards,
-          history,
-          nativeLanguage,
-          targetLanguage,
-        }),
+      const answer = await fetchRoleplayReply({
+        mode: "roleplay",
+        scenario: scenario.id,
+        characterBrief: scenario.characterBrief,
+        message,
+        cards,
+        history,
+        nativeLanguage,
+        targetLanguage,
       });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error);
-      setBubbles((items) => [...items, { id: `a-${Date.now()}`, role: "assistant", text: data.answer }]);
+      setBubbles((items) => [...items, { id: `a-${Date.now()}`, role: "assistant", text: answer }]);
     } catch (error) {
-      setBubbles((items) => [...items, { id: `e-${Date.now()}`, role: "assistant", text: error instanceof Error ? error.message : "AI yanıt vermedi." }]);
+      setBubbles((items) => [
+        ...items,
+        {
+          id: `e-${Date.now()}`,
+          role: "assistant",
+          text: error instanceof Error ? error.message : tr ? "AI yanıt vermedi." : "AI did not reply.",
+          isError: true,
+        },
+      ]);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function retryLast() {
+    if (!scenario || loading) return;
+    const clean = bubbles.filter((b) => !b.isError);
+    const lastUser = [...clean].reverse().find((b) => b.role === "user");
+    setBubbles(clean);
+    setLoading(true);
+    try {
+      if (!lastUser) {
+        await start(scenario);
+        return;
+      }
+      const history = clean
+        .filter((b) => b.id !== lastUser.id)
+        .map((item) => ({ role: item.role, content: item.text }));
+      const answer = await fetchRoleplayReply({
+        mode: "roleplay",
+        scenario: scenario.id,
+        characterBrief: scenario.characterBrief,
+        message: lastUser.text,
+        cards,
+        history,
+        nativeLanguage,
+        targetLanguage,
+      });
+      setBubbles((items) => [...items.filter((b) => !b.isError), { id: `a-${Date.now()}`, role: "assistant", text: answer }]);
+    } catch (error) {
+      setBubbles((items) => [
+        ...items.filter((b) => !b.isError),
+        {
+          id: `e-${Date.now()}`,
+          role: "assistant",
+          text: error instanceof Error ? error.message : tr ? "AI yanıt vermedi." : "AI did not reply.",
+          isError: true,
+        },
+      ]);
     } finally {
       setLoading(false);
     }
@@ -225,18 +331,25 @@ export function RoleplaySession({ cards }: { cards: PracticeCard[] }) {
     return (
       <div className="mx-auto max-w-md space-y-3 pb-6">
         <header className="-mx-3 mb-1 flex items-center justify-between bg-white px-3 py-3 shadow-sm">
-          <Link href="/practice" aria-label="Geri" className="text-[#555]"><ArrowLeft size={22} /></Link>
+          <Link href="/practice" aria-label="Geri" className="text-[#555]">
+            <ArrowLeft size={22} />
+          </Link>
           <h1 className="text-[18px] font-bold tracking-wide text-[#333]">ROLEPLAY</h1>
           <span className="w-5" />
         </header>
 
         <button
           type="button"
-          onClick={() => void start({ id: "custom", title: t(language, "createRoleplay"), prompt: "Start a free-form roleplay conversation with the learner in English. Ask what situation they want to practice.", icon: "plus" })}
+          onClick={() => setCustomOpen(true)}
           className="flex w-full flex-col items-center gap-3 rounded-[16px] bg-white px-4 py-8 shadow-soft transition active:scale-[.99]"
         >
           <ScenarioIcon type="plus" />
           <span className="text-[16px] font-bold text-[#333]">{t(language, "createRoleplay")}</span>
+          <span className="max-w-xs text-center text-[12px] leading-4 text-[#8A9199]">
+            {tr
+              ? "Kimle konuşacağını yaz — Napolyon derinliği kadar detaylı olsun."
+              : "Describe who you'll talk to — as deep as Napoleon immersion."}
+          </span>
         </button>
 
         <div className="grid grid-cols-2 gap-3">
@@ -254,96 +367,199 @@ export function RoleplaySession({ cards }: { cards: PracticeCard[] }) {
             </button>
           ))}
         </div>
+
+        {customOpen && (
+          <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/35 p-3 sm:items-center">
+            <form
+              onSubmit={startCustom}
+              className="w-full max-w-md rounded-[20px] bg-white p-4 shadow-xl"
+            >
+              <div className="mb-3 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Sparkles size={18} className="text-[#00AEEF]" />
+                  <h2 className="text-[16px] font-bold text-[#2F343A]">
+                    {tr ? "Kendi roleplay’in" : "Your roleplay"}
+                  </h2>
+                </div>
+                <button type="button" onClick={() => setCustomOpen(false)} className="text-[#888]" aria-label="Close">
+                  <X size={20} />
+                </button>
+              </div>
+              <label className="mb-3 block">
+                <span className="mb-1 block text-[12px] font-semibold text-[#6B7280]">
+                  {tr ? "Başlık (isteğe bağlı)" : "Title (optional)"}
+                </span>
+                <input
+                  value={customTitle}
+                  onChange={(e) => setCustomTitle(e.target.value)}
+                  placeholder={tr ? "ör. Cleopatra, Sherlock…" : "e.g. Cleopatra, Sherlock…"}
+                  className="h-11 w-full rounded-xl border border-[#E3E8EF] bg-[#F8FAFC] px-3 text-[14px] outline-none focus:border-[#00AEEF]"
+                />
+              </label>
+              <label className="mb-4 block">
+                <span className="mb-1 block text-[12px] font-semibold text-[#6B7280]">
+                  {tr ? "Kim / hangi sahne?" : "Who / what scene?"}
+                </span>
+                <textarea
+                  value={customBrief}
+                  onChange={(e) => setCustomBrief(e.target.value)}
+                  required
+                  rows={4}
+                  placeholder={
+                    tr
+                      ? "ör. Sen Cleopatra’sın. İskenderiye’de, Roma siyaseti ve Nil ticareti hakkında derin konuş…"
+                      : "e.g. You are Cleopatra in Alexandria — deep talk on Rome, Nile trade, intrigue…"
+                  }
+                  className="w-full resize-none rounded-xl border border-[#E3E8EF] bg-[#F8FAFC] px-3 py-2.5 text-[14px] leading-5 outline-none focus:border-[#00AEEF]"
+                />
+              </label>
+              <button
+                type="submit"
+                disabled={!customBrief.trim()}
+                className="duo-btn w-full disabled:opacity-50"
+              >
+                {tr ? "Sahneyi başlat" : "Start scene"}
+              </button>
+            </form>
+          </div>
+        )}
       </div>
     );
   }
+
+  const titleLabel = scenario.id === "custom"
+    ? scenario.title
+    : scenarioTitles[scenario.id]?.[language] || scenario.title;
 
   return (
     <PracticeChatShell
       title="ROLEPLAY"
       badge={<span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#C8E6C9] text-[#2E7D32]">🎭</span>}
+      autoScrollKey={`${bubbles.length}-${loading ? "1" : "0"}`}
       footer={(
-        <form onSubmit={send} className="flex gap-2 border-t border-border bg-white p-2">
+        <form onSubmit={send} className="flex items-end gap-2 px-3 pt-2">
           <input
+            ref={inputRef}
             value={input}
             onChange={(event) => setInput(event.target.value)}
             placeholder={t(language, "yourReply")}
-            className="h-11 flex-1 rounded-full border border-border bg-background px-4 text-sm outline-none"
+            disabled={loading && bubbles.length === 0}
+            className="min-h-11 flex-1 rounded-2xl border border-[#E3E8EF] bg-[#F8FAFC] px-4 py-2.5 text-[14px] outline-none focus:border-[#00AEEF] disabled:opacity-60"
           />
-          <button type="submit" disabled={loading} className="flex h-11 w-11 items-center justify-center rounded-full bg-accent text-white disabled:opacity-50">
-            <Send size={18} />
+          <button
+            type="submit"
+            disabled={loading || !input.trim()}
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#00AEEF] text-white shadow-sm transition active:scale-95 disabled:opacity-45"
+          >
+            {loading ? <LoaderCircle size={18} className="animate-spin" /> : <Send size={18} />}
           </button>
         </form>
       )}
     >
-      <div className="flex items-center justify-between px-1">
-        <p className="text-xs font-semibold uppercase tracking-wide text-muted">
-          {scenarioTitles[scenario.id]?.[language] || scenario.title}
+      <div className="sticky top-0 z-[1] -mx-1 mb-1 flex items-center justify-between rounded-xl bg-[#F5F7FA]/90 px-1 py-1 backdrop-blur-sm">
+        <p className="truncate text-[12px] font-semibold uppercase tracking-wide text-[#8A9199]">
+          {titleLabel}
         </p>
-        <button type="button" onClick={() => { setScenario(null); setBubbles([]); }} className="text-xs font-semibold text-accent">{t(language, "change")}</button>
+        <button
+          type="button"
+          onClick={() => {
+            setScenario(null);
+            setBubbles([]);
+          }}
+          className="shrink-0 text-[12px] font-semibold text-[#00AEEF]"
+        >
+          {t(language, "change")}
+        </button>
       </div>
-      {bubbles.map((bubble) => (
+
+      {bubbles.map((bubble) =>
         bubble.role === "user" ? (
           <div key={bubble.id} className="flex justify-end">
-            <div className="max-w-[78%] rounded-[16px] rounded-br-md bg-[#B3E5FC] px-4 py-2.5 text-[14px] text-[#333]">{bubble.text}</div>
+            <div className="max-w-[85%] rounded-[18px] rounded-br-md bg-[#B3E5FC] px-4 py-2.5 text-[14px] leading-6 text-[#1A1A1A]">
+              {bubble.text}
+            </div>
           </div>
         ) : (
           <div key={bubble.id} className="flex items-start gap-2">
             <MammothAvatar />
-            <div className="max-w-[78%] overflow-hidden rounded-[16px] bg-white shadow-soft">
+            <div
+              className={`max-w-[85%] overflow-hidden rounded-[18px] rounded-bl-md shadow-soft ${
+                bubble.isError ? "bg-[#FFF5F5] ring-1 ring-[#FFCDD2]" : "bg-white"
+              }`}
+            >
               <div className="px-3.5 py-3">
-                <p className="text-[14px] leading-6 text-[#333]">{bubble.text}</p>
-                <div className="mt-2 flex gap-3 text-icon-blue">
-                  <SpeakButton text={bubble.text} size={18} />
+                <p className="whitespace-pre-wrap text-[14px] leading-6 text-[#2F343A]">{bubble.text}</p>
+                {bubble.isError ? (
                   <button
                     type="button"
-                    aria-label="Translate"
-                    aria-busy={bubble.translating || undefined}
-                    disabled={bubble.translating}
-                    onClick={() => {
-                      void (async () => {
-                        const opening = !bubble.showTranslation;
-                        setBubbles((items) =>
-                          items.map((item) =>
-                            item.id === bubble.id
-                              ? {
-                                  ...item,
-                                  showTranslation: !item.showTranslation,
-                                  translating: opening && !item.translation,
-                                }
-                              : item,
-                          ),
-                        );
-                        if (!opening || bubble.translation || bubble.translating) return;
-                        const translation = await translateBubble(bubble.text);
-                        setBubbles((items) =>
-                          items.map((item) =>
-                            item.id === bubble.id
-                              ? { ...item, translation, translating: false }
-                              : item,
-                          ),
-                        );
-                      })();
-                    }}
-                    className="flex h-[18px] w-[18px] items-center justify-center transition active:scale-85 disabled:opacity-70"
+                    onClick={() => void retryLast()}
+                    className="mt-2 text-[12px] font-semibold text-[#00AEEF]"
                   >
-                    {bubble.translating ? (
-                      <LoaderCircle size={18} strokeWidth={2} className="animate-spin text-[#64B5F6]" />
-                    ) : (
-                      <Languages size={18} />
-                    )}
+                    {tr ? "Tekrar dene" : "Retry"}
                   </button>
-                </div>
+                ) : (
+                  <div className="mt-2 flex gap-3 text-icon-blue">
+                    <SpeakButton text={bubble.text} size={18} />
+                    <button
+                      type="button"
+                      aria-label="Translate"
+                      aria-busy={bubble.translating || undefined}
+                      disabled={bubble.translating}
+                      onClick={() => {
+                        void (async () => {
+                          const opening = !bubble.showTranslation;
+                          setBubbles((items) =>
+                            items.map((item) =>
+                              item.id === bubble.id
+                                ? {
+                                    ...item,
+                                    showTranslation: !item.showTranslation,
+                                    translating: opening && !item.translation,
+                                  }
+                                : item,
+                            ),
+                          );
+                          if (!opening || bubble.translation || bubble.translating) return;
+                          const translation = await translateBubble(bubble.text);
+                          setBubbles((items) =>
+                            items.map((item) =>
+                              item.id === bubble.id
+                                ? { ...item, translation, translating: false }
+                                : item,
+                            ),
+                          );
+                        })();
+                      }}
+                      className="flex h-[18px] w-[18px] items-center justify-center transition active:scale-85 disabled:opacity-70"
+                    >
+                      {bubble.translating ? (
+                        <LoaderCircle size={18} strokeWidth={2} className="animate-spin text-[#64B5F6]" />
+                      ) : (
+                        <Languages size={18} />
+                      )}
+                    </button>
+                  </div>
+                )}
               </div>
-              {bubble.showTranslation && !bubble.translating && (
-                <div className="border-t border-[#E3F2FD] bg-[#F5FAFF] px-3.5 py-2.5 text-[13px] text-[#555]">
-                  {bubble.translation || (language === "tr" ? "Çeviri bulunamadı." : "No translation.")}
+              {bubble.showTranslation && !bubble.translating && !bubble.isError && (
+                <div className="border-t border-[#E3F2FD] bg-[#F5FAFF] px-3.5 py-2.5 text-[13px] leading-5 text-[#555]">
+                  {bubble.translation || (tr ? "Çeviri bulunamadı." : "No translation.")}
                 </div>
               )}
             </div>
           </div>
-        )
-      ))}
+        ),
+      )}
+
+      {loading && (
+        <div className="flex items-start gap-2">
+          <MammothAvatar />
+          <div className="flex items-center gap-2 rounded-[18px] bg-white px-4 py-3 text-[13px] text-[#8A9199] shadow-soft">
+            <LoaderCircle size={16} className="animate-spin text-[#00AEEF]" />
+            {tr ? "Yanıt geliyor…" : "Thinking…"}
+          </div>
+        </div>
+      )}
     </PracticeChatShell>
   );
 }

@@ -1,34 +1,37 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
 const KEY = "cyllene-boot-splash-seen-v2";
 const HOLD_MS = 1900;
 const FADE_MS = 500;
 
+type Phase = "show" | "out" | "gone";
+
 /**
- * Fades out the typographic #boot-splash after a short beat.
- * Does not alter PWA install flow beyond paint-only overlay.
+ * React-owned splash only. Never mutate/remove layout DOM from outside —
+ * that caused insertBefore/removeChild NotFoundError.
  */
-export function BootSplashController() {
+export function BootSplash() {
+  const [phase, setPhase] = useState<Phase>("show");
+
   useEffect(() => {
-    const el = document.getElementById("boot-splash");
-    if (!el) return;
+    let fadeTimer = 0;
+    let goneTimer = 0;
 
     try {
       if (window.sessionStorage.getItem(KEY) === "1") {
-        el.remove();
+        setPhase("gone");
         return;
       }
     } catch {
       /* private mode */
     }
 
-    el.classList.add("boot-splash-ready");
-    const fadeTimer = window.setTimeout(() => {
-      el.classList.add("boot-splash-out");
-      window.setTimeout(() => {
-        el.remove();
+    fadeTimer = window.setTimeout(() => {
+      setPhase("out");
+      goneTimer = window.setTimeout(() => {
+        setPhase("gone");
         try {
           window.sessionStorage.setItem(KEY, "1");
         } catch {
@@ -37,8 +40,25 @@ export function BootSplashController() {
       }, FADE_MS);
     }, HOLD_MS);
 
-    return () => window.clearTimeout(fadeTimer);
+    return () => {
+      window.clearTimeout(fadeTimer);
+      window.clearTimeout(goneTimer);
+    };
   }, []);
 
-  return null;
+  if (phase === "gone") return null;
+
+  return (
+    <div
+      id="boot-splash"
+      aria-hidden="true"
+      className={phase === "out" ? "boot-splash-ready boot-splash-out" : "boot-splash-ready"}
+    >
+      <p className="boot-splash-by">
+        <span className="boot-splash-by-prefix">by</span>
+        <span className="boot-splash-by-name">Cyllene Tech</span>
+      </p>
+      <span className="boot-splash-line" />
+    </div>
+  );
 }

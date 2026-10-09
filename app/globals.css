@@ -51,7 +51,7 @@ button, input, textarea { font: inherit; }
 }
 .scrollbar-none::-webkit-scrollbar { display: none; }
 
-/* Cold-start splash — typographic only; removed by BootSplashController. */
+/* Cold-start splash — typographic only; hide via class (never DOM remove — React owns this node). */
 #boot-splash {
   position: fixed;
   inset: 0;
@@ -68,6 +68,9 @@ button, input, textarea { font: inherit; }
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
+}
+#boot-splash.boot-splash-gone {
+  display: none;
 }
 #boot-splash .boot-splash-by {
   margin: 0;

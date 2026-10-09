@@ -3,7 +3,7 @@ import { Roboto } from "next/font/google";
 import "./globals.css";
 import { ThemeProvider } from "@/components/theme-provider";
 import { PwaUpdater } from "@/components/pwa-updater";
-import { BootSplashController } from "@/components/boot-splash";
+import { BootSplash } from "@/components/boot-splash";
 
 const roboto = Roboto({
   subsets: ["latin", "latin-ext"],
@@ -64,20 +64,8 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         />
       </head>
       <body className="font-sans" style={{ background: "#F5F7FA" }}>
-        {/* First paint: minimal typographic splash only */}
-        <div id="boot-splash" aria-hidden="true">
-          <p className="boot-splash-by">
-            <span className="boot-splash-by-prefix">by</span>
-            <span className="boot-splash-by-name">Cyllene Tech</span>
-          </p>
-          <span className="boot-splash-line" />
-        </div>
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `(function(){try{var k="cyllene-boot-splash-seen-v2";var e=document.getElementById("boot-splash");if(!e)return;if(sessionStorage.getItem(k)==="1"){e.remove();return;}requestAnimationFrame(function(){e.classList.add("boot-splash-ready");});}catch(t){}})();`,
-          }}
-        />
-        <BootSplashController />
+        {/* Splash is React-owned only — no static HTML / no classList/remove on body children */}
+        <BootSplash />
         <ThemeProvider>{children}</ThemeProvider>
         <PwaUpdater />
       </body>
