@@ -11,8 +11,8 @@ let audioUnlocked = false;
 const audioUrlCache = new Map<string, string>();
 const inflight = new Map<string, Promise<string | null>>();
 const MAX_AUDIO_CACHE = 80;
-const SPEECH_VERSION = "v14-andrew";
-const FETCH_TIMEOUT_MS = 12_000;
+const SPEECH_VERSION = "v15-andrew-stable";
+const FETCH_TIMEOUT_MS = 14_000;
 const SILENT_WAV =
   "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
 
@@ -168,14 +168,31 @@ export function unlockSpeech() {
 
 function stopAll() {
   if (typeof window === "undefined") return;
-  if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+  if ("speechSynthesis" in window) {
+    try {
+      window.speechSynthesis.cancel();
+    } catch {
+      /* ignore */
+    }
+  }
   if (currentAudio) {
-    currentAudio.pause();
-    try { currentAudio.src = ""; } catch { /* ignore */ }
+    const audio = currentAudio;
     currentAudio = null;
+    audio.onended = null;
+    audio.onerror = null;
+    try {
+      audio.pause();
+    } catch {
+      /* ignore */
+    }
+    // Don't clear src — on some Android WebViews that glitches the next play into choppy audio.
   }
   if (currentBufferSource) {
-    try { currentBufferSource.stop(); } catch { /* ignore */ }
+    try {
+      currentBufferSource.stop();
+    } catch {
+      /* ignore */
+    }
     currentBufferSource = null;
   }
 }
@@ -198,11 +215,16 @@ function speakBrowserFallback(value: string, options?: { lang?: string; rate?: n
   return true;
 }
 
-function playbackRate(options?: { rate?: number }) {
+/** Neural audio already baked at Edge rate — keep element rate at 1 to avoid MP3 stretch stutter. */
+function playbackRate(_options?: { rate?: number }) {
+  return 1;
+}
+
+function edgeRateParam(options?: { rate?: number }) {
   const settings = readLearnOptions();
   const requested = options?.rate ?? (settings.slowAudio ? 0.65 : 0.92);
-  const scaled = requested / 0.92;
-  return Math.min(1.25, Math.max(0.5, Math.round(scaled * 100) / 100));
+  if (requested <= 0.75 || settings.slowAudio) return "slow";
+  return "-8%";
 }
 
 function playBlobUrl(
@@ -214,7 +236,7 @@ function playBlobUrl(
 ) {
   const audio = new Audio(url);
   audio.preload = "auto";
-  audio.playbackRate = playbackRate(options);
+  audio.playbackRate = 1;
   currentAudio = audio;
   audio.onended = () => {
     if (currentAudio === audio) currentAudio = null;
@@ -251,12 +273,17 @@ function resolveAccent(options?: { lang?: string }): Accent {
   return settings.accent === "UK" ? "UK" : "US";
 }
 
-function cacheKeyFor(value: string, accent: Accent) {
-  return `${SPEECH_VERSION}|${accent}|${value}`;
+function cacheKeyFor(value: string, accent: Accent, rateKey: string) {
+  return `${SPEECH_VERSION}|${accent}|${rateKey}|${value}`;
 }
 
-function speechUrl(value: string, accent: Accent) {
-  const params = new URLSearchParams({ text: value, accent, v: SPEECH_VERSION });
+function speechUrl(value: string, accent: Accent, rateKey: string) {
+  const params = new URLSearchParams({
+    text: value,
+    accent,
+    rate: rateKey,
+    v: SPEECH_VERSION,
+  });
   return `/api/speech?${params.toString()}`;
 }
 
@@ -267,8 +294,13 @@ function isAudioBlob(blob: Blob, contentType: string) {
   return blob.size >= 800;
 }
 
-async function fetchNeuralUrl(value: string, accent: Accent): Promise<string | null> {
-  const key = cacheKeyFor(value, accent);
+async function fetchNeuralUrl(
+  value: string,
+  accent: Accent,
+  options?: { rate?: number },
+): Promise<string | null> {
+  const rateKey = edgeRateParam(options);
+  const key = cacheKeyFor(value, accent, rateKey);
   const hit = audioUrlCache.get(key);
   if (hit) return hit;
 
@@ -279,8 +311,8 @@ async function fetchNeuralUrl(value: string, accent: Accent): Promise<string | n
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
     try {
-      const response = await fetch(speechUrl(value, accent), {
-        cache: "no-store",
+      const response = await fetch(speechUrl(value, accent, rateKey), {
+        cache: "force-cache",
         signal: controller.signal,
       });
       if (!response.ok) return null;
@@ -302,19 +334,24 @@ async function fetchNeuralUrl(value: string, accent: Accent): Promise<string | n
   return work;
 }
 
-export function prefetchSpeech(rawValue: string, options?: { lang?: string }) {
+export function prefetchSpeech(rawValue: string, options?: { lang?: string; rate?: number }) {
   const value = spokenText(rawValue || "");
   if (!value || typeof window === "undefined") return Promise.resolve(null);
   const settings = readLearnOptions();
   if (!settings.sound) return Promise.resolve(null);
-  return fetchNeuralUrl(value, resolveAccent(options));
+  return fetchNeuralUrl(value, resolveAccent(options), options);
 }
 
-export async function prefetchSpeechQueue(rawValues: string[], options?: { lang?: string }) {
+export async function prefetchSpeechQueue(
+  rawValues: string[],
+  options?: { lang?: string; rate?: number },
+) {
   const unique = [...new Set(rawValues.map(spokenText).filter(Boolean))];
   if (!unique.length) return;
-  await prefetchSpeech(unique[0], options);
-  void Promise.all(unique.slice(1).map((value) => prefetchSpeech(value, options)));
+  // Sequential warm-up — parallel Edge streams used to interleave and stutter.
+  for (const value of unique) {
+    await prefetchSpeech(value, options);
+  }
 }
 
 function playBlobUrlAwait(
@@ -331,6 +368,7 @@ function playBlobUrlAwait(
     }
     const audio = new Audio(url);
     audio.preload = "auto";
+    // Keep 1.0 — rate is applied in Edge TTS. Stretching MP3 on mobile sounds choppy.
     audio.playbackRate = playbackRate(options);
     currentAudio = audio;
     const finish = () => {
@@ -342,10 +380,28 @@ function playBlobUrlAwait(
       finish();
       if (token === speakToken) speakBrowserFallback(value, options, accent);
     };
-    void audio.play().catch(() => {
-      finish();
-      if (token === speakToken) speakBrowserFallback(value, options, accent);
-    });
+    const start = () => {
+      void audio.play().catch(() => {
+        finish();
+        if (token === speakToken) speakBrowserFallback(value, options, accent);
+      });
+    };
+    if (audio.readyState >= 3) start();
+    else {
+      audio.oncanplaythrough = () => {
+        audio.oncanplaythrough = null;
+        if (token !== speakToken) {
+          finish();
+          return;
+        }
+        start();
+      };
+      audio.load();
+      window.setTimeout(() => {
+        if (token !== speakToken) return;
+        if (currentAudio === audio && audio.paused) start();
+      }, 400);
+    }
   });
 }
 
@@ -482,14 +538,15 @@ async function speakSegment(
   tight = false,
 ) {
   if (!value || token !== speakToken) return;
-  const cached = audioUrlCache.get(cacheKeyFor(value, accent || resolveAccent(options)));
   const resolvedAccent = accent || resolveAccent(options);
+  const rateKey = edgeRateParam(options);
+  const cached = audioUrlCache.get(cacheKeyFor(value, resolvedAccent, rateKey));
   const play = tight ? playBlobUrlTight : playBlobUrlAwait;
   if (cached) {
     await play(cached, token, value, options, resolvedAccent);
     return;
   }
-  const url = await fetchNeuralUrl(value, resolvedAccent);
+  const url = await fetchNeuralUrl(value, resolvedAccent, options);
   if (token !== speakToken) return;
   if (url) {
     await play(url, token, value, options, resolvedAccent);

@@ -12,9 +12,12 @@ const VOICES = {
 
 const audioCache = new Map<string, { bytes: Buffer; at: number }>();
 const pending = new Map<string, Promise<Buffer>>();
+/** One in-flight Edge stream per voice — concurrent toStream corrupts audio (choppy/stutter). */
+const voiceQueues = new Map<string, Promise<unknown>>();
 const CACHE_TTL_MS = 1000 * 60 * 60 * 6;
 const MAX_ENTRIES = 80;
-const SYNTH_TIMEOUT_MS = 8_000;
+const SYNTH_TIMEOUT_MS = 10_000;
+const MIN_AUDIO_BYTES = 600;
 
 /** Keep one live Edge socket per voice — setMetadata alone is ~5s cold. */
 const clients = new Map<string, MsEdgeTTS>();
@@ -23,9 +26,18 @@ const clientReady = new Map<string, Promise<MsEdgeTTS>>();
 function streamToBuffer(stream: NodeJS.ReadableStream): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
-    stream.on("data", (chunk) => chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)));
-    stream.on("end", () => resolve(Buffer.concat(chunks)));
-    stream.on("error", reject);
+    let settled = false;
+    const finish = (err?: Error) => {
+      if (settled) return;
+      settled = true;
+      if (err) reject(err);
+      else resolve(Buffer.concat(chunks));
+    };
+    stream.on("data", (chunk) => {
+      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+    });
+    stream.on("end", () => finish());
+    stream.on("error", (err) => finish(err instanceof Error ? err : new Error(String(err))));
   });
 }
 
@@ -52,6 +64,19 @@ function remember(key: string, bytes: Buffer) {
     if (!first) break;
     audioCache.delete(first);
   }
+}
+
+function enqueueVoice<T>(voice: string, work: () => Promise<T>): Promise<T> {
+  const prev = voiceQueues.get(voice) ?? Promise.resolve();
+  const run = prev.then(work, work);
+  voiceQueues.set(
+    voice,
+    run.then(
+      () => undefined,
+      () => undefined,
+    ),
+  );
+  return run;
 }
 
 async function getClient(voice: string): Promise<MsEdgeTTS> {
@@ -83,21 +108,50 @@ async function resetClient(voice: string) {
   clients.delete(voice);
   clientReady.delete(voice);
   if (current) {
-    try { current.close(); } catch { /* ignore */ }
+    try {
+      current.close();
+    } catch {
+      /* ignore */
+    }
   }
 }
 
-async function synthesize(text: string, voice: string): Promise<Buffer> {
-  try {
-    const tts = await getClient(voice);
-    const { audioStream } = tts.toStream(text, { rate: "-8%", pitch: "default" });
-    const audio = await withTimeout(streamToBuffer(audioStream), SYNTH_TIMEOUT_MS, "TTS");
-    if (!audio.length) throw new Error("Empty audio");
-    return audio;
-  } catch (error) {
-    await resetClient(voice);
-    throw error;
+/** Map client playback intent into Edge SSML rate (avoid HTMLAudio playbackRate stretch). */
+function resolveEdgeRate(raw: string | null): string {
+  const value = (raw || "").trim();
+  if (!value) return "-8%";
+  if (value === "slow") return "-30%";
+  if (/^[+-]?\d+%$/.test(value)) return value;
+  const num = Number(value);
+  if (Number.isFinite(num) && num > 0 && num <= 1.5) {
+    const pct = Math.round((num - 1) * 100);
+    return `${pct > 0 ? "+" : ""}${pct}%`;
   }
+  return "-8%";
+}
+
+async function synthesizeOnce(text: string, voice: string, rate: string): Promise<Buffer> {
+  const tts = await getClient(voice);
+  const { audioStream } = tts.toStream(text, { rate, pitch: "default" });
+  const audio = await withTimeout(streamToBuffer(audioStream), SYNTH_TIMEOUT_MS, "TTS");
+  if (audio.length < MIN_AUDIO_BYTES) throw new Error("Empty/short audio");
+  return audio;
+}
+
+async function synthesize(text: string, voice: string, rate: string): Promise<Buffer> {
+  return enqueueVoice(voice, async () => {
+    try {
+      return await synthesizeOnce(text, voice, rate);
+    } catch (first) {
+      await resetClient(voice);
+      try {
+        return await synthesizeOnce(text, voice, rate);
+      } catch {
+        await resetClient(voice);
+        throw first;
+      }
+    }
+  });
 }
 
 function audioResponse(bytes: Buffer, cacheState: "hit" | "miss" | "shared") {
@@ -119,8 +173,9 @@ export async function GET(request: Request) {
     if (!text) return NextResponse.json({ error: "Missing text" }, { status: 400 });
 
     const accent = searchParams.get("accent") === "UK" ? "UK" : "US";
+    const rate = resolveEdgeRate(searchParams.get("rate"));
     const voice = VOICES[accent];
-    const cacheKey = `${accent}|48|-8|${text}`;
+    const cacheKey = `${accent}|48|${rate}|${text}`;
     const cached = audioCache.get(cacheKey);
     if (cached && Date.now() - cached.at < CACHE_TTL_MS) {
       return audioResponse(cached.bytes, "hit");
@@ -129,7 +184,7 @@ export async function GET(request: Request) {
     const existing = pending.get(cacheKey);
     if (existing) return audioResponse(await existing, "shared");
 
-    const work = synthesize(text, voice)
+    const work = synthesize(text, voice, rate)
       .then((audio) => {
         remember(cacheKey, audio);
         return audio;
