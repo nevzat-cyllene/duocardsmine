@@ -1,5 +1,5 @@
 ﻿/* CylleneCards SW — installable pattern from last solid deploy (c903d98). */
-const CACHE_NAME = "cyllenecards-shell-v18";
+const CACHE_NAME = "cyllenecards-shell-v19";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(self.skipWaiting());

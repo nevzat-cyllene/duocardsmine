@@ -1,13 +1,19 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Settings2, ShieldCheck } from "lucide-react";
+import { Download, Settings2, ShieldCheck } from "lucide-react";
 import { LogoutButton } from "@/components/logout-button";
 import { useLanguage } from "@/components/language-provider";
 import { AppLogo } from "@/components/app-logo";
+import { useSaveToast } from "@/components/save-toast";
 import { createClient } from "@/lib/supabase/browser";
 import { resolvePlan } from "@/lib/premium";
 import { t } from "@/lib/i18n";
+
+type BeforeInstallPromptEvent = Event & {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
+};
 
 type ProfileData = {
   email: string | null;
@@ -19,7 +25,10 @@ type ProfileData = {
 
 export function ProfileView({ profile: initial = null }: { profile?: ProfileData | null }) {
   const { language, nativeLanguage, targetLanguage } = useLanguage();
+  const { flash } = useSaveToast();
   const tr = language === "tr";
+  const [canInstall, setCanInstall] = useState(false);
+  const [isApp, setIsApp] = useState(false);
   const [profile, setProfile] = useState<ProfileData>(
     initial || {
       email: null,
@@ -29,6 +38,22 @@ export function ProfileView({ profile: initial = null }: { profile?: ProfileData
       cefrLevel: "B1",
     },
   );
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const standalone =
+      window.matchMedia("(display-mode: standalone)").matches ||
+      Boolean((navigator as Navigator & { standalone?: boolean }).standalone);
+    setIsApp(standalone);
+    const sync = () => setCanInstall(Boolean(window.__cylleneBip) && !standalone);
+    sync();
+    window.addEventListener("beforeinstallprompt", sync);
+    const id = window.setInterval(sync, 1000);
+    return () => {
+      window.removeEventListener("beforeinstallprompt", sync);
+      window.clearInterval(id);
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -113,6 +138,50 @@ export function ProfileView({ profile: initial = null }: { profile?: ProfileData
         </div>
       </div>
       <div className="space-y-2">
+        {!isApp ? (
+          <button
+            type="button"
+            className="app-card flex w-full items-center gap-3 p-4 text-left transition active:scale-[0.99]"
+            onClick={() => {
+              void (async () => {
+                const bip = window.__cylleneBip as BeforeInstallPromptEvent | null | undefined;
+                if (!bip) {
+                  flash(
+                    tr
+                      ? "Chrome menüsünden ‘Uygulamayı yükle / Install app’ seç. (iPhone: Paylaş → Ana Ekrana Ekle)"
+                      : "Use Chrome menu → Install app. (iPhone: Share → Add to Home Screen)",
+                  );
+                  return;
+                }
+                try {
+                  await bip.prompt();
+                  const choice = await bip.userChoice;
+                  if (choice.outcome === "accepted") {
+                    setIsApp(true);
+                    setCanInstall(false);
+                    window.__cylleneBip = null;
+                  }
+                } catch {
+                  flash(tr ? "Yükleme başlatılamadı." : "Could not start install.");
+                }
+              })();
+            }}
+          >
+            <Download className="text-[#1565C0]" size={20} />
+            <div>
+              <p className="font-medium">{tr ? "Uygulamayı yükle" : "Install app"}</p>
+              <p className="text-sm text-muted">
+                {canInstall
+                  ? tr
+                    ? "Ana ekrana kısayol — çevrimdışı hazır"
+                    : "Home-screen shortcut — offline ready"
+                  : tr
+                    ? "Tarayıcıdan yükle / Ana Ekrana Ekle"
+                    : "Install from browser / Add to Home Screen"}
+              </p>
+            </div>
+          </button>
+        ) : null}
         <div className="app-card flex items-center gap-3 p-4">
           <ShieldCheck className="text-accent" size={20} />
           <div>

@@ -13,13 +13,28 @@ declare global {
   }
 }
 
-/** Stable URL (no query) — Chrome matches SW to start_url. */
+/** Stable URL (no query) — Chrome matches SW scope to start_url. */
 const SW_URL = "/pwa-sw.js";
+const SW_BOOT_KEY = "cyllene-sw-boot-reload";
+
+function isStandalone(): boolean {
+  if (typeof window === "undefined") return false;
+  return (
+    window.matchMedia("(display-mode: standalone)").matches ||
+    Boolean((navigator as Navigator & { standalone?: boolean }).standalone)
+  );
+}
+
+function readDeferred(): BeforeInstallPromptEvent | null {
+  if (typeof window === "undefined") return null;
+  return window.__cylleneBip || null;
+}
 
 /**
- * Installable SW + in-app install button.
- * BIP is also captured early in layout <head> → window.__cylleneBip (event can fire before React).
- * Soft SW updates only — no hard reload races.
+ * Installable PWA:
+ * 1) Register stable /pwa-sw.js
+ * 2) One-time reload when SW first takes control (BIP needs a controlled page)
+ * 3) Show “Uygulamayı yükle” when beforeinstallprompt is available
  */
 export function PwaUpdater() {
   const [installEvent, setInstallEvent] = useState<BeforeInstallPromptEvent | null>(null);
@@ -28,35 +43,45 @@ export function PwaUpdater() {
   useEffect(() => {
     if (typeof window === "undefined") return;
 
-    const standalone =
-      window.matchMedia("(display-mode: standalone)").matches ||
-      Boolean((navigator as Navigator & { standalone?: boolean }).standalone);
-    if (standalone) {
+    if (isStandalone()) {
       setInstalled(true);
       return;
     }
 
-    // Pick up BIP that fired before hydration.
-    if (window.__cylleneBip) {
-      setInstallEvent(window.__cylleneBip);
-    }
+    const adopt = (event: BeforeInstallPromptEvent | null) => {
+      if (!event) return;
+      window.__cylleneBip = event;
+      setInstallEvent(event);
+    };
+
+    adopt(readDeferred());
 
     function onBip(event: Event) {
       event.preventDefault();
-      const bip = event as BeforeInstallPromptEvent;
-      window.__cylleneBip = bip;
-      setInstallEvent(bip);
+      adopt(event as BeforeInstallPromptEvent);
     }
     function onInstalled() {
       setInstalled(true);
       setInstallEvent(null);
       window.__cylleneBip = null;
     }
+
     window.addEventListener("beforeinstallprompt", onBip);
     window.addEventListener("appinstalled", onInstalled);
 
+    // Poll briefly — BIP sometimes lands after SW claims.
+    const poll = window.setInterval(() => {
+      const deferred = readDeferred();
+      if (deferred) {
+        adopt(deferred);
+        window.clearInterval(poll);
+      }
+    }, 800);
+    window.setTimeout(() => window.clearInterval(poll), 12_000);
+
     if (!("serviceWorker" in navigator)) {
       return () => {
+        window.clearInterval(poll);
         window.removeEventListener("beforeinstallprompt", onBip);
         window.removeEventListener("appinstalled", onInstalled);
       };
@@ -74,7 +99,9 @@ export function PwaUpdater() {
               reg.waiting?.scriptURL ||
               reg.installing?.scriptURL ||
               "";
+            // Drop legacy / broken registrations (query-busted SW breaks install).
             if (
+              !script ||
               script.includes("/sw.js") ||
               script.includes("/api/pwa-sw") ||
               (script.includes("/pwa-sw.js") && script.includes("?"))
@@ -105,6 +132,24 @@ export function PwaUpdater() {
           });
         });
 
+        // First visit: SW must control the page before Chrome fires BIP.
+        // Only reload once per tab session — avoids the old hard-reload race loop.
+        if (!navigator.serviceWorker.controller && !sessionStorage.getItem(SW_BOOT_KEY)) {
+          const onController = () => {
+            sessionStorage.setItem(SW_BOOT_KEY, "1");
+            window.location.reload();
+          };
+          navigator.serviceWorker.addEventListener("controllerchange", onController, {
+            once: true,
+          });
+          // If claim is slow, still try after activate.
+          window.setTimeout(() => {
+            if (!navigator.serviceWorker.controller && !sessionStorage.getItem(SW_BOOT_KEY)) {
+              registration.active?.postMessage("SKIP_WAITING");
+            }
+          }, 1500);
+        }
+
         const softUpdate = () => {
           void registration.update().catch(() => undefined);
         };
@@ -125,6 +170,7 @@ export function PwaUpdater() {
     return () => {
       cancelled = true;
       cleanup?.();
+      window.clearInterval(poll);
       window.removeEventListener("beforeinstallprompt", onBip);
       window.removeEventListener("appinstalled", onInstalled);
     };
@@ -139,11 +185,14 @@ export function PwaUpdater() {
         className="pointer-events-auto flex items-center gap-2 rounded-full bg-[#1565C0] px-5 py-3 text-[14px] font-bold text-white shadow-lg transition active:scale-[.98]"
         onClick={() => {
           void (async () => {
-            await installEvent.prompt();
-            const choice = await installEvent.userChoice;
-            if (choice.outcome === "accepted") setInstalled(true);
-            setInstallEvent(null);
-            window.__cylleneBip = null;
+            try {
+              await installEvent.prompt();
+              const choice = await installEvent.userChoice;
+              if (choice.outcome === "accepted") setInstalled(true);
+            } finally {
+              setInstallEvent(null);
+              window.__cylleneBip = null;
+            }
           })();
         }}
       >
