@@ -12,7 +12,13 @@ export const APP_LANGUAGE_LABELS: Record<
   de: { tr: "Almanca", en: "German", ku: "Almanî", flag: "🇩🇪" },
   es: { tr: "İspanyolca", en: "Spanish", ku: "Spanî", flag: "🇪🇸" },
   fr: { tr: "Fransızca", en: "French", ku: "Fransizî", flag: "🇫🇷" },
-  ku: { tr: "Kürtçe", en: "Kurdish", ku: "Kurdî", flag: "☀️" },
+  ku: {
+    tr: "Kürtçe",
+    en: "Kurdish",
+    ku: "Kurdî",
+    // Kurdistan Regional Government flag (not a Unicode emoji).
+    flag: "/flags/kurdistan.svg",
+  },
 };
 
 export const UI_LANGUAGE_OPTIONS: Array<{ code: UiLanguage; label: string }> = [

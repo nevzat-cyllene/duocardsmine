@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronLeft, LoaderCircle } from "lucide-react";
 import { useLanguage, type AppLanguage, type UiLanguage } from "@/components/language-provider";
+import { LanguageFlag } from "@/components/language-flag";
 import { useSaveToast } from "@/components/save-toast";
 import { t } from "@/lib/i18n";
 import {
@@ -99,7 +100,7 @@ export default function LanguageSettingsPage() {
                 native === item.code ? "border-accent bg-accent/10" : "border-border"
               }`}
             >
-              <span className="text-lg">{item.flag}</span>
+              <LanguageFlag flag={item.flag} alt={appLanguageLabel(item.code, language)} size={18} />
               <span className="font-medium">{appLanguageLabel(item.code, language)}</span>
             </button>
           ))}
@@ -118,7 +119,7 @@ export default function LanguageSettingsPage() {
                 target === item.code ? "border-accent bg-accent/10" : "border-border"
               }`}
             >
-              <span className="text-lg">{item.flag}</span>
+              <LanguageFlag flag={item.flag} alt={appLanguageLabel(item.code, language)} size={18} />
               <span className="font-medium">{appLanguageLabel(item.code, language)}</span>
             </button>
           ))}

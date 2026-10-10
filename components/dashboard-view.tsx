@@ -10,6 +10,7 @@ import { AppWordmark } from "@/components/app-logo";
 import { StatsPanel } from "@/components/stats-panel";
 import { useTheme } from "next-themes";
 import { t } from "@/lib/i18n";
+import { LanguageFlag } from "@/components/language-flag";
 import { APP_LANGUAGE_LABELS, appLanguageLabel } from "@/lib/language-labels";
 import type { AppLanguage } from "@/components/language-provider";
 import type { ActivityStats } from "@/lib/activity-stats";
@@ -105,12 +106,16 @@ export function DashboardView({
             className="flex items-center gap-1.5 text-[17px] font-medium text-foreground"
             aria-expanded={langOpen}
           >
-            <span className="text-lg leading-none">
-              {APP_LANGUAGE_LABELS[targetLanguage as AppLanguage]?.flag || "🏳️"}
-            </span>
-            <span className="text-lg leading-none">
-              {APP_LANGUAGE_LABELS[nativeLanguage as AppLanguage]?.flag || "🏳️"}
-            </span>
+            <LanguageFlag
+              flag={APP_LANGUAGE_LABELS[targetLanguage as AppLanguage]?.flag || "🏳️"}
+              alt={targetLabel}
+              size={18}
+            />
+            <LanguageFlag
+              flag={APP_LANGUAGE_LABELS[nativeLanguage as AppLanguage]?.flag || "🏳️"}
+              alt={nativeLabel}
+              size={18}
+            />
             <span className="ml-0.5">{targetLabel}</span>
             <ChevronDown size={16} className={`text-muted transition ${langOpen ? "rotate-180" : ""}`} />
           </button>
