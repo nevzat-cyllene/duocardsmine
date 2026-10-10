@@ -1,19 +1,4 @@
-/**
- * Support routing only — never render these values in the UI.
- * Buttons open WhatsApp / mail clients with a prefilled message.
- */
-const SUPPORT_WHATSAPP_E164 = "905526622895";
-const SUPPORT_EMAIL = "nevzatkyak5@gmail.com";
-
 export type SupportKind = "complaint" | "suggestion" | "request" | "wrong_definition";
-
-export function whatsappSupportUrl(text: string) {
-  return `https://wa.me/${SUPPORT_WHATSAPP_E164}?text=${encodeURIComponent(text)}`;
-}
-
-export function mailtoSupportUrl(subject: string, body: string) {
-  return `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-}
 
 export function buildSupportMessage(input: {
   kind: SupportKind;
@@ -23,6 +8,7 @@ export function buildSupportMessage(input: {
   uiLanguage?: string;
   studyLanguage?: string;
   nativeLanguage?: string;
+  userEmail?: string | null;
 }) {
   const kindLabel =
     input.kind === "complaint"
@@ -40,6 +26,7 @@ export function buildSupportMessage(input: {
   ];
   if (input.word?.trim()) lines.push("", `Kelime: ${input.word.trim()}`);
   if (input.definition?.trim()) lines.push(`Gösterilen tanım: ${input.definition.trim()}`);
+  if (input.userEmail?.trim()) lines.push("", `Kullanıcı: ${input.userEmail.trim()}`);
   const meta = [
     input.uiLanguage && `UI: ${input.uiLanguage}`,
     input.nativeLanguage && `Ana dil: ${input.nativeLanguage}`,
@@ -47,6 +34,6 @@ export function buildSupportMessage(input: {
   ]
     .filter(Boolean)
     .join(" · ");
-  if (meta) lines.push("", meta);
+  if (meta) lines.push(meta);
   return lines.join("\n");
 }

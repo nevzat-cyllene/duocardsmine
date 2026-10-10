@@ -597,19 +597,44 @@ const messages = {
     ku: "Xeta piştgiriya pêşîn",
   },
   premiumUpsellFootnote: {
-    tr: "Butona basınca mesajın hazır açılır — aynı gün dönüş yapıyoruz.",
-    en: "Tap a button and your message opens ready — we reply the same day.",
-    ku: "Bişkojê bitikîne, peyama te amade vedibe — em heman rojê bersiv didin.",
+    tr: "İsteğini uygulamadan yaz; biz arka planda alıyoruz — aynı gün dönüş.",
+    en: "Write your request in the app; we receive it in the background — same-day reply.",
+    ku: "Daxwaza xwe di sepanê de binivîse; em li paşê distînin — bersiva heman rojê.",
   },
-  supportSendWhatsApp: {
-    tr: "WhatsApp ile gönder",
-    en: "Send via WhatsApp",
-    ku: "Bi WhatsAppê bişîne",
+  premiumRequestCta: {
+    tr: "Premium talebi yaz",
+    en: "Write a Premium request",
+    ku: "Daxwaza Premium binivîse",
   },
-  supportSendEmail: {
-    tr: "E-posta ile gönder",
-    en: "Send via email",
-    ku: "Bi e-nameyê bişîne",
+  supportSubmit: {
+    tr: "Gönder",
+    en: "Send",
+    ku: "Bişîne",
+  },
+  supportSending: {
+    tr: "Gönderiliyor…",
+    en: "Sending…",
+    ku: "Tê şandin…",
+  },
+  supportSendFailed: {
+    tr: "Mesaj iletilemedi. Biraz sonra tekrar dene.",
+    en: "Could not deliver the message. Try again shortly.",
+    ku: "Peyam nehat gihandin. Piçekî şûnda dîsa biceribîne.",
+  },
+  supportSentTitle: {
+    tr: "Mesajın bize ulaştı",
+    en: "Your message reached us",
+    ku: "Peyama te gihîşt me",
+  },
+  supportSentBody: {
+    tr: "Teşekkürler. En kısa sürede dönüş yapacağız.",
+    en: "Thank you. We’ll get back to you as soon as we can.",
+    ku: "Spas. Em ê di demeke kin de bersiv bidin.",
+  },
+  supportClose: {
+    tr: "Tamam",
+    en: "Done",
+    ku: "Baş e",
   },
   supportEyebrow: {
     tr: "DESTEK",
@@ -667,9 +692,9 @@ const messages = {
     ku: "(Peyam vala ma)",
   },
   supportFootnote: {
-    tr: "Gönder’e basınca uygulama seni doğrudan ilgili kanala yönlendirir; numara veya adres ekranda görünmez.",
-    en: "Send opens the channel directly — no phone or address is shown on screen.",
-    ku: "Bişîne dikşîne te rasterast ber bi kanalê — li ser ekranê hejmar an navnîşan nayê nîşandan.",
+    tr: "Mesajın uygulamada kalır; arka planda destek ekibine iletilir. Numara veya e-posta gösterilmez.",
+    en: "Your note stays in the app; it’s forwarded to support in the background. No phone or email is shown.",
+    ku: "Peyama te di sepanê de dimîne; li paşê digihê piştgiriyê. Hejmar an e-name nayê nîşandan.",
   },
   supportOpenFromProfile: {
     tr: "Şikayet / öneri / istek",
@@ -677,9 +702,9 @@ const messages = {
     ku: "Gazind / pêşniyar / daxwaz",
   },
   supportOpenHint: {
-    tr: "Yaz, gönder — doğrudan bize ulaşır",
-    en: "Write and send — it reaches us directly",
-    ku: "Binivîse û bişîne — rasterast digihê me",
+    tr: "Formu doldur, gönder — biz alırız",
+    en: "Fill the form and send — we receive it",
+    ku: "Formê dagire û bişîne — em distînin",
   },
   learnHelpSwipe: {
     tr: "Sağa kaydır: öğrendim. Sola kaydır: tekrar et. Karta dokunarak çevir. Hoparlör ile dinle. Undo son kaydırmayı geri alır.",

@@ -1,15 +1,10 @@
 "use client";
 
-import { FormEvent, useMemo, useState } from "react";
-import { Mail, MessageCircle, X } from "lucide-react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
+import { CheckCircle2, Loader2, Send, X } from "lucide-react";
 import { useLanguage } from "@/components/language-provider";
 import { t } from "@/lib/i18n";
-import {
-  type SupportKind,
-  buildSupportMessage,
-  mailtoSupportUrl,
-  whatsappSupportUrl,
-} from "@/lib/support";
+import type { SupportKind } from "@/lib/support";
 
 type SupportSheetProps = {
   open: boolean;
@@ -29,6 +24,9 @@ export function SupportSheet({
   const { language, nativeLanguage, targetLanguage } = useLanguage();
   const [kind, setKind] = useState<SupportKind>(defaultKind);
   const [message, setMessage] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [sent, setSent] = useState(false);
 
   const kinds = useMemo(
     () =>
@@ -41,33 +39,44 @@ export function SupportSheet({
     [language],
   );
 
+  useEffect(() => {
+    if (!open) return;
+    setKind(defaultKind);
+    setMessage("");
+    setError("");
+    setSent(false);
+    setLoading(false);
+  }, [open, defaultKind, word]);
+
   if (!open) return null;
 
-  function submit(channel: "whatsapp" | "email") {
-    const body = buildSupportMessage({
-      kind,
-      message: message.trim() || t(language, "supportEmptyFallback"),
-      word,
-      definition,
-      uiLanguage: language,
-      nativeLanguage,
-      studyLanguage: targetLanguage,
-    });
-    const subject =
-      kind === "wrong_definition"
-        ? `CylleneCards — ${t(language, "supportKindWrong")}${word ? `: ${word}` : ""}`
-        : `CylleneCards — ${kinds.find((item) => item.id === kind)?.label || "Destek"}`;
-    const href =
-      channel === "whatsapp"
-        ? whatsappSupportUrl(body)
-        : mailtoSupportUrl(subject, body);
-    window.open(href, "_blank", "noopener,noreferrer");
-    onClose();
-  }
-
-  function onForm(event: FormEvent) {
+  async function onForm(event: FormEvent) {
     event.preventDefault();
-    submit("whatsapp");
+    if (loading) return;
+    setError("");
+    setLoading(true);
+    try {
+      const response = await fetch("/api/support", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          kind,
+          message: message.trim(),
+          word,
+          definition,
+          uiLanguage: language,
+          nativeLanguage,
+          studyLanguage: targetLanguage,
+        }),
+      });
+      const data = (await response.json()) as { error?: string };
+      if (!response.ok) throw new Error(data.error || t(language, "supportSendFailed"));
+      setSent(true);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : t(language, "supportSendFailed"));
+    } finally {
+      setLoading(false);
+    }
   }
 
   return (
@@ -102,70 +111,85 @@ export function SupportSheet({
           </p>
         </div>
 
-        <form onSubmit={onForm} className="space-y-4 px-5 py-4">
-          {word ? (
-            <div className="rounded-2xl bg-[#F5F7FA] px-3.5 py-3">
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-[#9AA3AD]">
-                {t(language, "supportAboutWord")}
-              </p>
-              <p className="mt-0.5 text-[15px] font-medium text-[#1A1A1A]">{word}</p>
-              {definition ? (
-                <p className="mt-1 line-clamp-3 text-[12px] leading-4 text-[#6B7280]">{definition}</p>
-              ) : null}
+        {sent ? (
+          <div className="flex flex-col items-center gap-3 px-6 py-10 text-center">
+            <div className="flex h-14 w-14 items-center justify-center rounded-full bg-[#E8F5E9] text-[#2E7D32]">
+              <CheckCircle2 size={28} strokeWidth={1.7} />
             </div>
-          ) : null}
-
-          <div className="flex flex-wrap gap-2">
-            {kinds.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setKind(item.id)}
-                className={`rounded-full px-3 py-1.5 text-[12px] font-semibold transition ${
-                  kind === item.id
-                    ? "bg-[#1A2332] text-white"
-                    : "bg-[#F3F5F7] text-[#555]"
-                }`}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
-
-          <label className="block">
-            <span className="text-[12px] font-medium text-[#6B7280]">{t(language, "supportMessage")}</span>
-            <textarea
-              required
-              minLength={8}
-              rows={4}
-              value={message}
-              onChange={(event) => setMessage(event.target.value)}
-              placeholder={t(language, "supportPlaceholder")}
-              className="mt-1.5 w-full resize-none rounded-2xl border border-[#E5E9EF] bg-[#FCFCFD] px-3.5 py-3 text-[14px] leading-5 text-[#1A1A1A] outline-none ring-[#1565C0] transition focus:ring-2"
-            />
-          </label>
-
-          <div className="grid gap-2.5 pb-1">
-            <button
-              type="submit"
-              className="inline-flex items-center justify-center gap-2 rounded-2xl bg-[#25D366] px-4 py-3.5 text-[14px] font-semibold text-white transition active:scale-[0.99]"
-            >
-              <MessageCircle size={18} strokeWidth={1.8} />
-              {t(language, "supportSendWhatsApp")}
-            </button>
+            <p className="text-[17px] font-semibold text-[#1A1A1A]">{t(language, "supportSentTitle")}</p>
+            <p className="text-[13px] leading-5 text-[#6B7280]">{t(language, "supportSentBody")}</p>
             <button
               type="button"
-              onClick={() => submit("email")}
-              className="inline-flex items-center justify-center gap-2 rounded-2xl bg-[#F5F7FA] px-4 py-3.5 text-[14px] font-semibold text-[#1A2332] ring-1 ring-[#E5E9EF] transition active:scale-[0.99]"
+              onClick={onClose}
+              className="mt-2 rounded-2xl bg-[#1A2332] px-5 py-3 text-[14px] font-semibold text-white"
             >
-              <Mail size={18} strokeWidth={1.8} />
-              {t(language, "supportSendEmail")}
+              {t(language, "supportClose")}
             </button>
           </div>
-          <p className="pb-2 text-center text-[11px] leading-4 text-[#9AA3AD]">
-            {t(language, "supportFootnote")}
-          </p>
-        </form>
+        ) : (
+          <form onSubmit={onForm} className="space-y-4 px-5 py-4">
+            {word ? (
+              <div className="rounded-2xl bg-[#F5F7FA] px-3.5 py-3">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-[#9AA3AD]">
+                  {t(language, "supportAboutWord")}
+                </p>
+                <p className="mt-0.5 text-[15px] font-medium text-[#1A1A1A]">{word}</p>
+                {definition ? (
+                  <p className="mt-1 line-clamp-3 text-[12px] leading-4 text-[#6B7280]">{definition}</p>
+                ) : null}
+              </div>
+            ) : null}
+
+            <div className="flex flex-wrap gap-2">
+              {kinds.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setKind(item.id)}
+                  className={`rounded-full px-3 py-1.5 text-[12px] font-semibold transition ${
+                    kind === item.id
+                      ? "bg-[#1A2332] text-white"
+                      : "bg-[#F3F5F7] text-[#555]"
+                  }`}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+
+            <label className="block">
+              <span className="text-[12px] font-medium text-[#6B7280]">{t(language, "supportMessage")}</span>
+              <textarea
+                required
+                minLength={8}
+                rows={5}
+                value={message}
+                disabled={loading}
+                onChange={(event) => setMessage(event.target.value)}
+                placeholder={t(language, "supportPlaceholder")}
+                className="mt-1.5 w-full resize-none rounded-2xl border border-[#E5E9EF] bg-[#FCFCFD] px-3.5 py-3 text-[14px] leading-5 text-[#1A1A1A] outline-none ring-[#1565C0] transition focus:ring-2 disabled:opacity-60"
+              />
+            </label>
+
+            {error ? (
+              <p role="alert" className="rounded-xl bg-red-50 px-3 py-2 text-[13px] text-red-700">
+                {error}
+              </p>
+            ) : null}
+
+            <button
+              type="submit"
+              disabled={loading || message.trim().length < 8}
+              className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-[#1A2332] px-4 py-3.5 text-[14px] font-semibold text-white transition active:scale-[0.99] disabled:cursor-wait disabled:opacity-70"
+            >
+              {loading ? <Loader2 size={18} className="animate-spin" /> : <Send size={18} strokeWidth={1.8} />}
+              {loading ? t(language, "supportSending") : t(language, "supportSubmit")}
+            </button>
+            <p className="pb-2 text-center text-[11px] leading-4 text-[#9AA3AD]">
+              {t(language, "supportFootnote")}
+            </p>
+          </form>
+        )}
       </div>
     </div>
   );
