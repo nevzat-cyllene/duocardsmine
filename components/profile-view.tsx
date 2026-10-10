@@ -34,6 +34,12 @@ export function ProfileView({ profile: initial = null }: { profile?: ProfileData
   const { flash } = useSaveToast();
   const [canInstall, setCanInstall] = useState(false);
   const [isApp, setIsApp] = useState(false);
+  const clientBuild = (
+    process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA ||
+    process.env.NEXT_PUBLIC_BUILD_ID ||
+    "dev"
+  ).slice(0, 7);
+  const [serverBuild, setServerBuild] = useState<string>("…");
   const [profile, setProfile] = useState<ProfileData>(
     initial || {
       email: null,
@@ -43,6 +49,50 @@ export function ProfileView({ profile: initial = null }: { profile?: ProfileData
       cefrLevel: "B1",
     },
   );
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const response = await fetch(`/api/build?t=${Date.now()}`, {
+          cache: "no-store",
+          headers: { Accept: "application/json" },
+        });
+        if (!response.ok) return;
+        const data = (await response.json()) as { build?: string };
+        const srv = String(data.build || "").slice(0, 7);
+        if (!cancelled) setServerBuild(srv || "?");
+        // #region agent log
+        fetch("/api/debug-pwa", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            sessionId: "7474a2",
+            runId: "profile-build",
+            hypothesisId: "L",
+            location: "profile-view.tsx",
+            message: "profile-build-probe",
+            data: {
+              clientBuild,
+              serverBuild: data.build,
+              mismatch: Boolean(srv && clientBuild !== "dev" && srv !== clientBuild),
+              displayMode: window.matchMedia("(display-mode: standalone)").matches
+                ? "standalone"
+                : "browser",
+            },
+            timestamp: Date.now(),
+          }),
+          keepalive: true,
+        }).catch(() => undefined);
+        // #endregion
+      } catch {
+        if (!cancelled) setServerBuild("?");
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [clientBuild]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -136,17 +186,43 @@ export function ProfileView({ profile: initial = null }: { profile?: ProfileData
                 : t(language, "profileFreeHint")}
             </p>
             <p className="mt-1 font-mono text-[11px] text-[#1565C0]">
-              build{" "}
-              {(
-                process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA ||
-                process.env.NEXT_PUBLIC_BUILD_ID ||
-                "dev"
-              ).slice(0, 7)}{" "}
-              · v2
+              app {clientBuild} · srv {serverBuild}
             </p>
           </div>
         </div>
       </div>
+      {serverBuild !== "…" &&
+      serverBuild !== "?" &&
+      clientBuild !== "dev" &&
+      serverBuild !== clientBuild ? (
+        <button
+          type="button"
+          className="duo-btn"
+          onClick={() => {
+            void (async () => {
+              try {
+                const regs = await navigator.serviceWorker.getRegistrations();
+                await Promise.all(regs.map((r) => r.unregister().catch(() => false)));
+              } catch {
+                /* ignore */
+              }
+              try {
+                if ("caches" in window) {
+                  const keys = await caches.keys();
+                  await Promise.all(keys.map((k) => caches.delete(k)));
+                }
+              } catch {
+                /* ignore */
+              }
+              window.location.replace(
+                `/api/pwa-refresh?to=${encodeURIComponent("/profile")}`,
+              );
+            })();
+          }}
+        >
+          {t(language, "pwaUpdateNow")}
+        </button>
+      ) : null}
       <div className="space-y-2">
         {!isApp ? (
           <button

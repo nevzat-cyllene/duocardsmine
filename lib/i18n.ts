@@ -26,6 +26,11 @@ const messages = {
     en: "App updated",
     ku: "Sepane hate nûkirin",
   },
+  pwaUpdateNow: {
+    tr: "UYGULAMAYI ŞİMDİ GÜNCELLE",
+    en: "UPDATE APP NOW",
+    ku: "SEPANÊ NIHA NÛ BIKE",
+  },
   heroTr: {
     tr: "Harika bir şey inşa ediyorsun, kart kart!",
     en: "You're building something amazing, one card at a time!",

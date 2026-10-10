@@ -1,7 +1,7 @@
 /* Install-only SW — no fetch handler, so navigations always hit the network.
  * Bytes change every deploy (BUILD_ID) so Chrome installs a new worker. */
-/* build:local-1791644770128 */
-const BUILD_ID = "local-1791644770128";
+/* build:local-1791645128158 */
+const BUILD_ID = "local-1791645128158";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(self.skipWaiting());
