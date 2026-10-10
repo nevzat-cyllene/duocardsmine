@@ -84,27 +84,6 @@ export function DashboardView({
   const nativeLabel = appLanguageLabel(nativeLanguage as AppLanguage, language);
   const heroMessage = streakStats.todayGoalMet ? t(language, "heroGoalMet") : t(language, "heroTr");
 
-  // #region agent log
-  fetch("http://127.0.0.1:7576/ingest/03efb809-4d3e-49b8-8e4c-3d741a20de82", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-Debug-Session-Id": "2bacad" },
-    body: JSON.stringify({
-      sessionId: "2bacad",
-      runId: "pre-fix",
-      hypothesisId: "A",
-      location: "dashboard-view.tsx:flags",
-      message: "Dashboard flags paint",
-      data: {
-        targetLanguage,
-        nativeLanguage,
-        targetFlag: APP_LANGUAGE_LABELS[targetLanguage as AppLanguage]?.flag || null,
-        showsUs: targetLanguage === "en",
-      },
-      timestamp: Date.now(),
-    }),
-  }).catch(() => {});
-  // #endregion
-
   return (
     <div className="space-y-4">
       <div className="px-1 pt-0.5">

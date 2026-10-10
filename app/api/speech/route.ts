@@ -5,7 +5,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
 
-/** Edge neural voices — male preferred where available. No Kurdish voice in Edge. */
+/** Edge neural voices — male preferred where available. */
 const VOICES = {
   US: "en-US-AndrewNeural",
   UK: "en-GB-RyanNeural",
@@ -17,13 +17,17 @@ const VOICES = {
 
 type VoiceKey = keyof typeof VOICES;
 
-const audioCache = new Map<string, { bytes: Buffer; at: number }>();
-const pending = new Map<string, Promise<Buffer>>();
+const KU_SPEAKER = process.env.KURDISHTTS_SPEAKER_ID || "kurmanji_6";
+const KU_MODEL = "v3";
+const KU_TTS_URL = "https://www.kurdishtts.com/api/tts-proxy";
+
+const audioCache = new Map<string, { bytes: Buffer; at: number; contentType: string }>();
+const pending = new Map<string, Promise<{ bytes: Buffer; contentType: string }>>();
 /** One in-flight Edge stream per voice — concurrent toStream corrupts audio (choppy/stutter). */
 const voiceQueues = new Map<string, Promise<unknown>>();
 const CACHE_TTL_MS = 1000 * 60 * 60 * 6;
 const MAX_ENTRIES = 80;
-const SYNTH_TIMEOUT_MS = 10_000;
+const SYNTH_TIMEOUT_MS = 12_000;
 const MIN_AUDIO_BYTES = 600;
 
 /** Keep one live Edge socket per voice — setMetadata alone is ~5s cold. */
@@ -64,8 +68,8 @@ function withTimeout<T>(work: Promise<T>, ms: number, label: string): Promise<T>
   });
 }
 
-function remember(key: string, bytes: Buffer) {
-  audioCache.set(key, { bytes, at: Date.now() });
+function remember(key: string, bytes: Buffer, contentType: string) {
+  audioCache.set(key, { bytes, at: Date.now(), contentType });
   while (audioCache.size > MAX_ENTRIES) {
     const first = audioCache.keys().next().value;
     if (!first) break;
@@ -173,11 +177,51 @@ async function synthesize(text: string, voice: string, rate: string): Promise<Bu
   });
 }
 
-function audioResponse(bytes: Buffer, cacheState: "hit" | "miss" | "shared") {
+/** Kurmanji Latin via kurdishtts.com (Edge has no ku voice). */
+async function synthesizeKurmanji(text: string, rateRaw: string | null): Promise<Buffer> {
+  const apiKey = process.env.KURDISHTTS_TTS_KEY;
+  if (!apiKey) throw new Error("KURDISHTTS_TTS_KEY is not configured.");
+
+  let speed = 1;
+  if (rateRaw === "slow") speed = 0.75;
+  else if (rateRaw && Number.isFinite(Number(rateRaw)) && Number(rateRaw) > 0) {
+    speed = Math.min(4, Math.max(0.25, Number(rateRaw)));
+  }
+
+  const response = await withTimeout(
+    fetch(KU_TTS_URL, {
+      method: "POST",
+      headers: {
+        "x-api-key": apiKey,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        text: text.slice(0, 500),
+        speaker_id: KU_SPEAKER,
+        dialect: "kurmanji",
+        model_version: KU_MODEL,
+        format: "wav",
+        speed,
+      }),
+    }),
+    SYNTH_TIMEOUT_MS,
+    "kurdishtts",
+  );
+
+  if (!response.ok) {
+    const detail = await response.text().catch(() => "");
+    throw new Error(`Kurdish TTS failed (${response.status})${detail ? `: ${detail.slice(0, 120)}` : ""}`);
+  }
+  const audio = Buffer.from(await response.arrayBuffer());
+  if (audio.length < MIN_AUDIO_BYTES) throw new Error("Empty/short Kurdish audio");
+  return audio;
+}
+
+function audioResponse(bytes: Buffer, contentType: string, cacheState: "hit" | "miss" | "shared") {
   return new NextResponse(new Uint8Array(bytes), {
     status: 200,
     headers: {
-      "Content-Type": "audio/mpeg",
+      "Content-Type": contentType,
       "Content-Length": String(bytes.length),
       "Cache-Control": "public, max-age=2592000, immutable",
       "X-Speech-Cache": cacheState,
@@ -192,30 +236,38 @@ export async function GET(request: Request) {
     if (!text) return NextResponse.json({ error: "Missing text" }, { status: 400 });
 
     const voiceKey = resolveVoiceKey(searchParams);
-    if (voiceKey === "KU") {
-      // Edge has no Kurmanji voice — client uses browser / alternate path.
-      return NextResponse.json({ error: "Kurdish neural voice unavailable" }, { status: 404 });
-    }
+    const rateParam = searchParams.get("rate");
+    const rate = resolveEdgeRate(rateParam);
+    const cacheKey =
+      voiceKey === "KU"
+        ? `KU|${KU_SPEAKER}|${rateParam || "default"}|${text}`
+        : `${voiceKey}|48|${rate}|${text}`;
+    const contentType = voiceKey === "KU" ? "audio/wav" : "audio/mpeg";
 
-    const rate = resolveEdgeRate(searchParams.get("rate"));
-    const voice = VOICES[voiceKey];
-    const cacheKey = `${voiceKey}|48|${rate}|${text}`;
     const cached = audioCache.get(cacheKey);
     if (cached && Date.now() - cached.at < CACHE_TTL_MS) {
-      return audioResponse(cached.bytes, "hit");
+      return audioResponse(cached.bytes, cached.contentType, "hit");
     }
 
     const existing = pending.get(cacheKey);
-    if (existing) return audioResponse(await existing, "shared");
+    if (existing) {
+      const shared = await existing;
+      return audioResponse(shared.bytes, shared.contentType, "shared");
+    }
 
-    const work = synthesize(text, voice, rate)
-      .then((audio) => {
-        remember(cacheKey, audio);
-        return audio;
-      })
-      .finally(() => pending.delete(cacheKey));
+    const work = (async () => {
+      const bytes =
+        voiceKey === "KU"
+          ? await synthesizeKurmanji(text, rateParam)
+          : await synthesize(text, VOICES[voiceKey], rate);
+      const payload = { bytes, contentType };
+      remember(cacheKey, bytes, contentType);
+      return payload;
+    })().finally(() => pending.delete(cacheKey));
+
     pending.set(cacheKey, work);
-    return audioResponse(await work, "miss");
+    const result = await work;
+    return audioResponse(result.bytes, result.contentType, "miss");
   } catch (error) {
     console.error("speech error", error);
     return NextResponse.json({ error: "Speech failed" }, { status: 500 });

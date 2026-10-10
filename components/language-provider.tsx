@@ -108,21 +108,6 @@ function initialBoot(server?: Partial<LanguageBoot>): LanguageBoot {
   const onClient = typeof window !== "undefined";
 
   if (!onClient) {
-    // #region agent log
-    fetch("http://127.0.0.1:7576/ingest/03efb809-4d3e-49b8-8e4c-3d741a20de82", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-Debug-Session-Id": "2bacad" },
-      body: JSON.stringify({
-        sessionId: "2bacad",
-        runId: "pre-fix",
-        hypothesisId: "A",
-        location: "language-provider.tsx:initialBoot",
-        message: "SSR boot from cookies",
-        data: { serverUi, serverNative, serverTarget, serverRaw: server || null },
-        timestamp: Date.now(),
-      }),
-    }).catch(() => {});
-    // #endregion
     return {
       uiLanguage: serverUi,
       nativeLanguage: serverNative,
@@ -135,29 +120,6 @@ function initialBoot(server?: Partial<LanguageBoot>): LanguageBoot {
     nativeLanguage: readStoredApp(NATIVE_KEY, "native", serverNative),
     targetLanguage: readStoredApp(TARGET_KEY, "target", serverTarget),
   };
-  // #region agent log
-  fetch("http://127.0.0.1:7576/ingest/03efb809-4d3e-49b8-8e4c-3d741a20de82", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-Debug-Session-Id": "2bacad" },
-    body: JSON.stringify({
-      sessionId: "2bacad",
-      runId: "pre-fix",
-      hypothesisId: "B",
-      location: "language-provider.tsx:initialBoot",
-      message: "Client boot resolve",
-      data: {
-        serverTarget,
-        resultTarget: result.targetLanguage,
-        resultNative: result.nativeLanguage,
-        boot: window.__WN_LANG__ || null,
-        lsTarget: window.localStorage.getItem(TARGET_KEY),
-        lsNative: window.localStorage.getItem(NATIVE_KEY),
-        mismatch: serverTarget !== result.targetLanguage,
-      },
-      timestamp: Date.now(),
-    }),
-  }).catch(() => {});
-  // #endregion
   return result;
 }
 
@@ -186,50 +148,7 @@ export function LanguageProvider({
     writeLangCookie(COOKIE_NATIVE, next.nativeLanguage);
     writeLangCookie(COOKIE_TARGET, next.targetLanguage);
     document.documentElement.lang = next.uiLanguage === "ku" ? "ku" : next.uiLanguage;
-    // #region agent log
-    fetch("http://127.0.0.1:7576/ingest/03efb809-4d3e-49b8-8e4c-3d741a20de82", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-Debug-Session-Id": "2bacad" },
-      body: JSON.stringify({
-        sessionId: "2bacad",
-        runId: "post-fix",
-        hypothesisId: "SVG",
-        location: "language-provider.tsx:useLayoutEffect",
-        message: "Synced langs from storage before paint",
-        data: {
-          propTarget: initial?.targetLanguage || null,
-          nextTarget: next.targetLanguage,
-          nextNative: next.nativeLanguage,
-          lsTarget: window.localStorage.getItem(TARGET_KEY),
-        },
-        timestamp: Date.now(),
-      }),
-    }).catch(() => {});
-    // #endregion
   }, [initial?.uiLanguage, initial?.nativeLanguage, initial?.targetLanguage]);
-
-  // #region agent log
-  if (typeof window !== "undefined") {
-    fetch("http://127.0.0.1:7576/ingest/03efb809-4d3e-49b8-8e4c-3d741a20de82", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-Debug-Session-Id": "2bacad" },
-      body: JSON.stringify({
-        sessionId: "2bacad",
-        runId: "pre-fix",
-        hypothesisId: "C",
-        location: "language-provider.tsx:render",
-        message: "Provider render languages",
-        data: {
-          targetLanguage,
-          nativeLanguage,
-          propTarget: initial?.targetLanguage || null,
-          bootTarget: boot.targetLanguage,
-        },
-        timestamp: Date.now(),
-      }),
-    }).catch(() => {});
-  }
-  // #endregion
 
   const setUiLanguage = useCallback((value: UiLanguage) => {
     setUiLanguageState(value);

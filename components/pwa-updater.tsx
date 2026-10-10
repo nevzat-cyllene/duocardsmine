@@ -106,14 +106,6 @@ export function PwaUpdater() {
       } catch {
         /* ignore */
       }
-      fetch("http://127.0.0.1:7576/ingest/03efb809-4d3e-49b8-8e4c-3d741a20de82", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-Debug-Session-Id": "7474a2",
-        },
-        body: JSON.stringify(payload),
-      }).catch(() => undefined);
       fetch("/api/debug-pwa", {
         method: "POST",
         headers: { "Content-Type": "application/json" },

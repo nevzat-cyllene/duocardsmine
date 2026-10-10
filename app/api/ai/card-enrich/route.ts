@@ -272,22 +272,6 @@ export async function POST(request: Request) {
     const level = profile?.cefr_level || "B1";
     const key = cacheKey(user.id, target, nativeLanguage, targetLanguage);
 
-    // #region agent log
-    fetch("http://127.0.0.1:7576/ingest/03efb809-4d3e-49b8-8e4c-3d741a20de82", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-Debug-Session-Id": "2bacad" },
-      body: JSON.stringify({
-        sessionId: "2bacad",
-        runId: "pre-fix",
-        hypothesisId: "KU",
-        location: "card-enrich/route.ts:POST",
-        message: "enrich request",
-        data: { target, nativeLanguage, targetLanguage, bodyTarget: body.targetLanguage ?? null },
-        timestamp: Date.now(),
-      }),
-    }).catch(() => {});
-    // #endregion
-
     if (!force) {
       const hit = enrichCache.get(key);
       if (hit && Date.now() - hit.at < CACHE_TTL_MS && isQuality(hit.data, targetLanguage)) {
@@ -304,24 +288,6 @@ export async function POST(request: Request) {
       try {
         result = await enrichOnce(system, targetLanguage, target, nativeLanguage, false);
       } catch (err) {
-        // #region agent log
-        fetch("http://127.0.0.1:7576/ingest/03efb809-4d3e-49b8-8e4c-3d741a20de82", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "X-Debug-Session-Id": "2bacad" },
-          body: JSON.stringify({
-            sessionId: "2bacad",
-            runId: "pre-fix",
-            hypothesisId: "KU",
-            location: "card-enrich/route.ts:enrichOnce-fail",
-            message: "first enrich failed",
-            data: {
-              targetLanguage,
-              err: err instanceof Error ? err.message : String(err),
-            },
-            timestamp: Date.now(),
-          }),
-        }).catch(() => {});
-        // #endregion
         result = targetLanguage === "ku"
           ? kuOfflinePayload(target, nativeLanguage)
           : normalizeEnrichedWord({}, target);
@@ -385,25 +351,6 @@ export async function POST(request: Request) {
     return NextResponse.json(await work);
   } catch (error) {
     console.error("card-enrich error", error);
-    // #region agent log
-    fetch("http://127.0.0.1:7576/ingest/03efb809-4d3e-49b8-8e4c-3d741a20de82", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-Debug-Session-Id": "2bacad" },
-      body: JSON.stringify({
-        sessionId: "2bacad",
-        runId: "pre-fix",
-        hypothesisId: "KU",
-        location: "card-enrich/route.ts:catch",
-        message: "enrich outer catch",
-        data: {
-          debugTarget,
-          debugStudy,
-          err: error instanceof Error ? error.message : String(error),
-        },
-        timestamp: Date.now(),
-      }),
-    }).catch(() => {});
-    // #endregion
     // Kurmanji: never leave the learner with a hard Groq error — return offline examples.
     if (debugStudy === "ku" && debugTarget) {
       return NextResponse.json(kuOfflinePayload(debugTarget, debugNative));

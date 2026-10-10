@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, type MouseEvent, type PointerEvent } from "react";
+import { useEffect, useRef, type MouseEvent, type PointerEvent } from "react";
 import { Volume2 } from "lucide-react";
 import { useLanguage } from "@/components/language-provider";
 import { useSaveToast } from "@/components/save-toast";
@@ -40,6 +40,12 @@ export function SpeakButton({
   // Start on pointerdown (not click) so audio begins before finger lifts.
   const playedByPointerRef = useRef(false);
 
+  useEffect(() => {
+    const onKuFailed = () => flash(t(language, "ttsKuUnsupported"));
+    window.addEventListener("duocards:ku-tts-failed", onKuFailed);
+    return () => window.removeEventListener("duocards:ku-tts-failed", onKuFailed);
+  }, [flash, language]);
+
   function resolvedLang() {
     if (lang) return lang;
     const accent = readLearnOptions().accent;
@@ -57,27 +63,6 @@ export function SpeakButton({
     if (!value) return;
     const speechLang = resolvedLang();
     unlockSpeech();
-    // #region agent log
-    fetch("http://127.0.0.1:7576/ingest/03efb809-4d3e-49b8-8e4c-3d741a20de82", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-Debug-Session-Id": "2bacad" },
-      body: JSON.stringify({
-        sessionId: "2bacad",
-        runId: "post-fix",
-        hypothesisId: "TTS",
-        location: "speak-button.tsx:play",
-        message: "SpeakButton play",
-        data: {
-          speechLang,
-          targetLanguage,
-          nativeLanguage,
-          useNativeLang,
-          sample: value.slice(0, 40),
-        },
-        timestamp: Date.now(),
-      }),
-    }).catch(() => {});
-    // #endregion
     if (cloze) {
       speakClozePrompt(value, { lang: speechLang, rate, force: true });
       return;

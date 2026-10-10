@@ -10,7 +10,7 @@ export function AuthScreen({ mode }: { mode: "login" | "register" }) {
   const isLogin = mode === "login";
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-background px-4">
+    <main className="flex min-h-screen items-center justify-center bg-[#F5F7FA] px-4">
       <div className="w-full max-w-sm">
         <div className="mb-8 text-center">
           <div className="mx-auto mb-3 flex justify-center">

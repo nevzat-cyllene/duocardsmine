@@ -14,7 +14,7 @@ let audioUnlocked = false;
 const audioUrlCache = new Map<string, string>();
 const inflight = new Map<string, Promise<string | null>>();
 const MAX_AUDIO_CACHE = 80;
-const SPEECH_VERSION = "v15-andrew-stable";
+const SPEECH_VERSION = "v16-ku-neural";
 const FETCH_TIMEOUT_MS = 14_000;
 const SILENT_WAV =
   "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
@@ -218,6 +218,11 @@ function speakBrowserFallback(value: string, options?: { lang?: string; rate?: n
   const lang = normLang(options?.lang || "");
   const prefix = lang.split("-")[0];
 
+  // Kurdish: only a real ku voice — never silent English substitute.
+  if (prefix === "ku") {
+    return speakKuBrowser(value, options);
+  }
+
   // Non-English: use a matching OS voice — never fall back to English Andrew/Zira.
   if (prefix && prefix !== "en") {
     const voice = pickBrowserVoiceForLang(lang || prefix);
@@ -351,7 +356,14 @@ function speechUrl(value: string, voiceKey: SpeechVoiceKey, rateKey: string, lan
 function isAudioBlob(blob: Blob, contentType: string) {
   if (blob.size < 400) return false;
   const type = (contentType || blob.type || "").toLowerCase();
-  if (type.includes("audio") || type.includes("mpeg") || type.includes("octet-stream")) return true;
+  if (
+    type.includes("audio") ||
+    type.includes("mpeg") ||
+    type.includes("wav") ||
+    type.includes("octet-stream")
+  ) {
+    return true;
+  }
   return blob.size >= 800;
 }
 
@@ -360,7 +372,6 @@ async function fetchNeuralUrl(
   voiceKey: SpeechVoiceKey,
   options?: { lang?: string; rate?: number },
 ): Promise<string | null> {
-  if (voiceKey === "KU") return null;
   const rateKey = edgeRateParam(options);
   const key = cacheKeyFor(value, voiceKey, rateKey);
   const hit = audioUrlCache.get(key);
@@ -402,7 +413,6 @@ export function prefetchSpeech(rawValue: string, options?: { lang?: string; rate
   const settings = readLearnOptions();
   if (!settings.sound) return Promise.resolve(null);
   const voiceKey = resolveVoiceKey(options);
-  if (voiceKey === "KU") return Promise.resolve(null);
   return fetchNeuralUrl(value, voiceKey, options);
 }
 
@@ -649,26 +659,46 @@ function pickKuVoice(): SpeechSynthesisVoice | null {
   );
 }
 
-/** Browser path for Kurdish — Edge has no Kurmanji neural voice. */
+/** Last-resort browser ku voice if neural API fails — never English. */
 function speakKuBrowser(value: string, options?: { lang?: string; rate?: number }) {
   if (typeof window === "undefined" || !("speechSynthesis" in window)) return false;
   ensureVoicesLoaded();
   const settings = readLearnOptions();
   const voice = pickKuVoice();
-  const utterance = new SpeechSynthesisUtterance(value);
-  utterance.lang = options?.lang || voice?.lang || "ku";
-  utterance.rate = options?.rate ?? (settings.slowAudio ? 0.65 : 0.88);
-  if (voice) utterance.voice = voice;
-  // Only claim success when a Kurdish (or explicitly ku-tagged) voice exists —
-  // otherwise the OS may silently pick English.
   if (!voice) return false;
+  const utterance = new SpeechSynthesisUtterance(value);
+  utterance.lang = options?.lang || voice.lang || "ku";
+  utterance.rate = options?.rate ?? (settings.slowAudio ? 0.65 : 0.88);
+  utterance.voice = voice;
   window.speechSynthesis.speak(utterance);
   return true;
 }
 
+async function speakKuSegment(
+  value: string,
+  token: number,
+  options?: { lang?: string; rate?: number },
+) {
+  if (!value || token !== speakToken) return { ok: true as const };
+  const rateKey = edgeRateParam(options);
+  const cached = audioUrlCache.get(cacheKeyFor(value, "KU", rateKey));
+  if (cached) {
+    playBlobUrl(cached, token, value, options);
+    return { ok: true as const };
+  }
+  const url = await fetchNeuralUrl(value, "KU", options);
+  if (token !== speakToken) return { ok: true as const };
+  if (url) {
+    playBlobUrl(url, token, value, options);
+    return { ok: true as const };
+  }
+  if (speakKuBrowser(value, options)) return { ok: true as const };
+  return { ok: false as const, code: "KU_UNSUPPORTED" as const };
+}
+
 /**
- * Neural TTS for the requested language (EN/TR/DE/ES/FR).
- * Kurdish: browser ku voice only (no Edge voice) — never English Andrew.
+ * Neural TTS for EN/TR/DE/ES/FR (Edge) and KU (kurdishtts.com).
+ * Kurdish never falls back to English Andrew.
  */
 export function speakText(
   rawValue: string,
@@ -680,37 +710,22 @@ export function speakText(
   if (options?.auto && !settings.sound && !options.force) return { ok: false, code: "DISABLED" };
   if (!settings.sound && !options?.force) return { ok: false, code: "DISABLED" };
 
-  const lang = normLang(options?.lang || "");
   const voiceKey = resolveVoiceKey(options);
-
-  // #region agent log
-  fetch("http://127.0.0.1:7576/ingest/03efb809-4d3e-49b8-8e4c-3d741a20de82", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-Debug-Session-Id": "2bacad" },
-    body: JSON.stringify({
-      sessionId: "2bacad",
-      runId: "post-fix",
-      hypothesisId: "TTS",
-      location: "speech.ts:speakText",
-      message: "speakText lang route",
-      data: { lang, voiceKey, sample: value.slice(0, 40) },
-      timestamp: Date.now(),
-    }),
-  }).catch(() => {});
-  // #endregion
-
-  if (voiceKey === "KU" || lang.startsWith("ku")) {
-    unlockSpeech();
-    stopAll();
-    if (!speakKuBrowser(value, options)) {
-      return { ok: false, code: "KU_UNSUPPORTED" };
-    }
-    return { ok: true };
-  }
 
   unlockSpeech();
   stopAll();
   const token = ++speakToken;
+
+  if (voiceKey === "KU") {
+    // Async neural + browser fallback; surface KU_UNSUPPORTED only on hard failure.
+    void speakKuSegment(value, token, options).then((result) => {
+      if (!result.ok && token === speakToken) {
+        window.dispatchEvent(new CustomEvent("duocards:ku-tts-failed"));
+      }
+    });
+    return { ok: true };
+  }
+
   void speakSegment(value, token, options, resolveAccent(options));
   return { ok: true };
 }

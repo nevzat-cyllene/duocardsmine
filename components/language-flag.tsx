@@ -57,21 +57,6 @@ export function LanguageFlag({
   const height = size;
 
   if (flag.includes("kurdistan") || flag === "ku-krg") {
-    // #region agent log
-    fetch("http://127.0.0.1:7576/ingest/03efb809-4d3e-49b8-8e4c-3d741a20de82", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-Debug-Session-Id": "2bacad" },
-      body: JSON.stringify({
-        sessionId: "2bacad",
-        runId: "post-fix",
-        hypothesisId: "SVG",
-        location: "language-flag.tsx",
-        message: "Render inline Kurdistan flag",
-        data: { flag, size },
-        timestamp: Date.now(),
-      }),
-    }).catch(() => {});
-    // #endregion
     return <KurdistanFlag width={width} height={height} className={className} alt={alt} />;
   }
 
