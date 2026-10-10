@@ -15,6 +15,12 @@ type BeforeInstallPromptEvent = Event & {
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 };
 
+declare global {
+  interface Window {
+    __cylleneBip?: BeforeInstallPromptEvent | null;
+  }
+}
+
 type ProfileData = {
   email: string | null;
   plan: string | null;

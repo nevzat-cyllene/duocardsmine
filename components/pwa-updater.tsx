@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Download, X } from "lucide-react";
 
 const CLIENT_BUILD =
   process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA ||
@@ -9,27 +10,70 @@ const CLIENT_BUILD =
 
 /** Stable URL (no query) so Chrome always matches SW scope to start_url. */
 const SW_URL = "/pwa-sw.js";
+const DISMISS_KEY = "cyllene-install-banner-dismissed";
 
 type BeforeInstallPromptEvent = Event & {
   prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 };
 
+declare global {
+  interface Window {
+    __cylleneBip?: BeforeInstallPromptEvent | null;
+  }
+}
+
 /**
- * Registers an installable SW + auto-refresh via /api/build.
- * Surfaces a native install button when Chrome fires beforeinstallprompt.
+ * Registers installable SW + shows a top install banner when the app is not installed
+ * and Chrome has fired beforeinstallprompt.
  */
 export function PwaUpdater() {
   const [installEvent, setInstallEvent] = useState<BeforeInstallPromptEvent | null>(null);
   const [installed, setInstalled] = useState(false);
+  const [dismissed, setDismissed] = useState(false);
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
 
+    try {
+      setDismissed(sessionStorage.getItem(DISMISS_KEY) === "1");
+    } catch {
+      /* ignore */
+    }
+
     const standalone =
       window.matchMedia("(display-mode: standalone)").matches ||
       Boolean((navigator as Navigator & { standalone?: boolean }).standalone);
-    if (standalone) setInstalled(true);
+    if (standalone) {
+      setInstalled(true);
+      return;
+    }
+
+    const adopt = (event: BeforeInstallPromptEvent | null | undefined) => {
+      if (!event) return;
+      window.__cylleneBip = event;
+      setInstallEvent(event);
+    };
+
+    adopt(window.__cylleneBip);
+
+    function onBip(event: Event) {
+      event.preventDefault();
+      adopt(event as BeforeInstallPromptEvent);
+    }
+    function onInstalled() {
+      setInstalled(true);
+      setInstallEvent(null);
+      window.__cylleneBip = null;
+    }
+    window.addEventListener("beforeinstallprompt", onBip);
+    window.addEventListener("appinstalled", onInstalled);
+
+    const poll = window.setInterval(() => {
+      if (window.__cylleneBip) adopt(window.__cylleneBip);
+    }, 1000);
+    window.setTimeout(() => window.clearInterval(poll), 15_000);
 
     let refreshing = false;
     function hardReload() {
@@ -58,30 +102,18 @@ export function PwaUpdater() {
       }
     }
 
-    function onBip(event: Event) {
-      // Keep Chrome's menu install AND capture for in-app button.
-      event.preventDefault();
-      setInstallEvent(event as BeforeInstallPromptEvent);
-    }
-    function onInstalled() {
-      setInstalled(true);
-      setInstallEvent(null);
-    }
-    window.addEventListener("beforeinstallprompt", onBip);
-    window.addEventListener("appinstalled", onInstalled);
-
     if (!("serviceWorker" in navigator)) {
       void checkServerBuild();
       const interval = window.setInterval(() => void checkServerBuild(), 20_000);
       return () => {
         window.clearInterval(interval);
+        window.clearInterval(poll);
         window.removeEventListener("beforeinstallprompt", onBip);
         window.removeEventListener("appinstalled", onInstalled);
       };
     }
 
     function onControllerChange() {
-      // Only reload once per intentional update (flag set by checkServerBuild / skipWaiting path).
       if (sessionStorage.getItem("pwa-pending-reload") === "1") {
         sessionStorage.removeItem("pwa-pending-reload");
         hardReload();
@@ -145,8 +177,6 @@ export function PwaUpdater() {
         document.addEventListener("visibilitychange", onVisible);
         window.addEventListener("focus", check);
         window.addEventListener("online", check);
-
-        // Clear one-shot reload guard after a calm load so future updates can refresh.
         window.setTimeout(() => sessionStorage.removeItem("pwa-reloaded"), 4000);
 
         return () => {
@@ -171,28 +201,62 @@ export function PwaUpdater() {
       navigator.serviceWorker.removeEventListener("controllerchange", onControllerChange);
       window.removeEventListener("beforeinstallprompt", onBip);
       window.removeEventListener("appinstalled", onInstalled);
+      window.clearInterval(poll);
       cleanup?.();
     };
   }, []);
 
-  if (installed || !installEvent) return null;
+  if (installed || dismissed || !installEvent) return null;
 
   return (
-    <div className="fixed inset-x-0 bottom-[max(1rem,env(safe-area-inset-bottom))] z-50 flex justify-center px-4 pointer-events-none">
-      <button
-        type="button"
-        className="pointer-events-auto flex items-center gap-2 rounded-full bg-[#1565C0] px-5 py-3 text-[14px] font-bold text-white shadow-lg transition active:scale-[.98]"
-        onClick={() => {
-          void (async () => {
-            await installEvent.prompt();
-            const choice = await installEvent.userChoice;
-            if (choice.outcome === "accepted") setInstalled(true);
-            setInstallEvent(null);
-          })();
-        }}
-      >
-        Uygulamayı yükle
-      </button>
+    <div className="pointer-events-none fixed inset-x-0 top-0 z-[80] flex justify-center px-3 pt-[max(0.5rem,env(safe-area-inset-top))]">
+      <div className="pointer-events-auto flex w-full max-w-md items-center gap-2 rounded-2xl bg-[#1565C0] px-3 py-2.5 text-white shadow-[0_8px_28px_rgba(21,101,192,0.35)]">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/15">
+          <Download size={18} strokeWidth={2.2} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-[13px] font-bold leading-4">Uygulamayı yükle</p>
+          <p className="mt-0.5 text-[11px] leading-4 text-white/85">
+            Ana ekrana ekle — tarayıcı menüsüne gerek yok
+          </p>
+        </div>
+        <button
+          type="button"
+          disabled={busy}
+          className="shrink-0 rounded-full bg-white px-3.5 py-1.5 text-[12px] font-bold text-[#1565C0] transition active:scale-95 disabled:opacity-60"
+          onClick={() => {
+            void (async () => {
+              setBusy(true);
+              try {
+                await installEvent.prompt();
+                const choice = await installEvent.userChoice;
+                if (choice.outcome === "accepted") setInstalled(true);
+              } finally {
+                setInstallEvent(null);
+                window.__cylleneBip = null;
+                setBusy(false);
+              }
+            })();
+          }}
+        >
+          Yükle
+        </button>
+        <button
+          type="button"
+          aria-label="Kapat"
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-white/80 transition active:scale-90"
+          onClick={() => {
+            setDismissed(true);
+            try {
+              sessionStorage.setItem(DISMISS_KEY, "1");
+            } catch {
+              /* ignore */
+            }
+          }}
+        >
+          <X size={16} strokeWidth={2.2} />
+        </button>
+      </div>
     </div>
   );
 }
