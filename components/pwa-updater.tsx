@@ -20,11 +20,9 @@ function isTrackableBuild(id: string) {
  * Installable SW only — Chrome's own Install / Android install UI.
  * Never preventDefault (that hid native Install).
  *
- * First open: page is not controlled yet, so Chrome won't offer Install.
- * After the new SW claims, reload once so the tab is controlled and Install appears.
- *
- * Later visits: poll /api/build + SW update checks; hard-reload when a new
- * deploy is live so the installed phone app picks up master updates.
+ * Deploy freshness: poll /api/build; on mismatch unregister SW + clear caches +
+ * hard navigate (plain reload is not enough on Android standalone — old SW
+ * keeps serving the previous document).
  */
 export function PwaUpdater() {
   useEffect(() => {
@@ -42,7 +40,7 @@ export function PwaUpdater() {
     ) {
       const payload = {
         sessionId: "7474a2",
-        runId: "pwa-update-post",
+        runId: "pwa-nuke-post",
         hypothesisId,
         location,
         message,
@@ -59,16 +57,14 @@ export function PwaUpdater() {
       try {
         const prev = JSON.parse(localStorage.getItem("cyllene-pwa-dbg") || "[]") as unknown[];
         prev.push(payload);
-        localStorage.setItem("cyllene-pwa-dbg", JSON.stringify(prev.slice(-20)));
+        localStorage.setItem("cyllene-pwa-dbg", JSON.stringify(prev.slice(-30)));
       } catch {
         /* ignore */
       }
       try {
         const shortC = String(BUILD_ID).slice(0, 7);
         const shortS = String(data.serverBuild || "").slice(0, 7);
-        if (shortS) {
-          document.title = `cc ${shortC}/${shortS || "?"}`;
-        }
+        if (shortS) document.title = `cc ${shortC}/${shortS}`;
       } catch {
         /* ignore */
       }
@@ -80,36 +76,46 @@ export function PwaUpdater() {
         },
         body: JSON.stringify(payload),
       }).catch(() => undefined);
+      // Phone-reachable sink (same origin).
+      fetch("/api/debug-pwa", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+        keepalive: true,
+      }).catch(() => undefined);
     }
     // #endregion
 
-    function hardReload(reason: string) {
+    function guardAllowsReload(reason: string) {
       if (refreshing) {
         // #region agent log
-        dbg("E", "pwa-updater.tsx:hardReload", "reload-skipped-refreshing", { reason });
+        dbg("E", "pwa-updater.tsx:guard", "reload-skipped-refreshing", { reason });
         // #endregion
-        return;
+        return false;
       }
       try {
         const last = Number(sessionStorage.getItem(RELOAD_GUARD_KEY) || "0");
         if (last && Date.now() - last < 8_000) {
           // #region agent log
-          dbg("E", "pwa-updater.tsx:hardReload", "reload-skipped-guard", {
+          dbg("E", "pwa-updater.tsx:guard", "reload-skipped-guard", {
             reason,
             sinceLastMs: Date.now() - last,
           });
           // #endregion
-          return;
+          return false;
         }
         sessionStorage.setItem(RELOAD_GUARD_KEY, String(Date.now()));
       } catch {
         /* ignore */
       }
       refreshing = true;
+      return true;
+    }
+
+    function navigateFresh(reason: string) {
       // #region agent log
-      dbg("B", "pwa-updater.tsx:hardReload", "hard-reload-firing", { reason });
+      dbg("B", "pwa-updater.tsx:navigateFresh", "navigating", { reason });
       // #endregion
-      // Cache-bust navigation so Android standalone cannot reuse a stale document.
       try {
         const url = new URL(window.location.href);
         url.searchParams.set("_cc", String(Date.now()));
@@ -119,9 +125,41 @@ export function PwaUpdater() {
       }
     }
 
+    /** Drop controlling SW + Cache Storage so the next document cannot be stale. */
+    async function forceFreshShell(reason: string) {
+      if (!guardAllowsReload(reason)) return;
+      // #region agent log
+      dbg("F", "pwa-updater.tsx:forceFreshShell", "nuking-sw-and-caches", { reason });
+      // #endregion
+      try {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map((reg) => reg.unregister().catch(() => false)));
+      } catch {
+        /* ignore */
+      }
+      try {
+        if ("caches" in window) {
+          const keys = await caches.keys();
+          await Promise.all(keys.map((key) => caches.delete(key)));
+        }
+      } catch {
+        /* ignore */
+      }
+      navigateFresh(reason);
+    }
+
+    function hardReload(reason: string) {
+      // First claim must keep the new SW so Install can appear.
+      if (reason === "first-claim") {
+        if (!guardAllowsReload(reason)) return;
+        navigateFresh(reason);
+        return;
+      }
+      void forceFreshShell(reason);
+    }
+
     function onControllerChange() {
       if (!hadController) {
-        // Cold first claim only — needed for Install to appear.
         if (sessionStorage.getItem(FIRST_CLAIM_KEY) === "1") {
           // #region agent log
           dbg("E", "pwa-updater.tsx:controllerchange", "first-claim-already-done", {});
@@ -135,7 +173,6 @@ export function PwaUpdater() {
         hardReload("first-claim");
         return;
       }
-      // Existing controller replaced by a newer SW → load fresh shell/assets.
       // #region agent log
       dbg("A", "pwa-updater.tsx:controllerchange", "controller-replaced-reload", {});
       // #endregion
@@ -173,7 +210,7 @@ export function PwaUpdater() {
         // #endregion
         if (mismatch) {
           // #region agent log
-          dbg("B", "pwa-updater.tsx:checkServerBuild", "mismatch-will-reload", {
+          dbg("F", "pwa-updater.tsx:checkServerBuild", "mismatch-will-nuke", {
             serverBuild,
           });
           // #endregion
@@ -261,20 +298,31 @@ export function PwaUpdater() {
           void checkServerBuild();
         };
         softUpdate();
-        const interval = window.setInterval(softUpdate, 30_000);
+        // Faster while foreground — Android often only resumes the frozen PWA.
+        const interval = window.setInterval(softUpdate, 10_000);
 
         const onVisible = () => {
           if (document.visibilityState === "visible") softUpdate();
         };
+        const onPageShow = (event: PageTransitionEvent) => {
+          // #region agent log
+          dbg("G", "pwa-updater.tsx:pageshow", "pageshow", {
+            persisted: Boolean(event.persisted),
+          });
+          // #endregion
+          softUpdate();
+        };
         document.addEventListener("visibilitychange", onVisible);
         window.addEventListener("focus", softUpdate);
         window.addEventListener("online", softUpdate);
+        window.addEventListener("pageshow", onPageShow);
 
         return () => {
           window.clearInterval(interval);
           document.removeEventListener("visibilitychange", onVisible);
           window.removeEventListener("focus", softUpdate);
           window.removeEventListener("online", softUpdate);
+          window.removeEventListener("pageshow", onPageShow);
         };
       } catch (err) {
         // #region agent log
@@ -282,7 +330,10 @@ export function PwaUpdater() {
           error: err instanceof Error ? err.message : "unknown",
         });
         // #endregion
-        return undefined;
+        // Still poll build even if SW register fails.
+        void checkServerBuild();
+        const interval = window.setInterval(() => void checkServerBuild(), 10_000);
+        return () => window.clearInterval(interval);
       }
     }
 
