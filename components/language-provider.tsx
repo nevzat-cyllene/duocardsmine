@@ -35,10 +35,22 @@ const UI_KEY = "wordnest-ui-language";
 const NATIVE_KEY = "wordnest-native-language";
 const TARGET_KEY = "wordnest-target-language";
 
+/** UI only supports tr/en — Turkish devices get TR, everything else EN. */
+function deviceUiLanguage(): UiLanguage {
+  if (typeof navigator === "undefined") return "en";
+  const tags = [navigator.language, ...(navigator.languages || [])].filter(Boolean);
+  for (const tag of tags) {
+    const base = String(tag).toLowerCase().split("-")[0];
+    if (base === "tr") return "tr";
+  }
+  return "en";
+}
+
 function readUi(): UiLanguage {
-  if (typeof window === "undefined") return "tr";
+  if (typeof window === "undefined") return "en";
   const ui = window.localStorage.getItem(UI_KEY);
-  return ui === "en" || ui === "tr" ? ui : "tr";
+  if (ui === "en" || ui === "tr") return ui;
+  return deviceUiLanguage();
 }
 
 function readApp(key: string, fallback: AppLanguage): AppLanguage {
@@ -49,21 +61,28 @@ function readApp(key: string, fallback: AppLanguage): AppLanguage {
 }
 
 export function LanguageProvider({ children }: { children: React.ReactNode }) {
-  const [uiLanguage, setUiLanguageState] = useState<UiLanguage>("tr");
+  const [uiLanguage, setUiLanguageState] = useState<UiLanguage>("en");
   const [nativeLanguage, setNativeLanguageState] = useState<AppLanguage>("tr");
   const [targetLanguage, setTargetLanguageState] = useState<AppLanguage>("en");
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    setUiLanguageState(readUi());
+    const ui = readUi();
+    setUiLanguageState(ui);
+    // Persist device default once so the choice stays stable after first visit.
+    if (!window.localStorage.getItem(UI_KEY)) {
+      window.localStorage.setItem(UI_KEY, ui);
+    }
     setNativeLanguageState(readApp(NATIVE_KEY, "tr"));
     setTargetLanguageState(readApp(TARGET_KEY, "en"));
+    document.documentElement.lang = ui;
     setReady(true);
   }, []);
 
   const setUiLanguage = useCallback((value: UiLanguage) => {
     setUiLanguageState(value);
     window.localStorage.setItem(UI_KEY, value);
+    document.documentElement.lang = value;
   }, []);
 
   const setNativeLanguage = useCallback((value: AppLanguage) => {
