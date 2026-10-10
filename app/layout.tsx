@@ -29,6 +29,10 @@ const CLIENT_BUILD =
 
 const EARLY_UPDATE_SCRIPT = `(function(){try{var b=${JSON.stringify(CLIENT_BUILD)};if(!b||b==="dev"||b.indexOf("local-")===0)return;var k="pwa-early-n";var n=Number(sessionStorage.getItem(k)||"0");function bounce(serverBuild){if(n>=3)return;sessionStorage.setItem(k,String(n+1));sessionStorage.setItem("pwa-just-updated","1");try{fetch("/api/debug-pwa",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({sessionId:"7474a2",runId:"pwa-early4",hypothesisId:"N",location:"layout:early",message:"early-bust-nav",data:{clientBuild:b,serverBuild:serverBuild,attempt:n+1},timestamp:Date.now()}),keepalive:true}).catch(function(){})}catch(e){}try{var u=new URL(location.href);u.searchParams.set("_cc",String(Date.now()));location.replace(u.toString())}catch(e2){location.reload()}}function check(){fetch("/api/build?t="+Date.now(),{cache:"no-store",headers:{Accept:"application/json"}}).then(function(r){return r.ok?r.json():null}).then(function(d){if(!d||!d.build||d.build===b){try{sessionStorage.setItem(k,"0")}catch(e){}return}bounce(d.build)}).catch(function(){})}check();document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible")check()});window.addEventListener("pageshow",function(){check()})}catch(e){}})();`;
 
+/** Capture BIP before React — required for Profile → Install prompt(). */
+const BIP_CAPTURE_SCRIPT =
+  `window.__cylleneBip=null;window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();window.__cylleneBip=e;});`;
+
 export const metadata: Metadata = {
   title: "CylleneCards — Personal language learning",
   description: "CylleneCards — focused, private language-learning workspace.",
@@ -64,6 +68,8 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   return (
     <html lang={htmlLang} suppressHydrationWarning className={roboto.variable}>
       <head>
+        {/* Must be first: Chrome may fire beforeinstallprompt before React mounts. */}
+        <script dangerouslySetInnerHTML={{ __html: BIP_CAPTURE_SCRIPT }} />
         {/* localStorage → cookies + window.__WN_LANG__ before React (next refresh SSR-correct). */}
         <script dangerouslySetInnerHTML={{ __html: LANGUAGE_BOOT_SCRIPT }} />
         <link rel="manifest" href="/manifest.webmanifest" />

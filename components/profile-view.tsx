@@ -103,11 +103,16 @@ export function ProfileView({ profile: initial = null }: { profile?: ProfileData
       Boolean((navigator as Navigator & { standalone?: boolean }).standalone);
     setIsApp(standalone);
     const sync = () => setCanInstall(Boolean(window.__cylleneBip) && !standalone);
+    const onBip = (event: Event) => {
+      event.preventDefault();
+      window.__cylleneBip = event as BeforeInstallPromptEvent;
+      sync();
+    };
     sync();
-    window.addEventListener("beforeinstallprompt", sync);
+    window.addEventListener("beforeinstallprompt", onBip);
     const id = window.setInterval(sync, 1000);
     return () => {
-      window.removeEventListener("beforeinstallprompt", sync);
+      window.removeEventListener("beforeinstallprompt", onBip);
       window.clearInterval(id);
     };
   }, []);
