@@ -1,15 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Download, X } from "lucide-react";
 
-const BUILD_ID =
+const CLIENT_BUILD =
   process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA ||
   process.env.NEXT_PUBLIC_BUILD_ID ||
   "dev";
 
-/** Query-busted like the last installable deploy (2d3bf48 / 6cec3bd). */
-const SW_URL = `/pwa-sw.js?v=${encodeURIComponent(BUILD_ID)}`;
+/** Stable URL (no query) — c903d98. Query-string SW installs on desktop and fails on Android. */
+const SW_URL = "/pwa-sw.js";
 const DISMISS_KEY = "cyllene-install-banner-dismissed";
 
 type BeforeInstallPromptEvent = Event & {
@@ -24,14 +23,13 @@ declare global {
 }
 
 /**
- * Installable SW + top banner.
- * NEVER preventDefault on beforeinstallprompt — Chrome's ⋮ Install menu needs that event.
+ * c903d98 install stack: stable /pwa-sw.js, start_url /login, reload only on a
+ * real update. A controllerchange reload on first claim wipes Android's prompt.
  */
 export function PwaUpdater() {
   const [installEvent, setInstallEvent] = useState<BeforeInstallPromptEvent | null>(null);
   const [installed, setInstalled] = useState(false);
   const [dismissed, setDismissed] = useState(false);
-  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -68,6 +66,7 @@ export function PwaUpdater() {
       standalone,
       href: window.location.href,
       sw: "serviceWorker" in navigator,
+      ua: navigator.userAgent.slice(0, 80),
     });
     // #endregion
     if (standalone) {
@@ -75,12 +74,40 @@ export function PwaUpdater() {
       return;
     }
 
+    let refreshing = false;
+    function hardReload() {
+      if (refreshing) return;
+      if (sessionStorage.getItem("pwa-reloaded") === "1") return;
+      refreshing = true;
+      sessionStorage.setItem("pwa-reloaded", "1");
+      window.location.reload();
+    }
+
+    async function checkServerBuild() {
+      try {
+        const response = await fetch(`/api/build?t=${Date.now()}`, {
+          cache: "no-store",
+          headers: { Accept: "application/json" },
+        });
+        if (!response.ok) return;
+        const data = (await response.json()) as { build?: string };
+        const serverBuild = String(data.build || "").trim();
+        if (serverBuild && CLIENT_BUILD && serverBuild !== CLIENT_BUILD) {
+          sessionStorage.removeItem("pwa-reloaded");
+          hardReload();
+        }
+      } catch {
+        /* offline */
+      }
+    }
+
     function onBip(event: Event) {
-      // Do NOT preventDefault — native ⋮ Install must stay available.
-      window.__cylleneBip = event as BeforeInstallPromptEvent;
-      setInstallEvent(event as BeforeInstallPromptEvent);
+      event.preventDefault();
+      const bip = event as BeforeInstallPromptEvent;
+      window.__cylleneBip = bip;
+      setInstallEvent(bip);
       // #region agent log
-      dbg("A", "beforeinstallprompt (no preventDefault)", {});
+      dbg("A", "beforeinstallprompt captured", {});
       // #endregion
     }
     function onInstalled() {
@@ -92,37 +119,22 @@ export function PwaUpdater() {
     window.addEventListener("appinstalled", onInstalled);
 
     if (!("serviceWorker" in navigator)) {
+      void checkServerBuild();
+      const interval = window.setInterval(() => void checkServerBuild(), 20_000);
       return () => {
+        window.clearInterval(interval);
         window.removeEventListener("beforeinstallprompt", onBip);
         window.removeEventListener("appinstalled", onInstalled);
       };
     }
 
-    let refreshing = false;
     function onControllerChange() {
-      if (refreshing) return;
-      refreshing = true;
-      window.location.reload();
-    }
-    navigator.serviceWorker.addEventListener("controllerchange", onControllerChange);
-
-    async function checkServerBuild() {
-      try {
-        const response = await fetch(`/api/build?t=${Date.now()}`, {
-          cache: "no-store",
-          headers: { Accept: "application/json" },
-        });
-        if (!response.ok) return;
-        const data = (await response.json()) as { build?: string };
-        const serverBuild = String(data.build || "").trim();
-        if (serverBuild && BUILD_ID && serverBuild !== BUILD_ID && !refreshing) {
-          refreshing = true;
-          window.location.reload();
-        }
-      } catch {
-        /* offline */
+      if (sessionStorage.getItem("pwa-pending-reload") === "1") {
+        sessionStorage.removeItem("pwa-pending-reload");
+        hardReload();
       }
     }
+    navigator.serviceWorker.addEventListener("controllerchange", onControllerChange);
 
     async function registerAndWatch() {
       try {
@@ -131,7 +143,11 @@ export function PwaUpdater() {
           existing.map(async (reg) => {
             const script =
               reg.active?.scriptURL || reg.waiting?.scriptURL || reg.installing?.scriptURL || "";
-            if (!script.includes(`v=${encodeURIComponent(BUILD_ID)}`)) {
+            if (
+              script.includes("/sw.js") ||
+              script.includes("/api/pwa-sw") ||
+              (script.includes("/pwa-sw.js") && script.includes("?"))
+            ) {
               await reg.unregister().catch(() => undefined);
             }
           }),
@@ -144,32 +160,35 @@ export function PwaUpdater() {
         // #region agent log
         dbg("D", "SW register ok", {
           scope: registration.scope,
+          script: SW_URL,
           controller: navigator.serviceWorker.controller?.scriptURL || null,
         });
         // #endregion
 
-        const nudgeWaiting = () => {
-          if (registration.waiting) registration.waiting.postMessage("SKIP_WAITING");
+        const activateWaiting = () => {
+          if (registration.waiting) {
+            sessionStorage.setItem("pwa-pending-reload", "1");
+            registration.waiting.postMessage("SKIP_WAITING");
+          }
         };
-        nudgeWaiting();
+        activateWaiting();
 
         registration.addEventListener("updatefound", () => {
           const installing = registration.installing;
           if (!installing) return;
           installing.addEventListener("statechange", () => {
-            if (installing.state === "installed") {
-              if (registration.waiting) registration.waiting.postMessage("SKIP_WAITING");
-              else installing.postMessage("SKIP_WAITING");
+            if (installing.state === "installed" && registration.waiting) {
+              activateWaiting();
             }
           });
         });
 
         const check = () => {
-          void registration.update().then(() => nudgeWaiting()).catch(() => undefined);
+          void registration.update().then(() => activateWaiting()).catch(() => undefined);
           void checkServerBuild();
         };
         check();
-        const interval = window.setInterval(check, 30_000);
+        const interval = window.setInterval(check, 20_000);
 
         const onVisible = () => {
           if (document.visibilityState === "visible") check();
@@ -177,6 +196,7 @@ export function PwaUpdater() {
         document.addEventListener("visibilitychange", onVisible);
         window.addEventListener("focus", check);
         window.addEventListener("online", check);
+        window.setTimeout(() => sessionStorage.removeItem("pwa-reloaded"), 4000);
 
         return () => {
           window.clearInterval(interval);
@@ -185,6 +205,7 @@ export function PwaUpdater() {
           window.removeEventListener("online", check);
         };
       } catch {
+        void checkServerBuild();
         return undefined;
       }
     }
@@ -204,71 +225,53 @@ export function PwaUpdater() {
 
   if (installed || dismissed) return null;
 
+  // #region agent log
+  fetch("http://127.0.0.1:7576/ingest/03efb809-4d3e-49b8-8e4c-3d741a20de82", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Debug-Session-Id": "7474a2" },
+    body: JSON.stringify({
+      sessionId: "7474a2",
+      runId: "post-fix",
+      hypothesisId: "F",
+      location: "pwa-updater.tsx:sheet",
+      message: "install sheet visible",
+      data: { hasBip: Boolean(installEvent), build: CLIENT_BUILD.slice(0, 7) },
+      timestamp: Date.now(),
+    }),
+  }).catch(() => {});
+  // #endregion
+
   const iosHint =
     typeof navigator !== "undefined" &&
     /iphone|ipad|ipod/i.test(navigator.userAgent) &&
     !Boolean((navigator as Navigator & { standalone?: boolean }).standalone);
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 top-0 z-[80] flex justify-center px-3 pt-[max(0.5rem,env(safe-area-inset-top))]">
-      <div className="pointer-events-auto flex w-full max-w-md items-center gap-2 rounded-2xl bg-[#1565C0] px-3 py-2.5 text-white shadow-[0_8px_28px_rgba(21,101,192,0.35)]">
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/15">
-          <Download size={18} strokeWidth={2.2} />
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="text-[13px] font-bold leading-4">Uygulamayı yükle</p>
-          <p className="mt-0.5 text-[11px] leading-4 text-white/85">
-            {iosHint
-              ? "Paylaş → Ana Ekrana Ekle"
-              : installEvent
-                ? "Ana ekrana ekle — veya ⋮ menüden Yükle"
-                : "Chrome ⋮ → Uygulamayı yükle / Install app"}
-          </p>
-        </div>
-        <button
-          type="button"
-          disabled={busy}
-          className="shrink-0 rounded-full bg-white px-3.5 py-1.5 text-[12px] font-bold text-[#1565C0] transition active:scale-95 disabled:opacity-60"
-          onClick={() => {
-            void (async () => {
-              const event = installEvent || window.__cylleneBip || null;
-              if (!event) {
-                window.alert(
-                  iosHint
-                    ? "Safari: Paylaş (kare+ok) → Ana Ekrana Ekle"
-                    : "Chrome menüsü (⋮) → Uygulamayı yükle / Install app",
-                );
-                return;
-              }
-              setBusy(true);
-              try {
-                await event.prompt();
-                const choice = await event.userChoice;
-                if (choice.outcome === "accepted") setInstalled(true);
-              } finally {
-                setBusy(false);
-              }
-            })();
-          }}
-        >
-          Yükle
-        </button>
-        <button
-          type="button"
-          aria-label="Kapat"
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-white/80 transition active:scale-90"
-          onClick={() => {
-            setDismissed(true);
-            try {
-              sessionStorage.setItem(DISMISS_KEY, "1");
-            } catch {
-              /* ignore */
-            }
-          }}
-        >
-          <X size={16} strokeWidth={2.2} />
-        </button>
-      </div>
+    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-[100000] flex justify-center px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+      <button
+        type="button"
+        className="pointer-events-auto rounded-full bg-[#1565C0] px-5 py-3 text-[15px] font-bold text-white shadow-[0_8px_24px_rgba(21,101,192,0.35)] transition active:scale-[.98]"
+        onClick={() => {
+          const event = installEvent || window.__cylleneBip || null;
+          if (!event) {
+            window.alert(
+              iosHint
+                ? "Safari: Paylaş → Ana Ekrana Ekle"
+                : "Chrome menüsü (⋮) → Uygulamayı yükle / Install app",
+            );
+            return;
+          }
+          void (async () => {
+            await event.prompt();
+            const choice = await event.userChoice;
+            if (choice.outcome === "accepted") setInstalled(true);
+            setInstallEvent(null);
+            window.__cylleneBip = null;
+          })();
+        }}
+      >
+        Uygulamayı yükle
+      </button>
     </div>
   );
 }

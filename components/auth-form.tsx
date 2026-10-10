@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/browser";
 
@@ -13,6 +13,23 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
   const isLogin = mode === "login";
+
+  useEffect(() => {
+    if (!isLogin) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const supabase = await createClient();
+        const { data } = await supabase.auth.getSession();
+        if (!cancelled && data.session) router.replace("/");
+      } catch {
+        /* stay on login */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [isLogin, router]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setError(""); setMessage(""); setLoading(true);

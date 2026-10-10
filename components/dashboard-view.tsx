@@ -175,7 +175,7 @@ export function DashboardView({
           <span className="min-w-0">
             <span className="block text-[15px] font-bold leading-5">Uygulamayı yükle</span>
             <span className="mt-0.5 block text-[12px] leading-4 text-white/85">
-              Ana ekrana ekle — ⋮ menüsüne gerek yok
+              Ana ekrana ekle — veya Chrome ⋮ menüsünden Yükle
             </span>
           </span>
         </button>
