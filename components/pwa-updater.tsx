@@ -42,7 +42,7 @@ export function PwaUpdater() {
     ) {
       const payload = {
         sessionId: "7474a2",
-        runId: "pwa-update-pre",
+        runId: "pwa-update-post",
         hypothesisId,
         location,
         message,
@@ -109,7 +109,14 @@ export function PwaUpdater() {
       // #region agent log
       dbg("B", "pwa-updater.tsx:hardReload", "hard-reload-firing", { reason });
       // #endregion
-      window.location.reload();
+      // Cache-bust navigation so Android standalone cannot reuse a stale document.
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.set("_cc", String(Date.now()));
+        window.location.replace(url.toString());
+      } catch {
+        window.location.reload();
+      }
     }
 
     function onControllerChange() {

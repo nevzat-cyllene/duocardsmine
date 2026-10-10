@@ -1,0 +1,96 @@
+/* Stamped at build — bytes change every deploy so Chrome detects SW updates. */
+/* build:__BUILD_ID__ */
+const CACHE_NAME = "cyllenecards-shell-__BUILD_ID__";
+
+// Only cache static assets that never redirect. Do NOT precache "/" —
+// authenticated apps redirect / → /login and that breaks SW install.
+const PRECACHE = [
+  "/manifest.webmanifest",
+  "/icons/icon-192.png",
+  "/icons/icon-512.png",
+  "/brand/logo-transparent.png",
+];
+
+self.addEventListener("install", (event) => {
+  event.waitUntil(
+    caches.open(CACHE_NAME).then(async (cache) => {
+      for (const url of PRECACHE) {
+        try {
+          await cache.add(url);
+        } catch {
+          /* ignore individual failures so install still succeeds */
+        }
+      }
+    }).then(() => self.skipWaiting()),
+  );
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    caches.keys().then((keys) =>
+      Promise.all(keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))),
+    ).then(() => self.clients.claim()),
+  );
+});
+
+self.addEventListener("message", (event) => {
+  if (event.data === "SKIP_WAITING") {
+    void self.skipWaiting();
+  }
+});
+
+self.addEventListener("fetch", (event) => {
+  if (event.request.method !== "GET") return;
+  const url = new URL(event.request.url);
+  if (url.origin !== self.location.origin) return;
+
+  if (url.pathname === "/sw.js" || url.pathname === "/pwa-sw.js" || url.pathname === "/api/build") return;
+
+  // Navigations must bypass HTTP cache so deploys land without reinstall.
+  if (event.request.mode === "navigate") {
+    event.respondWith(
+      fetch(event.request.url, {
+        cache: "no-store",
+        credentials: "same-origin",
+        redirect: "follow",
+      }).catch(() =>
+        caches.match("/manifest.webmanifest").then(() =>
+          new Response("Offline", { status: 503, statusText: "Offline" }),
+        ),
+      ),
+    );
+    return;
+  }
+
+  if (
+    url.pathname.startsWith("/icons/") ||
+    url.pathname.startsWith("/brand/") ||
+    url.pathname === "/icon.svg" ||
+    url.pathname === "/icon.png" ||
+    url.pathname === "/apple-touch-icon.png"
+  ) {
+    event.respondWith(
+      caches.match(event.request).then((cached) =>
+        cached ||
+        fetch(event.request).then((response) => {
+          const copy = response.clone();
+          void caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+          return response;
+        }),
+      ),
+    );
+    return;
+  }
+
+  if (url.pathname === "/manifest.webmanifest") {
+    event.respondWith(
+      fetch(event.request, { cache: "no-store" })
+        .then((response) => {
+          const copy = response.clone();
+          void caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+          return response;
+        })
+        .catch(() => caches.match(event.request)),
+    );
+  }
+});

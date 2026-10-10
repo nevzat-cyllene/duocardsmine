@@ -1,5 +1,6 @@
-/* Bump CACHE_NAME on every meaningful shell change so old caches are dropped. */
-const CACHE_NAME = "cyllenecards-shell-v24";
+/* Stamped at build — bytes change every deploy so Chrome detects SW updates. */
+/* build:local-1791625317487 */
+const CACHE_NAME = "cyllenecards-shell-local-1791625317487";
 
 // Only cache static assets that never redirect. Do NOT precache "/" —
 // authenticated apps redirect / → /login and that breaks SW install.
@@ -45,9 +46,14 @@ self.addEventListener("fetch", (event) => {
 
   if (url.pathname === "/sw.js" || url.pathname === "/pwa-sw.js" || url.pathname === "/api/build") return;
 
+  // Navigations must bypass HTTP cache so deploys land without reinstall.
   if (event.request.mode === "navigate") {
     event.respondWith(
-      fetch(event.request).catch(() =>
+      fetch(event.request.url, {
+        cache: "no-store",
+        credentials: "same-origin",
+        redirect: "follow",
+      }).catch(() =>
         caches.match("/manifest.webmanifest").then(() =>
           new Response("Offline", { status: 503, statusText: "Offline" }),
         ),
@@ -78,7 +84,7 @@ self.addEventListener("fetch", (event) => {
 
   if (url.pathname === "/manifest.webmanifest") {
     event.respondWith(
-      fetch(event.request)
+      fetch(event.request, { cache: "no-store" })
         .then((response) => {
           const copy = response.clone();
           void caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
