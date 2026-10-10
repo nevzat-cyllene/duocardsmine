@@ -186,7 +186,7 @@ export function ProfileView({ profile: initial = null }: { profile?: ProfileData
                 : t(language, "profileFreeHint")}
             </p>
             <p className="mt-1 font-mono text-[11px] text-[#1565C0]">
-              app {clientBuild} · srv {serverBuild}
+              app {clientBuild} · srv {serverBuild} · ok
             </p>
           </div>
         </div>
