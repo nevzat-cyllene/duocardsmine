@@ -6,6 +6,7 @@ import {
   planFromProfile,
   type PlanId,
 } from "@/lib/plan-limits";
+import type { UiLanguage } from "@/lib/i18n";
 
 export async function loadUserPlan(
   supabase: SupabaseClient,
@@ -33,7 +34,7 @@ export async function assertCanAddCard(
   supabase: SupabaseClient,
   userId: string,
   email: string | null | undefined,
-  lang: "tr" | "en",
+  lang: UiLanguage,
 ) {
   const plan = await loadUserPlan(supabase, userId, email);
   const toLearn = await loadToLearnCount(supabase, userId);

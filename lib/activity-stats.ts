@@ -1,5 +1,7 @@
 /** Weekly activity grid for the home stats panel (DuoCards-style). */
 
+import { t, type UiLanguage } from "@/lib/i18n";
+
 export type DayActivity = {
   key: string;
   label: string;
@@ -34,8 +36,8 @@ function shiftDayKey(dayKey: string, deltaDays: number): string {
   return utc.toISOString().slice(0, 10);
 }
 
-function formatDayLabel(dayKey: string, isToday: boolean, lang: "tr" | "en") {
-  if (isToday) return lang === "tr" ? "Bugün" : "Today";
+function formatDayLabel(dayKey: string, isToday: boolean, lang: UiLanguage) {
+  if (isToday) return t(lang, "today");
   const [, month, day] = dayKey.split("-");
   return `${Number(month)}/${Number(day)}`;
 }
@@ -55,7 +57,7 @@ export function buildActivityStats(opts: {
   /** Lifetime XP (prefer sum of correct_reviews from progress). */
   totalXp: number;
   streakDays: number;
-  language?: "tr" | "en";
+  language?: UiLanguage;
   now?: Date;
   dayCount?: number;
 }): ActivityStats {

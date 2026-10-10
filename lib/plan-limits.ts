@@ -1,5 +1,6 @@
 import { resolvePlan } from "@/lib/premium";
 import { metricBucket, type ProgressLike } from "@/lib/progress-display";
+import { tFill, type UiLanguage } from "@/lib/i18n";
 
 /**
  * DuoCards-style FREE limit:
@@ -36,9 +37,6 @@ export function canAddCard(plan: PlanId, toLearnCount: number) {
   return { ok: true as const, remaining: FREE_TO_LEARN_LIMIT - toLearnCount };
 }
 
-export function freeLimitMessage(lang: "tr" | "en", limit = FREE_TO_LEARN_LIMIT) {
-  if (lang === "tr") {
-    return `Ücretsiz planda "Öğren" listesinde aynı anda en fazla ${limit} kart olabilir. Bunları çalıştırıp Pratik / Öğrenildi’ye geçirince yeniden kelime ekleyebilirsin — ya da Premium’a geç.`;
-  }
-  return `Free plan: at most ${limit} cards in To Learn at once. Study them into Practiced / Learned to add more — or go Premium.`;
+export function freeLimitMessage(lang: UiLanguage, limit = FREE_TO_LEARN_LIMIT) {
+  return tFill(lang, "freeToLearnLimitLong", { limit });
 }

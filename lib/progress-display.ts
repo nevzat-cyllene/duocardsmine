@@ -1,5 +1,7 @@
 /** Shared SRS → UI helpers for home metrics + My Cards battery. */
 
+import { tFill, type UiLanguage } from "@/lib/i18n";
+
 export type ProgressLike = {
   state?: string | null;
   review_box?: number | null;
@@ -53,11 +55,7 @@ export function batteryToneClass(tone: "low" | "mid" | "high" | "full") {
   return "bg-to-learn";
 }
 
-type UiLang = "tr" | "en";
-
-function plural(n: number, one: string, many: string) {
-  return n === 1 ? one : many;
-}
+type UiLang = UiLanguage;
 
 /** 0 = study now, 1 = waiting in SRS cycle, 2 = learned. */
 export function listSortTier(card: ProgressLike, now = Date.now()): 0 | 1 | 2 {
@@ -122,7 +120,6 @@ export function dueStatusLabel(
   const due = Date.parse(card.due_at);
   if (!Number.isFinite(due) || due <= now) return "";
 
-  const tr = lang === "tr";
   const ms = due - now;
   const minute = 60_000;
   const hour = 60 * minute;
@@ -131,24 +128,16 @@ export function dueStatusLabel(
 
   if (ms < hour) {
     const n = Math.max(1, Math.round(ms / minute));
-    return tr
-      ? `${n} dk sonra geri gelir`
-      : `returns in ${n} ${plural(n, "minute", "minutes")}`;
+    return tFill(lang, "returnsInMinutes", { n });
   }
   if (ms < day) {
     const n = Math.max(1, Math.round(ms / hour));
-    return tr
-      ? `${n} saat sonra geri gelir`
-      : `returns in ${n} ${plural(n, "hour", "hours")}`;
+    return tFill(lang, "returnsInHours", { n });
   }
   if (ms < month) {
     const n = Math.max(1, Math.round(ms / day));
-    return tr
-      ? `${n} gün sonra geri gelir`
-      : `returns in ${n} ${plural(n, "day", "days")}`;
+    return tFill(lang, "returnsInDays", { n });
   }
   const n = Math.max(1, Math.round(ms / month));
-  return tr
-    ? `${n} ay sonra geri gelir`
-    : `returns in ${n} ${plural(n, "month", "months")}`;
+  return tFill(lang, "returnsInMonths", { n });
 }
