@@ -2,15 +2,16 @@ import { NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
 
-/**
- * Same-origin debug sink for installed Android PWAs (127.0.0.1 ingest is unreachable).
- * Last payload is echoed so we can verify via Vercel logs / follow-up GET if needed.
- */
+/** Ring buffer — best-effort across warm serverless instances. */
+const ring: unknown[] = [];
+const MAX = 30;
 let last: unknown = null;
 
 export async function POST(request: Request) {
   try {
     last = await request.json();
+    ring.push(last);
+    if (ring.length > MAX) ring.shift();
   } catch {
     last = { error: "invalid-json" };
   }
@@ -20,7 +21,7 @@ export async function POST(request: Request) {
 
 export async function GET() {
   return NextResponse.json(
-    { ok: true, last },
+    { ok: true, last, recent: ring.slice(-15) },
     { headers: { "Cache-Control": "no-store" } },
   );
 }

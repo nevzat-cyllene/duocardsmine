@@ -12,6 +12,14 @@ const roboto = Roboto({
   display: "swap",
 });
 
+/** Inlined into HTML so Android PWA can detect deploys before React boots. */
+const CLIENT_BUILD =
+  process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA ||
+  process.env.NEXT_PUBLIC_BUILD_ID ||
+  "dev";
+
+const EARLY_UPDATE_SCRIPT = `(function(){try{var b=${JSON.stringify(CLIENT_BUILD)};if(!b||b==="dev"||b.indexOf("local-")===0)return;var k="pwa-early-reload-at";var last=Number(sessionStorage.getItem(k)||"0");if(last&&Date.now()-last<10000)return;fetch("/api/build?t="+Date.now(),{cache:"no-store",headers:{Accept:"application/json"}}).then(function(r){return r.ok?r.json():null}).then(function(d){if(!d||!d.build||d.build===b)return;sessionStorage.setItem(k,String(Date.now()));sessionStorage.setItem("pwa-just-updated","1");try{fetch("/api/debug-pwa",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({sessionId:"7474a2",runId:"pwa-early",hypothesisId:"I",location:"layout:early",message:"early-mismatch-reload",data:{clientBuild:b,serverBuild:d.build,displayMode:"unknown"},timestamp:Date.now()}),keepalive:true}).catch(function(){})}catch(e){}var u=new URL(location.href);u.searchParams.set("_cc",String(Date.now()));location.replace(u.toString())}).catch(function(){})}catch(e){}})();`;
+
 export const metadata: Metadata = {
   title: "CylleneCards — Personal language learning",
   description: "CylleneCards — focused, private language-learning workspace.",
@@ -39,7 +47,20 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="tr" suppressHydrationWarning className={roboto.variable}>
       <head>
+        {/* Before paint: mark lang chrome hidden until React reads localStorage (no US-flag flash). */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{var d=document.documentElement;d.dataset.langBoot="0";var t=localStorage.getItem("wordnest-target-language");var n=localStorage.getItem("wordnest-native-language");var u=localStorage.getItem("wordnest-ui-language");if(t)d.dataset.targetLang=t;if(n)d.dataset.nativeLang=n;if(u){d.lang=u==="ku"?"ku":u;}d.dataset.langBoot="1";}catch(e){document.documentElement.dataset.langBoot="1";}})();`,
+          }}
+        />
+        <style
+          dangerouslySetInnerHTML={{
+            __html: `html[data-lang-boot="0"] .lang-flags-slot,.lang-flags-slot[data-pending="1"]{visibility:hidden!important}`,
+          }}
+        />
         <link rel="manifest" href="/manifest.webmanifest" />
+        <meta name="cyllene-build" content={CLIENT_BUILD} />
+        <script dangerouslySetInnerHTML={{ __html: EARLY_UPDATE_SCRIPT }} />
         <meta name="mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-title" content="CylleneCards" />
