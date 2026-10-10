@@ -1,7 +1,9 @@
-/** Public support channels — used for feedback & premium requests. */
-export const SUPPORT_WHATSAPP_E164 = "905526622895";
-export const SUPPORT_WHATSAPP_DISPLAY = "0552 662 28 95";
-export const SUPPORT_EMAIL = "nevzatkyak5@gmail.com";
+/**
+ * Support routing only — never render these values in the UI.
+ * Buttons open WhatsApp / mail clients with a prefilled message.
+ */
+const SUPPORT_WHATSAPP_E164 = "905526622895";
+const SUPPORT_EMAIL = "nevzatkyak5@gmail.com";
 
 export type SupportKind = "complaint" | "suggestion" | "request" | "wrong_definition";
 

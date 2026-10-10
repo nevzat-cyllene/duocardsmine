@@ -5,8 +5,6 @@ import { Mail, MessageCircle, X } from "lucide-react";
 import { useLanguage } from "@/components/language-provider";
 import { t } from "@/lib/i18n";
 import {
-  SUPPORT_EMAIL,
-  SUPPORT_WHATSAPP_DISPLAY,
   type SupportKind,
   buildSupportMessage,
   mailtoSupportUrl,
@@ -153,7 +151,7 @@ export function SupportSheet({
               className="inline-flex items-center justify-center gap-2 rounded-2xl bg-[#25D366] px-4 py-3.5 text-[14px] font-semibold text-white transition active:scale-[0.99]"
             >
               <MessageCircle size={18} strokeWidth={1.8} />
-              WhatsApp · {SUPPORT_WHATSAPP_DISPLAY}
+              {t(language, "supportSendWhatsApp")}
             </button>
             <button
               type="button"
@@ -161,7 +159,7 @@ export function SupportSheet({
               className="inline-flex items-center justify-center gap-2 rounded-2xl bg-[#F5F7FA] px-4 py-3.5 text-[14px] font-semibold text-[#1A2332] ring-1 ring-[#E5E9EF] transition active:scale-[0.99]"
             >
               <Mail size={18} strokeWidth={1.8} />
-              {SUPPORT_EMAIL}
+              {t(language, "supportSendEmail")}
             </button>
           </div>
           <p className="pb-2 text-center text-[11px] leading-4 text-[#9AA3AD]">

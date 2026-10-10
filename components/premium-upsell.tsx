@@ -3,12 +3,7 @@
 import { Crown, Mail, MessageCircle, X } from "lucide-react";
 import { useLanguage } from "@/components/language-provider";
 import { t } from "@/lib/i18n";
-import {
-  SUPPORT_EMAIL,
-  SUPPORT_WHATSAPP_DISPLAY,
-  mailtoSupportUrl,
-  whatsappSupportUrl,
-} from "@/lib/support";
+import { mailtoSupportUrl, whatsappSupportUrl } from "@/lib/support";
 
 export function PremiumUpsell({
   open,
@@ -84,7 +79,7 @@ export function PremiumUpsell({
               className="inline-flex items-center justify-center gap-2 rounded-2xl bg-[#1A2332] px-4 py-3.5 text-[14px] font-semibold text-[#F7F4EE] transition active:scale-[0.99]"
             >
               <MessageCircle size={18} strokeWidth={1.8} />
-              WhatsApp · {SUPPORT_WHATSAPP_DISPLAY}
+              {t(language, "supportSendWhatsApp")}
             </a>
             <a
               href={mailtoSupportUrl(
@@ -94,7 +89,7 @@ export function PremiumUpsell({
               className="inline-flex items-center justify-center gap-2 rounded-2xl bg-white px-4 py-3.5 text-[14px] font-semibold text-[#1A2332] ring-1 ring-[#D9D1C3] transition active:scale-[0.99]"
             >
               <Mail size={18} strokeWidth={1.8} />
-              {SUPPORT_EMAIL}
+              {t(language, "supportSendEmail")}
             </a>
           </div>
           <p className="mt-4 text-center text-[11px] leading-4 text-[#8A929C]">

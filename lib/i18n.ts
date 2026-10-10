@@ -592,14 +592,24 @@ const messages = {
     ku: "Di rêza Fêr bibe de sînorê kartan tune",
   },
   premiumBulletSupport: {
-    tr: "WhatsApp / e-posta ile öncelikli destek",
-    en: "Priority support via WhatsApp / email",
-    ku: "Piştgiriya pêşîn bi WhatsApp / e-nameyê",
+    tr: "Öncelikli destek hattı",
+    en: "Priority support channel",
+    ku: "Xeta piştgiriya pêşîn",
   },
   premiumUpsellFootnote: {
-    tr: "WhatsApp veya e-posta ile Premium talebi bırak — aynı gün dönüş yapıyoruz.",
-    en: "Message us on WhatsApp or email for Premium — we reply the same day.",
-    ku: "Ji bo Premium bi WhatsApp an e-nameyê binivîse — em heman rojê bersiv didin.",
+    tr: "Butona basınca mesajın hazır açılır — aynı gün dönüş yapıyoruz.",
+    en: "Tap a button and your message opens ready — we reply the same day.",
+    ku: "Bişkojê bitikîne, peyama te amade vedibe — em heman rojê bersiv didin.",
+  },
+  supportSendWhatsApp: {
+    tr: "WhatsApp ile gönder",
+    en: "Send via WhatsApp",
+    ku: "Bi WhatsAppê bişîne",
+  },
+  supportSendEmail: {
+    tr: "E-posta ile gönder",
+    en: "Send via email",
+    ku: "Bi e-nameyê bişîne",
   },
   supportEyebrow: {
     tr: "DESTEK",
@@ -657,9 +667,9 @@ const messages = {
     ku: "(Peyam vala ma)",
   },
   supportFootnote: {
-    tr: "Önce WhatsApp; açılmazsa e-posta. Mesajın uygulamadan hazır metin olarak gider.",
-    en: "Prefer WhatsApp; if it won’t open, use email. Your note is prefilled from the app.",
-    ku: "Pêşî WhatsApp; venabe e-name. Nivîsa te ji sepanê amade diçe.",
+    tr: "Gönder’e basınca uygulama seni doğrudan ilgili kanala yönlendirir; numara veya adres ekranda görünmez.",
+    en: "Send opens the channel directly — no phone or address is shown on screen.",
+    ku: "Bişîne dikşîne te rasterast ber bi kanalê — li ser ekranê hejmar an navnîşan nayê nîşandan.",
   },
   supportOpenFromProfile: {
     tr: "Şikayet / öneri / istek",
@@ -667,9 +677,9 @@ const messages = {
     ku: "Gazind / pêşniyar / daxwaz",
   },
   supportOpenHint: {
-    tr: "WhatsApp veya e-posta ile bize yaz",
-    en: "Write to us on WhatsApp or email",
-    ku: "Bi WhatsApp an e-nameyê ji me re binivîse",
+    tr: "Yaz, gönder — doğrudan bize ulaşır",
+    en: "Write and send — it reaches us directly",
+    ku: "Binivîse û bişîne — rasterast digihê me",
   },
   learnHelpSwipe: {
     tr: "Sağa kaydır: öğrendim. Sola kaydır: tekrar et. Karta dokunarak çevir. Hoparlör ile dinle. Undo son kaydırmayı geri alır.",
