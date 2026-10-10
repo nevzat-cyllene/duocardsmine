@@ -85,8 +85,20 @@ export async function groqJson<T>(
       }
 
       const parsed = extractJsonObject(content);
-      const coerced = coerceAnswerPayload(parsed);
-      if (coerced) return coerced as T;
+      // Don't collapse dictionary / structured payloads that happen to include
+      // "text" / "message" helper fields into a chat { answer } shape.
+      const looksStructured =
+        parsed
+        && typeof parsed === "object"
+        && ("examples" in (parsed as object)
+          || "definition" in (parsed as object)
+          || "translation" in (parsed as object)
+          || "target" in (parsed as object)
+          || "prompt" in (parsed as object));
+      if (!looksStructured) {
+        const coerced = coerceAnswerPayload(parsed);
+        if (coerced) return coerced as T;
+      }
       return parsed as T;
     } catch (error) {
       lastError = error instanceof Error ? error : new Error("Groq request failed.");

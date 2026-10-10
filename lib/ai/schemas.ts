@@ -44,9 +44,30 @@ export function normalizeEnrichedWord(value: unknown, target: string): EnrichedW
     phonetic: pickString(item, ["phonetic"]),
     examples: examples.slice(0, 3).map((example) => {
       const row = example as Record<string, unknown>;
+      // "english" = sentence in the study/target language (historical field name).
+      // "turkish" = gloss in the learner's native language.
       return {
-        english: String(row.english || row.sentence || row.en || row.example || "").trim(),
-        turkish: String(row.turkish || row.tr || row.translation || "").trim(),
+        english: String(
+          row.english
+            || row.sentence
+            || row.en
+            || row.example
+            || row.target
+            || row.source
+            || row.kurdish
+            || row.ku
+            || row.original
+            || "",
+        ).trim(),
+        turkish: String(
+          row.turkish
+            || row.tr
+            || row.translation
+            || row.native
+            || row.gloss
+            || row.meaning
+            || "",
+        ).trim(),
       };
     }).filter((example) => example.english),
     synonyms: synonyms.map(String).filter(Boolean).slice(0, 8),

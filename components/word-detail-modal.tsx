@@ -69,7 +69,7 @@ export function WordDetailModal({
   prefetched?: EnrichedPayload | null;
   onEnriched?: (target: string, data: EnrichedPayload) => void;
 }) {
-  const { language } = useLanguage();
+  const { language, nativeLanguage, targetLanguage } = useLanguage();
   const [defLang, setDefLang] = useState<DefLang>(language === "en" ? "en" : "tr");
   const [enriched, setEnriched] = useState<EnrichedPayload | null>(null);
   const [loading, setLoading] = useState(false);
@@ -102,7 +102,12 @@ export function WordDetailModal({
         const response = await fetch("/api/ai/card-enrich", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ target: word.target, force: reloadToken > 0 }),
+          body: JSON.stringify({
+            target: word.target,
+            force: reloadToken > 0,
+            nativeLanguage: nativeLanguage || "tr",
+            targetLanguage: targetLanguage || "en",
+          }),
         });
         const data = (await response.json()) as EnrichedPayload & { error?: string };
         if (cancelled) return;

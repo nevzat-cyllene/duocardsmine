@@ -356,13 +356,9 @@ button, input, textarea { font: inherit; }
   }
 }
 
-/* Soft page settle — no white flash, no heavy fade */
+/* Tab content — keep still; animated remounts felt laggy on bottom-nav switches */
 .app-page {
-  animation: app-page-in 0.16s cubic-bezier(0.22, 1, 0.36, 1);
-}
-@keyframes app-page-in {
-  from { opacity: 0.88; transform: translateY(3px); }
-  to { opacity: 1; transform: translateY(0); }
+  animation: none;
 }
 
 /* Top nav progress (NProgress-style) */

@@ -60,6 +60,7 @@ import {
   readPronunciationTries,
 } from "@/lib/pronunciation";
 import { DAILY_FIRE_GOAL, type StreakStats } from "@/lib/streak";
+import { clearHomeCache } from "@/lib/home-cache";
 import { clearLearnCache, updateLearnCacheQueue } from "@/lib/learn-cache";
 import type { LearnCard } from "@/lib/learn-types";
 import { clearPracticeCache } from "@/lib/practice-cache";
@@ -265,8 +266,9 @@ function DeckPeek({ depth }: { depth: 1 | 2 }) {
 }
 
 /**
- * Word/phrase is truly centered (same axis as TR above). Speaker is absolutely
- * glued to the start of the first line so it does not shift the text center.
+ * Word/phrase is truly centered (same axis as TR above). Speaker sits just
+ * left of the first letter. Side padding keeps the icon inside the card even
+ * when the phrase is long and fills the line.
  */
 function CenteredWord({
   text,
@@ -283,15 +285,12 @@ function CenteredWord({
   size?: number;
 }) {
   return (
-    <div className="w-full">
+    <div className="w-full px-[1.65rem]">
       <p
-        className="relative mx-auto w-fit max-w-full text-center font-medium leading-snug text-[#333]"
+        className="relative mx-auto w-fit max-w-full break-words text-center font-medium leading-snug text-[#333]"
         style={{ fontSize: size }}
       >
-        <span
-          className="absolute top-0 right-full mr-1.5 inline-flex h-[1lh] items-center justify-center text-[#64B5F6]"
-          style={{ fontSize: size }}
-        >
+        <span className="absolute top-0 right-full mr-2 inline-flex h-[1lh] w-[1.25em] shrink-0 items-center justify-center text-[#64B5F6]">
           <SpeakButton
             text={speakValue || text}
             size={18}
@@ -314,7 +313,7 @@ export function LearningSession({
   initialStreak: StreakStats;
   onInteract?: () => void;
 }) {
-  const { language } = useLanguage();
+  const { language, nativeLanguage, targetLanguage } = useLanguage();
   const { flash } = useSaveToast();
   const router = useRouter();
   const reviewsDirtyRef = useRef(false);
@@ -430,7 +429,7 @@ export function LearningSession({
       reviewsDirtyRef.current = false;
       clearLearnCache();
       clearPracticeCache();
-      router.refresh();
+      clearHomeCache();
     }
     function onVisibility() {
       if (document.visibilityState === "hidden") invalidateHomeMetrics();
@@ -531,46 +530,50 @@ export function LearningSession({
     });
   }
 
-  // Current card enrich first and never “stick” a failed/cancelled request in the cache set.
+  // Prefetch dictionary for the visible card only — never block opening on a queue of Groq calls.
   useEffect(() => {
-    const targets = allCards
-      .slice(index, index + 3)
-      .map((c) => c.target)
-      .filter(
-        (t) =>
-          t && !fetchedDict.current.has(t) && !enrichInflight.current.has(t)
-      );
-    if (!targets.length) return;
+    const visible = allCards[index];
+    const target = visible?.target?.trim() || "";
+    if (!target || fetchedDict.current.has(target) || enrichInflight.current.has(target)) {
+      return;
+    }
+    // Cards that already have a definition/example don't need a cold enrich to open the deck.
+    if ((visible?.definition || "").trim().length >= 8 || (visible?.example || "").trim().length >= 8) {
+      return;
+    }
+
     let cancelled = false;
+    enrichInflight.current.add(target);
 
     void (async () => {
-      for (const target of targets) {
+      try {
+        const response = await fetch("/api/ai/card-enrich", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            target,
+            nativeLanguage: nativeLanguage || "tr",
+            targetLanguage: targetLanguage || "en",
+          }),
+        });
+        const data = await response.json();
         if (cancelled) return;
-        enrichInflight.current.add(target);
-        try {
-          const response = await fetch("/api/ai/card-enrich", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ target }),
-          });
-          const data = await response.json();
-          if (cancelled) return;
-          if (response.ok) {
-            fetchedDict.current.add(target);
-            setDictByTarget((current) => ({ ...current, [target]: data }));
-          }
-        } catch {
-          /* retry on next effect */
-        } finally {
-          enrichInflight.current.delete(target);
+        // Mark attempted either way so a failing language pair can't stall /learn.
+        fetchedDict.current.add(target);
+        if (response.ok) {
+          setDictByTarget((current) => ({ ...current, [target]: data }));
         }
+      } catch {
+        fetchedDict.current.add(target);
+      } finally {
+        enrichInflight.current.delete(target);
       }
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [allCards, index]);
+  }, [allCards, index, nativeLanguage, targetLanguage]);
 
   async function toggleExampleTranslation() {
     if (!card || translatingExample) return;

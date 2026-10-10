@@ -5,7 +5,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronUp, Download, MoreVertical, Pencil, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
 import { SpeakButton } from "@/components/speak-button";
 import { CardThumb } from "@/components/use-card-image";
+import { WordDetailModal, type WordDetail } from "@/components/word-detail-modal";
 import { useLanguage } from "@/components/language-provider";
+import { clearHomeCache } from "@/lib/home-cache";
 import { clearLearnCache } from "@/lib/learn-cache";
 import {
   batteryLevel,
@@ -53,6 +55,7 @@ export function MyCardsPanel({ initialCards, onCardsChange }: { initialCards: Ca
   const [query, setQuery] = useState("");
   const [cards, setCards] = useState(initialCards);
   const [menu, setMenu] = useState<string | null>(null);
+  const [detail, setDetail] = useState<WordDetail | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const listRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -110,6 +113,7 @@ export function MyCardsPanel({ initialCards, onCardsChange }: { initialCards: Ca
     setCards(next);
     onCardsChange?.(next);
     clearLearnCache();
+    clearHomeCache();
   }
 
   async function reset(id: string) {
@@ -160,7 +164,34 @@ export function MyCardsPanel({ initialCards, onCardsChange }: { initialCards: Ca
                 <div
                   key={card.id}
                   data-menu-for={card.id}
-                  className={`relative flex items-center gap-2 border-b border-border/70 px-2.5 py-2 last:border-0 ${isFirst ? "rounded-t-[14px]" : ""} ${isLast ? "rounded-b-[14px]" : ""} ${menu === card.id ? "z-20" : ""}`}
+                  role="button"
+                  tabIndex={0}
+                  aria-label={card.target}
+                  onClick={() => {
+                    setMenu(null);
+                    setDetail({
+                      target: card.target,
+                      definition: null,
+                      translation: card.translation,
+                      usageNote: null,
+                      synonyms: [],
+                      examples: card.example ? [card.example] : [],
+                    });
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key !== "Enter" && event.key !== " ") return;
+                    event.preventDefault();
+                    setMenu(null);
+                    setDetail({
+                      target: card.target,
+                      definition: null,
+                      translation: card.translation,
+                      usageNote: null,
+                      synonyms: [],
+                      examples: card.example ? [card.example] : [],
+                    });
+                  }}
+                  className={`relative flex cursor-pointer items-center gap-2 border-b border-border/70 px-2.5 py-2 last:border-0 transition active:bg-[#F5F7FA] ${isFirst ? "rounded-t-[14px]" : ""} ${isLast ? "rounded-b-[14px]" : ""} ${menu === card.id ? "z-20" : ""}`}
                 >
                   <ProgressBattery card={card} />
                   <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-full bg-sky-50">
@@ -200,13 +231,19 @@ export function MyCardsPanel({ initialCards, onCardsChange }: { initialCards: Ca
                     type="button"
                     aria-label="Card actions"
                     aria-expanded={menu === card.id}
-                    onClick={() => setMenu(menu === card.id ? null : card.id)}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      setMenu(menu === card.id ? null : card.id);
+                    }}
                     className="flex h-9 w-9 shrink-0 items-center justify-center self-center rounded-full text-[#757575] transition active:bg-slate-100"
                   >
                     <MoreVertical size={20} />
                   </button>
                   {menu === card.id && (
-                    <div className="absolute right-9 top-9 z-30 w-40 overflow-hidden rounded-xl border border-border bg-white p-1 shadow-[0_8px_24px_rgba(0,0,0,0.14)]">
+                    <div
+                      className="absolute right-9 top-9 z-30 w-40 overflow-hidden rounded-xl border border-border bg-white p-1 shadow-[0_8px_24px_rgba(0,0,0,0.14)]"
+                      onClick={(event) => event.stopPropagation()}
+                    >
                       <Link href={`/cards/${card.id}/edit`} onClick={() => setMenu(null)} className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-[14px] text-[#333] hover:bg-background">
                         <Pencil size={16} /> {t(language, "edit")}
                       </Link>
@@ -224,6 +261,12 @@ export function MyCardsPanel({ initialCards, onCardsChange }: { initialCards: Ca
           </div>
         </>
       )}
+
+      <WordDetailModal
+        open={Boolean(detail)}
+        onClose={() => setDetail(null)}
+        word={detail}
+      />
     </section>
   );
 }

@@ -1,5 +1,7 @@
 import type { AppLanguage, UiLanguage } from "@/components/language-provider";
 
+export type AppLanguageCode = AppLanguage;
+
 /** Display names for study languages, localized per UI language. */
 export const APP_LANGUAGE_LABELS: Record<
   AppLanguage,

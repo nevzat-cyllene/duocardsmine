@@ -6,6 +6,7 @@ import { CardEditorLayout } from "@/components/card-editor-layout";
 import { useCardImage } from "@/components/use-card-image";
 import { useLanguage } from "@/components/language-provider";
 import { GENERIC_CARD_IMAGE, isAiIllustration, isGenericCardImage, isJunkImage, isLongPhrase, resolveCardImage } from "@/lib/card-image";
+import { clearHomeCache } from "@/lib/home-cache";
 import { clearLearnCache } from "@/lib/learn-cache";
 import { t } from "@/lib/i18n";
 import type { EnrichedWord } from "@/lib/ai/schemas";
@@ -71,7 +72,11 @@ export function EditCardForm({ card }: { card: Card }) {
         fetch("/api/ai/card-enrich", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ target: value }),
+          body: JSON.stringify({
+            target: value,
+            nativeLanguage: nativeLanguage || "tr",
+            targetLanguage: targetLanguage || "en",
+          }),
         }),
       ]);
       const translateData = translateRes ? await translateRes.json() : null;
@@ -153,6 +158,7 @@ export function EditCardForm({ card }: { card: Card }) {
       return;
     }
     clearLearnCache();
+    clearHomeCache();
     // `/cards/[id]` is the INFO chat — never send users there after edit.
     // Return to the previous screen (learn card / library) where they tapped edit.
     if (typeof window !== "undefined" && window.history.length > 1) {

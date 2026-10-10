@@ -8,6 +8,7 @@ import { useLanguage } from "@/components/language-provider";
 import { CardEditorLayout } from "@/components/card-editor-layout";
 import { useCardImage } from "@/components/use-card-image";
 import { GENERIC_CARD_IMAGE, isLongPhrase, resolveCardImage } from "@/lib/card-image";
+import { clearHomeCache } from "@/lib/home-cache";
 import { clearLearnCache } from "@/lib/learn-cache";
 import { assertCanAddCard } from "@/lib/plan-gate";
 import { useSaveToast } from "@/components/save-toast";
@@ -144,7 +145,11 @@ export function NewCardForm() {
         const response = await fetch("/api/ai/card-enrich", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ target: value }),
+          body: JSON.stringify({
+            target: value,
+            nativeLanguage: nativeLanguage || "tr",
+            targetLanguage: targetLanguage || "en",
+          }),
         });
         const data = await response.json();
         if (id !== enrichId.current) return;
@@ -167,7 +172,7 @@ export function NewCardForm() {
       }
     }, 450);
     return () => window.clearTimeout(timer);
-  }, [target, language]);
+  }, [target, language, nativeLanguage, targetLanguage]);
 
   async function lookupTarget() {
     const value = target.trim();
@@ -188,7 +193,11 @@ export function NewCardForm() {
         fetch("/api/ai/card-enrich", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ target: value }),
+          body: JSON.stringify({
+            target: value,
+            nativeLanguage: nativeLanguage || "tr",
+            targetLanguage: targetLanguage || "en",
+          }),
         }),
       ]);
       const translateData = await translateRes.json();
@@ -232,6 +241,7 @@ export function NewCardForm() {
       });
       if (!response.ok) throw new Error();
       clearLearnCache();
+      clearHomeCache();
       flash(t(language, "saved"));
       router.push("/learn");
     } catch {
@@ -293,6 +303,7 @@ export function NewCardForm() {
         throw progressError;
       }
       clearLearnCache();
+      clearHomeCache();
       flash(t(language, "saved"));
       // Soft navigate — no router.refresh() (that flashed a white wait).
       router.push("/learn");

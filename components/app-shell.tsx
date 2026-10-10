@@ -1,10 +1,14 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useTransition } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Library, MessageSquare, UserRound } from "lucide-react";
 import { useLanguage } from "@/components/language-provider";
+import { readHomeCache, writeHomeCache } from "@/lib/home-cache";
+import type { HomePayload } from "@/lib/home-types";
+import { writeLearnCache } from "@/lib/learn-cache";
+import { writePracticeCache } from "@/lib/practice-cache";
 import { t } from "@/lib/i18n";
 
 function CardsIcon({ active }: { active: boolean }) {
@@ -23,10 +27,25 @@ const items = [
   { href: "/profile", key: "account" as const, lucide: UserRound },
 ];
 
+function warmHomeCache() {
+  if (typeof window === "undefined") return;
+  if (readHomeCache()) return;
+  void fetch("/api/home", { cache: "no-store" })
+    .then(async (response) => {
+      if (!response.ok) return;
+      const payload = (await response.json()) as HomePayload;
+      writeHomeCache(payload);
+      writeLearnCache(payload.learn);
+      if (payload.practiceCards.length) writePracticeCache(payload.practiceCards);
+    })
+    .catch(() => undefined);
+}
+
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const { language } = useLanguage();
+  const [, startTransition] = useTransition();
   // Full-screen sessions: learn deck, practice modes, card INFO chat (not /cards/new or edit).
   const hideNav =
     pathname.startsWith("/learn") ||
@@ -40,7 +59,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     account: t(language, "account"),
   };
 
-  // Warm hot routes so tab / save returns feel instant.
+  // Warm hot routes + home payload so Practice → Learning is instant.
   useEffect(() => {
     router.prefetch("/");
     router.prefetch("/practice");
@@ -49,14 +68,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     router.prefetch("/learn");
     router.prefetch("/cards/new");
     router.prefetch("/settings/languages");
+    warmHomeCache();
   }, [router]);
+
+  useEffect(() => {
+    // Keep home warm while browsing other tabs.
+    if (pathname !== "/") warmHomeCache();
+  }, [pathname]);
 
   return (
     <div className={`min-h-screen bg-[#F5F7FA] ${hideNav ? "pb-4" : "pb-24"}`}>
-      <main
-        key={pathname}
-        className="app-page mx-auto min-h-screen w-full max-w-lg overflow-x-hidden px-3 py-3 sm:px-4"
-      >
+      {/* No pathname key — remounting the whole tree made every tab feel laggy. */}
+      <main className="app-page mx-auto min-h-screen w-full max-w-lg overflow-x-hidden px-3 py-3 sm:px-4">
         {children}
       </main>
 
@@ -72,6 +95,25 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   href={item.href}
                   prefetch
                   aria-label={label}
+                  onClick={(event) => {
+                    if (
+                      event.defaultPrevented
+                      || event.button !== 0
+                      || event.metaKey
+                      || event.ctrlKey
+                      || event.shiftKey
+                      || event.altKey
+                    ) {
+                      return;
+                    }
+                    if (item.href === pathname || (item.href === "/" && pathname === "/")) return;
+                    // Prefer cached home paint over waiting on a cold RSC navigation.
+                    if (item.href === "/") warmHomeCache();
+                    event.preventDefault();
+                    startTransition(() => {
+                      router.push(item.href);
+                    });
+                  }}
                   className={`relative flex min-w-[4.5rem] flex-col items-center gap-0.5 px-2 py-1 text-[10px] font-medium tracking-wide ${active ? "text-nav-active" : "text-muted"}`}
                 >
                   {item.key === "learning" && (

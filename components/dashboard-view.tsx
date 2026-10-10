@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { BarChart3, ChevronDown, Palette } from "lucide-react";
 import { useLanguage } from "@/components/language-provider";
@@ -20,18 +19,9 @@ import {
   applyProgressPatches,
   subscribeProgressPatches,
 } from "@/lib/progress-live";
+import type { DashboardCard } from "@/lib/home-types";
 
-export type DashboardCard = {
-  id: string;
-  target: string;
-  translation: string | null;
-  example: string | null;
-  image_url: string | null;
-  created_at: string;
-  state: string;
-  review_box?: number | null;
-  due_at?: string | null;
-};
+export type { DashboardCard };
 
 export function DashboardView({
   cards: initialCards,
@@ -44,13 +34,11 @@ export function DashboardView({
 }) {
   const { language, nativeLanguage, targetLanguage } = useLanguage();
   const { theme, setTheme } = useTheme();
-  const router = useRouter();
   const [cards, setCards] = useState(initialCards);
   const [langOpen, setLangOpen] = useState(false);
   const [statsOpen, setStatsOpen] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const menuRef = useRef<HTMLDivElement>(null);
-  const wasHiddenRef = useRef(false);
 
   // Server snapshot + any live review patches (updates counts as soon as a card is swiped).
   useEffect(() => {
@@ -73,22 +61,6 @@ export function DashboardView({
       );
     });
   }, []);
-
-  // Soft refresh when returning to the tab (keeps lists in sync with DB).
-  useEffect(() => {
-    function onVisibility() {
-      if (document.visibilityState === "hidden") {
-        wasHiddenRef.current = true;
-        return;
-      }
-      if (wasHiddenRef.current) {
-        wasHiddenRef.current = false;
-        router.refresh();
-      }
-    }
-    document.addEventListener("visibilitychange", onVisibility);
-    return () => document.removeEventListener("visibilitychange", onVisibility);
-  }, [router]);
 
   // Only tick due labels / bucket crossings; never replace the card set here.
   useEffect(() => {
