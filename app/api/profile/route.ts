@@ -3,7 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
 
-const ALLOWED = new Set(["tr", "en", "de", "es", "fr"]);
+const ALLOWED = new Set(["tr", "en", "de", "es", "fr", "ku"]);
 
 export async function PATCH(request: Request) {
   try {

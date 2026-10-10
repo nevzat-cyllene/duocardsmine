@@ -2,8 +2,8 @@
 
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 
-export type UiLanguage = "tr" | "en";
-export type AppLanguage = "tr" | "en" | "de" | "es" | "fr";
+export type UiLanguage = "tr" | "en" | "ku";
+export type AppLanguage = "tr" | "en" | "de" | "es" | "fr" | "ku";
 
 type LanguageContextValue = {
   language: UiLanguage;
@@ -40,23 +40,26 @@ const UI_MANUAL_KEY = "wordnest-ui-language-manual";
 const NATIVE_KEY = "wordnest-native-language";
 const TARGET_KEY = "wordnest-target-language";
 
+const UI_CYCLE: UiLanguage[] = ["tr", "en", "ku"];
+
 /**
- * Primary phone/browser language only (not the full languages[] list).
- * UI translations exist for tr/en — Turkish phones → TR, everything else → EN.
+ * Primary phone/browser language.
+ * ku* → Kurdish UI, tr* → Turkish, else English.
  */
 export function deviceUiLanguage(): UiLanguage {
   if (typeof navigator === "undefined") return "en";
   const primary = String(navigator.language || "").toLowerCase();
   const base = primary.split("-")[0];
-  return base === "tr" ? "tr" : "en";
+  if (base === "ku" || base === "kmr") return "ku";
+  if (base === "tr") return "tr";
+  return "en";
 }
 
 function readUi(): UiLanguage {
   if (typeof window === "undefined") return "en";
-  // Only honor a language the user picked in Settings.
   if (window.localStorage.getItem(UI_MANUAL_KEY) === "1") {
     const ui = window.localStorage.getItem(UI_KEY);
-    if (ui === "en" || ui === "tr") return ui;
+    if (ui === "en" || ui === "tr" || ui === "ku") return ui;
   }
   return deviceUiLanguage();
 }
@@ -64,7 +67,16 @@ function readUi(): UiLanguage {
 function readApp(key: string, fallback: AppLanguage): AppLanguage {
   if (typeof window === "undefined") return fallback;
   const value = window.localStorage.getItem(key);
-  if (value === "tr" || value === "en" || value === "de" || value === "es" || value === "fr") return value;
+  if (
+    value === "tr" ||
+    value === "en" ||
+    value === "de" ||
+    value === "es" ||
+    value === "fr" ||
+    value === "ku"
+  ) {
+    return value;
+  }
   return fallback;
 }
 
@@ -80,7 +92,7 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
     window.localStorage.setItem(UI_KEY, ui);
     setNativeLanguageState(readApp(NATIVE_KEY, "tr"));
     setTargetLanguageState(readApp(TARGET_KEY, "en"));
-    document.documentElement.lang = ui;
+    document.documentElement.lang = ui === "ku" ? "ku" : ui;
     setReady(true);
   }, []);
 
@@ -88,7 +100,7 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
     setUiLanguageState(value);
     window.localStorage.setItem(UI_KEY, value);
     window.localStorage.setItem(UI_MANUAL_KEY, "1");
-    document.documentElement.lang = value;
+    document.documentElement.lang = value === "ku" ? "ku" : value;
   }, []);
 
   const setNativeLanguage = useCallback((value: AppLanguage) => {
@@ -102,7 +114,8 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const toggleLanguage = useCallback(() => {
-    setUiLanguage(uiLanguage === "tr" ? "en" : "tr");
+    const idx = UI_CYCLE.indexOf(uiLanguage);
+    setUiLanguage(UI_CYCLE[(idx + 1) % UI_CYCLE.length]);
   }, [setUiLanguage, uiLanguage]);
 
   const saveLanguages = useCallback(
