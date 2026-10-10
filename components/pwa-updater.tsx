@@ -58,7 +58,7 @@ export function PwaUpdater() {
     ) {
       const payload = {
         sessionId: "7474a2",
-        runId: "pwa-sw-probe",
+        runId: "pwa-client-navigate",
         hypothesisId,
         location,
         message,
@@ -131,21 +131,29 @@ export function PwaUpdater() {
       } catch {
         /* ignore */
       }
+      // Bounce via server redirect + Clear-Site-Data (Android often ignores SW no-store).
       try {
-        const url = new URL(window.location.href);
-        url.searchParams.set("_cc", String(Date.now()));
-        window.location.replace(url.toString());
+        const path = window.location.pathname + window.location.search;
+        window.location.replace(
+          `/api/pwa-refresh?to=${encodeURIComponent(path || "/login")}&r=${encodeURIComponent(reason)}`,
+        );
       } catch {
         window.location.reload();
       }
     }
 
-    /** Clear caches then hard-navigate. Keep SW so navigate stays network/no-store. */
+    /** Drop SW + caches, then bounce through /api/pwa-refresh for a real network document. */
     async function forceFreshShell(reason: string) {
       if (!guardAllowsReload(reason)) return;
       // #region agent log
-      dbg("F", "pwa-updater.tsx:forceFreshShell", "clear-caches-and-navigate", { reason });
+      dbg("J", "pwa-updater.tsx:forceFreshShell", "unregister-clear-bounce", { reason });
       // #endregion
+      try {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map((reg) => reg.unregister().catch(() => false)));
+      } catch {
+        /* ignore */
+      }
       try {
         if ("caches" in window) {
           const keys = await caches.keys();

@@ -74,7 +74,7 @@ export function NewCardForm() {
     const current = await session();
     if (!current) return null;
     const studyLanguage = (targetLanguage || "en").toLowerCase();
-    let query = current.supabase
+    const query = current.supabase
       .from("cards")
       .select("id")
       .eq("user_id", current.userId)
