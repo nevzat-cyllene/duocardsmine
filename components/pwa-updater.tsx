@@ -25,37 +25,11 @@ export function PwaUpdater() {
 
     const hadController = Boolean(navigator.serviceWorker.controller);
 
-    // #region agent log
-    const dbg = (hypothesisId: string, message: string, data: Record<string, unknown> = {}) => {
-      fetch("http://127.0.0.1:7576/ingest/03efb809-4d3e-49b8-8e4c-3d741a20de82", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "X-Debug-Session-Id": "7474a2" },
-        body: JSON.stringify({
-          sessionId: "7474a2",
-          runId: "first-open",
-          hypothesisId,
-          location: "pwa-updater.tsx",
-          message,
-          data,
-          timestamp: Date.now(),
-        }),
-      }).catch(() => {});
-    };
-    dbg("B", "PwaUpdater mount", {
-      href: window.location.href,
-      hadController,
-      standalone: window.matchMedia("(display-mode: standalone)").matches,
-    });
-    // #endregion
-
     function onControllerChange() {
       // Only the cold first claim — never loop, never reload on normal updates.
       if (hadController) return;
       if (sessionStorage.getItem(FIRST_CLAIM_KEY) === "1") return;
       sessionStorage.setItem(FIRST_CLAIM_KEY, "1");
-      // #region agent log
-      dbg("H", "first SW claim → one reload for installability", {});
-      // #endregion
       window.location.reload();
     }
     navigator.serviceWorker.addEventListener("controllerchange", onControllerChange);
@@ -81,12 +55,6 @@ export function PwaUpdater() {
           scope: "/",
           updateViaCache: "none",
         });
-        // #region agent log
-        dbg("D", "SW register ok", {
-          sw: SW_URL,
-          controller: navigator.serviceWorker.controller?.scriptURL || null,
-        });
-        // #endregion
 
         if (registration.waiting) {
           registration.waiting.postMessage("SKIP_WAITING");
