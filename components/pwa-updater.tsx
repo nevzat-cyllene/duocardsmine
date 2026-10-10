@@ -20,12 +20,11 @@ function isTrackableBuild(id: string) {
 }
 
 /**
- * Installable SW only — Chrome's own Install / Android install UI.
- * Never preventDefault (that hid native Install).
- *
- * Deploy freshness: poll /api/build; on mismatch unregister SW + clear caches +
- * hard navigate (plain reload is not enough on Android standalone — old SW
- * keeps serving the previous document).
+ * Keep the installed Android/desktop PWA on the latest Vercel deploy.
+ * - Page polls /api/build
+ * - Service worker also polls (works when page JS is frozen)
+ * - On mismatch: clear Cache Storage + hard navigate (keep SW — unregister
+ *   broke some Android WebAPK refresh paths)
  */
 export function PwaUpdater() {
   const [showUpdated, setShowUpdated] = useState(false);
@@ -35,8 +34,8 @@ export function PwaUpdater() {
       if (sessionStorage.getItem(JUST_UPDATED_KEY) === "1") {
         sessionStorage.removeItem(JUST_UPDATED_KEY);
         setShowUpdated(true);
-        const t = window.setTimeout(() => setShowUpdated(false), 3200);
-        return () => window.clearTimeout(t);
+        const timer = window.setTimeout(() => setShowUpdated(false), 3200);
+        return () => window.clearTimeout(timer);
       }
     } catch {
       /* ignore */
@@ -59,7 +58,7 @@ export function PwaUpdater() {
     ) {
       const payload = {
         sessionId: "7474a2",
-        runId: "pwa-speaker-post",
+        runId: "pwa-sw-probe",
         hypothesisId,
         location,
         message,
@@ -76,14 +75,7 @@ export function PwaUpdater() {
       try {
         const prev = JSON.parse(localStorage.getItem("cyllene-pwa-dbg") || "[]") as unknown[];
         prev.push(payload);
-        localStorage.setItem("cyllene-pwa-dbg", JSON.stringify(prev.slice(-30)));
-      } catch {
-        /* ignore */
-      }
-      try {
-        const shortC = String(BUILD_ID).slice(0, 7);
-        const shortS = String(data.serverBuild || "").slice(0, 7);
-        if (shortS) document.title = `cc ${shortC}/${shortS}`;
+        localStorage.setItem("cyllene-pwa-dbg", JSON.stringify(prev.slice(-40)));
       } catch {
         /* ignore */
       }
@@ -95,7 +87,6 @@ export function PwaUpdater() {
         },
         body: JSON.stringify(payload),
       }).catch(() => undefined);
-      // Phone-reachable sink (same origin).
       fetch("/api/debug-pwa", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -136,6 +127,11 @@ export function PwaUpdater() {
       dbg("B", "pwa-updater.tsx:navigateFresh", "navigating", { reason });
       // #endregion
       try {
+        sessionStorage.setItem(JUST_UPDATED_KEY, "1");
+      } catch {
+        /* ignore */
+      }
+      try {
         const url = new URL(window.location.href);
         url.searchParams.set("_cc", String(Date.now()));
         window.location.replace(url.toString());
@@ -144,18 +140,12 @@ export function PwaUpdater() {
       }
     }
 
-    /** Drop controlling SW + Cache Storage so the next document cannot be stale. */
+    /** Clear caches then hard-navigate. Keep SW so navigate stays network/no-store. */
     async function forceFreshShell(reason: string) {
       if (!guardAllowsReload(reason)) return;
       // #region agent log
-      dbg("F", "pwa-updater.tsx:forceFreshShell", "nuking-sw-and-caches", { reason });
+      dbg("F", "pwa-updater.tsx:forceFreshShell", "clear-caches-and-navigate", { reason });
       // #endregion
-      try {
-        const regs = await navigator.serviceWorker.getRegistrations();
-        await Promise.all(regs.map((reg) => reg.unregister().catch(() => false)));
-      } catch {
-        /* ignore */
-      }
       try {
         if ("caches" in window) {
           const keys = await caches.keys();
@@ -164,16 +154,10 @@ export function PwaUpdater() {
       } catch {
         /* ignore */
       }
-      try {
-        sessionStorage.setItem(JUST_UPDATED_KEY, "1");
-      } catch {
-        /* ignore */
-      }
       navigateFresh(reason);
     }
 
     function hardReload(reason: string) {
-      // First claim must keep the new SW so Install can appear.
       if (reason === "first-claim") {
         if (!guardAllowsReload(reason)) return;
         navigateFresh(reason);
@@ -203,6 +187,19 @@ export function PwaUpdater() {
       hardReload("controllerchange");
     }
     navigator.serviceWorker.addEventListener("controllerchange", onControllerChange);
+
+    function onSwMessage(event: MessageEvent) {
+      const data = event.data;
+      if (!data || data.type !== "CYLLENE_FORCE_REFRESH") return;
+      // #region agent log
+      dbg("H", "pwa-updater.tsx:sw-message", "force-refresh-from-sw", {
+        serverBuild: data.serverBuild,
+        swBuild: data.swBuild,
+      });
+      // #endregion
+      hardReload("sw-probe");
+    }
+    navigator.serviceWorker.addEventListener("message", onSwMessage);
 
     async function checkServerBuild() {
       try {
@@ -234,7 +231,7 @@ export function PwaUpdater() {
         // #endregion
         if (mismatch) {
           // #region agent log
-          dbg("F", "pwa-updater.tsx:checkServerBuild", "mismatch-will-nuke", {
+          dbg("F", "pwa-updater.tsx:checkServerBuild", "mismatch-will-refresh", {
             serverBuild,
           });
           // #endregion
@@ -295,6 +292,9 @@ export function PwaUpdater() {
           if (registration.waiting) {
             registration.waiting.postMessage("SKIP_WAITING");
           }
+          if (registration.active) {
+            registration.active.postMessage("PROBE_DEPLOY");
+          }
         };
         nudgeWaiting();
 
@@ -322,8 +322,7 @@ export function PwaUpdater() {
           void checkServerBuild();
         };
         softUpdate();
-        // Faster while foreground — Android often only resumes the frozen PWA.
-        const interval = window.setInterval(softUpdate, 10_000);
+        const interval = window.setInterval(softUpdate, 8_000);
 
         const onVisible = () => {
           if (document.visibilityState === "visible") softUpdate();
@@ -354,9 +353,8 @@ export function PwaUpdater() {
           error: err instanceof Error ? err.message : "unknown",
         });
         // #endregion
-        // Still poll build even if SW register fails.
         void checkServerBuild();
-        const interval = window.setInterval(() => void checkServerBuild(), 10_000);
+        const interval = window.setInterval(() => void checkServerBuild(), 8_000);
         return () => window.clearInterval(interval);
       }
     }
@@ -369,6 +367,7 @@ export function PwaUpdater() {
     return () => {
       cancelled = true;
       navigator.serviceWorker.removeEventListener("controllerchange", onControllerChange);
+      navigator.serviceWorker.removeEventListener("message", onSwMessage);
       cleanup?.();
     };
   }, []);
