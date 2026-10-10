@@ -28,6 +28,7 @@ const voiceQueues = new Map<string, Promise<unknown>>();
 const CACHE_TTL_MS = 1000 * 60 * 60 * 6;
 const MAX_ENTRIES = 80;
 const SYNTH_TIMEOUT_MS = 12_000;
+const KU_SYNTH_TIMEOUT_MS = 18_000;
 const MIN_AUDIO_BYTES = 600;
 
 /** Keep one live Edge socket per voice — setMetadata alone is ~5s cold. */
@@ -188,6 +189,7 @@ async function synthesizeKurmanji(text: string, rateRaw: string | null): Promise
     speed = Math.min(4, Math.max(0.25, Number(rateRaw)));
   }
 
+  // mp3 ≈10× smaller than wav → faster download on mobile; HTMLAudio plays it natively.
   const response = await withTimeout(
     fetch(KU_TTS_URL, {
       method: "POST",
@@ -200,11 +202,11 @@ async function synthesizeKurmanji(text: string, rateRaw: string | null): Promise
         speaker_id: KU_SPEAKER,
         dialect: "kurmanji",
         model_version: KU_MODEL,
-        format: "wav",
+        format: "mp3",
         speed,
       }),
     }),
-    SYNTH_TIMEOUT_MS,
+    KU_SYNTH_TIMEOUT_MS,
     "kurdishtts",
   );
 
@@ -242,7 +244,7 @@ export async function GET(request: Request) {
       voiceKey === "KU"
         ? `KU|${KU_SPEAKER}|${rateParam || "default"}|${text}`
         : `${voiceKey}|48|${rate}|${text}`;
-    const contentType = voiceKey === "KU" ? "audio/wav" : "audio/mpeg";
+    const contentType = "audio/mpeg";
 
     const cached = audioCache.get(cacheKey);
     if (cached && Date.now() - cached.at < CACHE_TTL_MS) {

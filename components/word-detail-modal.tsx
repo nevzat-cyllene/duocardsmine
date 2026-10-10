@@ -15,28 +15,39 @@ import {
 } from "@/lib/card-dictionary";
 import { t } from "@/lib/i18n";
 import { APP_LANGUAGE_LABELS, appLanguageLabel } from "@/lib/language-labels";
+import { appLangToSpeechLang } from "@/lib/speech-lang";
+import { prefetchSpeechQueue } from "@/lib/speech";
+import { readLearnOptions } from "@/lib/learn-options";
 
 export type { EnrichedPayload, WordDetail };
 
 type DefPane = "native" | "study";
 
-function isRichEnrich(data: EnrichedPayload | null | undefined) {
+function isRichEnrich(data: EnrichedPayload | null | undefined, headword = "") {
   if (!data) return false;
   const defTr = (data.definitionTurkish || "").trim();
   const defEn = (data.definition || "").trim();
   const examples = data.examples || [];
+  const head = headword.trim().toLocaleLowerCase("tr-TR");
+  const gloss = (data.translation || "").trim();
+  const glossOk =
+    !head
+    || !gloss
+    || examples.every((ex) => !(ex.turkish || "").toLocaleLowerCase("tr-TR").includes(head));
   return (
     (defTr.length >= 15 || defEn.length >= 15)
     && examples.length >= 2
-    && examples.some((ex) => (ex.english || "").trim().length >= 8)
+    && examples.some((ex) => (ex.english || "").trim().length >= 28)
+    && glossOk
   );
 }
 
 function pickBest(
+  headword: string,
   ...candidates: Array<EnrichedPayload | null | undefined>
 ): EnrichedPayload | null {
   for (const item of candidates) {
-    if (isRichEnrich(item)) return item!;
+    if (isRichEnrich(item, headword)) return item!;
   }
   for (const item of candidates) {
     if (isUsableDictionary(item)) return item!;
@@ -82,14 +93,14 @@ export function WordDetailModal({
     const native = nativeLanguage || "tr";
     const study = targetLanguage || "en";
     const cached = readClientDict(word.target, native, study);
-    const instant = pickBest(prefetched, cached, fromCard);
+    const instant = pickBest(word.target, prefetched, cached, fromCard);
 
     // Always paint saved card / cache first — never make the learner wait on Groq.
     setEnriched(instant);
     setError("");
     setLoading(false);
 
-    const needsUpgrade = !isRichEnrich(instant) || reloadToken > 0;
+    const needsUpgrade = !isRichEnrich(instant, word.target) || reloadToken > 0;
     if (!needsUpgrade) return;
 
     let cancelled = false;
@@ -131,6 +142,18 @@ export function WordDetailModal({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, word?.target, reloadToken]);
+
+  // Warm KU/TR neural audio while the learner reads — first tap should not wait on synth.
+  useEffect(() => {
+    if (!open || !word?.target) return;
+    const active = enriched || fromCard;
+    const lines = [
+      word.target,
+      ...((active?.examples || []).map((ex) => ex.english).filter(Boolean) as string[]),
+    ];
+    const speechLang = appLangToSpeechLang(targetLanguage || "en", readLearnOptions().accent);
+    void prefetchSpeechQueue(lines.slice(0, 5), { lang: speechLang });
+  }, [open, word?.target, enriched, fromCard, targetLanguage]);
 
   if (!open || !word) return null;
 

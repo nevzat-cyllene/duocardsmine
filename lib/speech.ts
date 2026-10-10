@@ -14,8 +14,8 @@ let audioUnlocked = false;
 const audioUrlCache = new Map<string, string>();
 const inflight = new Map<string, Promise<string | null>>();
 const MAX_AUDIO_CACHE = 80;
-const SPEECH_VERSION = "v16-ku-neural";
-const FETCH_TIMEOUT_MS = 14_000;
+const SPEECH_VERSION = "v17-ku-mp3";
+const FETCH_TIMEOUT_MS = 18_000;
 const SILENT_WAV =
   "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
 
@@ -422,7 +422,16 @@ export async function prefetchSpeechQueue(
 ) {
   const unique = [...new Set(rawValues.map(spokenText).filter(Boolean))];
   if (!unique.length) return;
-  // Sequential warm-up — parallel Edge streams used to interleave and stutter.
+  const voiceKey = resolveVoiceKey(options);
+  // Edge: sequential (parallel streams used to interleave/stutter).
+  // Kurmanji: external API — warm a few in parallel so dictionary taps feel instant.
+  if (voiceKey === "KU") {
+    const batch = 3;
+    for (let i = 0; i < unique.length; i += batch) {
+      await Promise.all(unique.slice(i, i + batch).map((value) => prefetchSpeech(value, options)));
+    }
+    return;
+  }
   for (const value of unique) {
     await prefetchSpeech(value, options);
   }

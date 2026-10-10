@@ -31,7 +31,24 @@ function langName(code: string) {
 }
 
 function cacheKey(userId: string, target: string, native: string, study: string) {
-  return `${userId}|${native}|${study}|${target.normalize("NFKC").trim().toLocaleLowerCase("en-US")}`;
+  // v3: longer KU examples + native gloss must translate the headword (not leave KU in TR).
+  return `v3|${userId}|${native}|${study}|${target.normalize("NFKC").trim().toLocaleLowerCase("en-US")}`;
+}
+
+function escapeRegExp(value: string) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/** If the model left the Kurmanji headword inside the native gloss, swap it for the translation. */
+function polishNativeGloss(turkish: string, headword: string, gloss: string) {
+  const tr = turkish.trim();
+  const head = headword.trim();
+  const meaning = gloss.trim();
+  if (!tr || !head || !meaning) return tr;
+  if (tr.toLocaleLowerCase("tr-TR") === head.toLocaleLowerCase("tr-TR")) return meaning;
+  const re = new RegExp(escapeRegExp(head), "gi");
+  if (!re.test(tr)) return tr;
+  return tr.replace(re, meaning).replace(/\s+/g, " ").trim();
 }
 
 function sentenceLooksKurmanji(sentence: string) {
@@ -54,45 +71,71 @@ function keepKuExamples(examples: EnrichedWord["examples"]) {
   return examples.filter((ex) => sentenceLooksKurmanji(ex.english));
 }
 
-/** Grammatical Kurmanji frames when the model returns English or empty examples. */
-function kuFallbackExamples(headword: string, nativeLanguage: string): EnrichedWord["examples"] {
+/**
+ * Grammatical Kurmanji frames when the model returns English or empty examples.
+ * Native gloss MUST use the translation meaning — never leave the KU headword in TR/EN.
+ */
+function kuFallbackExamples(
+  headword: string,
+  nativeLanguage: string,
+  gloss: string,
+): EnrichedWord["examples"] {
   const w = headword.trim();
-  const glossNative = (tr: string, en: string) =>
-    nativeLanguage === "en" ? en : nativeLanguage === "ku" ? tr : tr;
+  const meaning =
+    gloss.trim()
+    || (nativeLanguage === "en" ? "this idea" : "bu kavram");
+  const n = (tr: string, en: string) => (nativeLanguage === "en" ? en : tr);
 
   return [
     {
-      english: `${w} di jiyana rojane de gelek girîng e.`,
-      turkish: glossNative(
-        `${w} günlük hayatta çok önemlidir.`,
-        `${w} is very important in everyday life.`,
+      english: `Di axaftina rojane de em pir caran gotina "${w}" bi kar tînin, çimkî wateya wê zelal e.`,
+      turkish: n(
+        `Günlük konuşmada "${meaning}" ifadesini sık kullanırız, çünkü anlamı nettir.`,
+        `In everyday speech we often use "${meaning}", because its meaning is clear.`,
       ),
     },
     {
-      english: `Ez der barê ${w} de diaxivim.`,
-      turkish: glossNative(
-        `${w} hakkında konuşuyorum.`,
-        `I am talking about ${w}.`,
+      english: `Gava ku ez bi hevalên xwe re diaxivim, ez hewl didim ku ${w} bi awayekî rast bi kar bînim.`,
+      turkish: n(
+        `Arkadaşlarımla konuşurken ${meaning} sözünü doğru kullanmaya çalışırım.`,
+        `When I talk with friends I try to use ${meaning} correctly.`,
       ),
     },
     {
-      english: `Ev ${w} ji bo welatê me pêwîst e.`,
-      turkish: glossNative(
-        `Bu ${w} ülkemiz için gereklidir.`,
-        `This ${w} is necessary for our country.`,
+      english: `Ev mînak nîşan dide ku ${w} ne tenê peyvek e, belku beşek ji jiyana me ya rojane ye.`,
+      turkish: n(
+        `Bu örnek, ${meaning} sözünün yalnızca bir kelime değil, günlük hayatımızın bir parçası olduğunu gösterir.`,
+        `This example shows that ${meaning} is not just a word, but part of our everyday life.`,
       ),
     },
   ];
 }
 
+function polishKuExamples(entry: EnrichedWord): EnrichedWord {
+  const head = (entry.target || "").trim();
+  const gloss = (entry.translation || "").trim();
+  if (!head) return entry;
+  return {
+    ...entry,
+    examples: entry.examples.map((ex) => ({
+      ...ex,
+      turkish: polishNativeGloss(ex.turkish || "", head, gloss || head),
+    })),
+  };
+}
+
 function ensureKuExamples(entry: EnrichedWord, nativeLanguage: string): EnrichedWord {
-  const good = keepKuExamples(entry.examples);
+  const gloss = (entry.translation || "").trim();
+  const good = keepKuExamples(entry.examples).map((ex) => ({
+    ...ex,
+    turkish: polishNativeGloss(ex.turkish || "", entry.target || "", gloss),
+  }));
   if (good.length >= 2) {
     return { ...entry, examples: good.slice(0, 3) };
   }
   return {
     ...entry,
-    examples: kuFallbackExamples(entry.target || "", nativeLanguage),
+    examples: kuFallbackExamples(entry.target || "", nativeLanguage, gloss),
   };
 }
 
@@ -120,13 +163,23 @@ function kuOfflinePayload(target: string, nativeLanguage: string, seed?: Partial
 }
 
 function isQuality(entry: EnrichedWord, studyLang: string) {
-  const minEx = studyLang === "ku" ? 4 : 6;
+  const minEx = studyLang === "ku" ? 28 : 6;
   const minDef = studyLang === "ku" ? 4 : 8;
+  const head = (entry.target || "").trim().toLocaleLowerCase("tr-TR");
+  const glossOk =
+    studyLang !== "ku"
+    || !head
+    || entry.examples.every((ex) => {
+      const tr = (ex.turkish || "").toLocaleLowerCase("tr-TR");
+      // Reject glosses that still paste the Kurmanji headword (axaftin → …axaftin…).
+      return !tr.includes(head) || !(entry.translation || "").trim();
+    });
   return (
     (entry.definition.trim().length >= minDef || entry.definitionTurkish.trim().length >= minDef)
     && entry.examples.length >= 2
     && entry.examples.every((ex) => ex.english.trim().length >= minEx)
     && examplesMatchStudy(entry, studyLang)
+    && glossOk
   );
 }
 
@@ -180,13 +233,14 @@ function buildSystem(nativeLanguage: string, targetLanguage: string, level: stri
       "KURMANJI ONLY:",
       "- Latin Hawar script (ç ê î ş û). Never Arabic script.",
       '- The JSON key "english" is historical — its VALUE must be Kurmanji, NEVER English.',
-      "- Write real grammatical Kurmanji a native speaker would accept.",
-      "- Prefer: ez/tu/ew/em/hûn, heye/nîne, di … de, ji bo, gelek girîng e.",
-      "- Do not invent fake Kurdish words.",
-      'Example shape for headword "aborî":',
-      '  {"english":"Aborîya welatê me sal bi sal mezin dibe.","turkish":"Ülkemizin ekonomisi yıldan yıla büyüyor."}',
-      '  {"english":"Em der barê aborîyê de diaxivin.","turkish":"Ekonomi hakkında konuşuyoruz."}',
-      '  {"english":"Aborî di jiyana me de rolek mezin dileyîze.","turkish":"Ekonomi hayatımızda büyük bir rol oynar."}',
+      "- Write real grammatical Kurmanji a native speaker would accept. Do not invent fake words.",
+      "- Each example.english: 12–22 words, natural spoken Kurmanji (conversation / daily life).",
+      "- When a well-known Kurmanji saying, proverb, or fixed phrase naturally fits the headword, use it for ONE of the three examples; otherwise write a concrete real-life sentence. Never write stub lines like \"X girîng e\" alone.",
+      `- CRITICAL: example.turkish must be a FULL ${native} translation. NEVER leave the Kurmanji headword untranslated in turkish — always use the meaning from "translation" (e.g. headword axaftin → turkish uses "konuşmak", never "axaftin").`,
+      'Example shape for headword "axaftin" (translation "konuşmak"):',
+      '  {"english":"Di civaka me de axaftina rast û zelal gelek caran pirsgirêkan çareser dike.","turkish":"Toplumumuzda doğru ve açık konuşmak çoğu zaman sorunları çözer."}',
+      '  {"english":"Gava ku em bi malbata xwe re rûdinin, em bi dilxweşî diaxivin û guhdarî dikin.","turkish":"Ailemizle oturduğumuzda keyifle konuşur ve dinleriz."}',
+      '  {"english":"Gotina pêşiyan dibêje ku axaftin zîvêr e, lê guhdarî zêr e.","turkish":"Atasözü der ki konuşmak gümüştür, dinlemek altındır."}',
     );
   }
 
@@ -204,10 +258,10 @@ async function enrichOnce(
   const native = langName(nativeLanguage);
   const user = strict
     ? targetLanguage === "ku"
-      ? `Return FULL JSON for Kurmanji headword "${target}". translation in ${native}. definitionTurkish in ${native}. Exactly 3 examples: english=Kurmanji Latin sentence with "${target}", turkish=${native} gloss. ZERO English sentences in example.english.`
+      ? `Return FULL JSON for Kurmanji headword "${target}". translation in ${native}. definitionTurkish in ${native}. Exactly 3 LONGER examples (12–22 words): english=Kurmanji Latin with "${target}" (include one common saying/proverb if natural); turkish=FULL ${native} using the translated meaning — NEVER leave "${target}" inside turkish.`
       : `Return FULL dictionary JSON for ${study} headword: ${target}. definitionTurkish in ${native}, 3 examples (english=${study} sentence, turkish=${native}), synonyms in ${study}.`
     : targetLanguage === "ku"
-      ? `Learner dictionary JSON for Kurmanji word/phrase "${target}". example.english must be Kurmanji sentences (not English). example.turkish = ${native}.`
+      ? `Learner dictionary JSON for Kurmanji word/phrase "${target}". example.english = longer natural Kurmanji sentences (not English, not stubs). example.turkish = full ${native} translation that translates "${target}" (never paste the Kurmanji word into turkish).`
       : `Full learner dictionary entry for this ${study} word or phrase: ${target}`;
 
   return normalizeEnrichedWord(
@@ -221,19 +275,21 @@ async function enrichOnce(
 }
 
 /** Focused second pass: only examples, when the first pass returned English. */
-async function enrichKuExamplesOnly(target: string, nativeLanguage: string) {
+async function enrichKuExamplesOnly(target: string, nativeLanguage: string, gloss: string) {
   const native = langName(nativeLanguage);
+  const meaning = gloss.trim() || target;
   const system = [
     "Return ONLY JSON: {\"examples\":[{\"english\":\"\",\"turkish\":\"\"},{\"english\":\"\",\"turkish\":\"\"},{\"english\":\"\",\"turkish\":\"\"}]}",
-    "english = grammatical Kurmanji (Latin Hawar) sentence containing the headword.",
-    `turkish = ${native} translation.`,
-    "Never write English in english.",
+    "english = grammatical Kurmanji (Latin Hawar), 12–22 words, containing the headword.",
+    "Prefer one well-known saying/proverb/fixed phrase when it naturally fits; otherwise concrete daily conversation.",
+    `turkish = FULL ${native} translation. Use "${meaning}" for the headword meaning — NEVER leave "${target}" untranslated in turkish.`,
+    "Never write English in english. No stub sentences.",
   ].join(" ");
-  const user = `Headword: "${target}". Three short correct Kurmanji example sentences.`;
+  const user = `Headword: "${target}" (means "${meaning}" in ${native}). Three longer natural Kurmanji example sentences with accurate ${native} glosses.`;
   const raw = await groqJson<{ examples?: unknown }>(system, user, {
     timeoutMs: 30_000,
     maxAttempts: 2,
-    temperature: 0.1,
+    temperature: 0.2,
   });
   return normalizeEnrichedWord({ examples: raw.examples }, target).examples;
 }
@@ -303,7 +359,7 @@ export async function POST(request: Request) {
 
       if (targetLanguage === "ku" && !examplesMatchStudy(result, "ku")) {
         try {
-          const only = await enrichKuExamplesOnly(target, nativeLanguage);
+          const only = await enrichKuExamplesOnly(target, nativeLanguage, result.translation);
           const merged = keepKuExamples(only);
           if (merged.length >= 2) {
             result = { ...result, examples: merged.slice(0, 3) };
@@ -327,7 +383,7 @@ export async function POST(request: Request) {
             definition: `Kurmanji word meaning “${result.translation}”.`,
           };
         }
-        result = ensureKuExamples(result, nativeLanguage);
+        result = polishKuExamples(ensureKuExamples(result, nativeLanguage));
       }
 
       const phonetic = await phoneticSafe(target, targetLanguage);

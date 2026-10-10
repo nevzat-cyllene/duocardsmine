@@ -24,7 +24,7 @@ export type EnrichedPayload = {
   translation?: string;
 };
 
-const CLIENT_KEY = "wordnest-dict-cache-v1";
+const CLIENT_KEY = "wordnest-dict-cache-v2";
 
 type CacheMap = Record<string, EnrichedPayload & { at?: number }>;
 

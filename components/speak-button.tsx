@@ -7,7 +7,7 @@ import { useSaveToast } from "@/components/save-toast";
 import { t } from "@/lib/i18n";
 import { readLearnOptions } from "@/lib/learn-options";
 import { appLangToSpeechLang } from "@/lib/speech-lang";
-import { speakClozePrompt, speakText, unlockSpeech } from "@/lib/speech";
+import { prefetchSpeech, speakClozePrompt, speakText, unlockSpeech } from "@/lib/speech";
 
 type SpeakButtonProps = {
   text: string;
@@ -73,15 +73,24 @@ export function SpeakButton({
     }
   }
 
+  function warm() {
+    const value = (text || "").trim();
+    if (!value) return;
+    void prefetchSpeech(value, { lang: resolvedLang(), rate });
+  }
+
   return (
     <button
       type="button"
       aria-label={label || `Play ${text}`}
       title={label || "Dinle"}
+      onPointerEnter={warm}
+      onFocus={warm}
       onPointerDown={(event) => {
         guard(event);
         if (event.button !== 0) return;
         unlockSpeech();
+        warm();
         playedByPointerRef.current = true;
         play();
       }}
