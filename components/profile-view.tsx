@@ -135,13 +135,14 @@ export function ProfileView({ profile: initial = null }: { profile?: ProfileData
                 ? t(language, "profilePremiumHint")
                 : t(language, "profileFreeHint")}
             </p>
-            <p className="mt-1 font-mono text-[11px] text-[#90A4AE]">
+            <p className="mt-1 font-mono text-[11px] text-[#1565C0]">
               build{" "}
               {(
                 process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA ||
                 process.env.NEXT_PUBLIC_BUILD_ID ||
                 "dev"
-              ).slice(0, 7)}
+              ).slice(0, 7)}{" "}
+              · auto
             </p>
           </div>
         </div>

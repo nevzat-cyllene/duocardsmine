@@ -1,6 +1,6 @@
 /* Stamped at build — bytes change every deploy so Chrome detects SW updates. */
-/* build:local-1791628529109 */
-const BUILD_ID = "local-1791628529109";
+/* build:local-1791629311791 */
+const BUILD_ID = "local-1791629311791";
 const CACHE_NAME = "cyllenecards-shell-" + BUILD_ID;
 
 // Only cache static assets that never redirect. Do NOT precache "/" —
