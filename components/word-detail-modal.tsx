@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { LoaderCircle, X } from "lucide-react";
 import { SpeakButton } from "@/components/speak-button";
-import { useLanguage } from "@/components/language-provider";
+import { LanguageFlag } from "@/components/language-flag";
+import { useLanguage, type AppLanguage } from "@/components/language-provider";
 import {
   enrichFromWordDetail,
   isUsableDictionary,
@@ -13,24 +14,11 @@ import {
   type WordDetail,
 } from "@/lib/card-dictionary";
 import { t } from "@/lib/i18n";
+import { APP_LANGUAGE_LABELS, appLanguageLabel } from "@/lib/language-labels";
 
 export type { EnrichedPayload, WordDetail };
 
-type DefLang = "tr" | "en";
-
-function FlagThumb({ code }: { code: "tr" | "us" }) {
-  return (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      src={`https://flagcdn.com/16x12/${code}.png`}
-      width={16}
-      height={12}
-      alt=""
-      className="rounded-[1px] object-cover"
-      loading="lazy"
-    />
-  );
-}
+type DefPane = "native" | "study";
 
 function isRichEnrich(data: EnrichedPayload | null | undefined) {
   if (!data) return false;
@@ -70,7 +58,9 @@ export function WordDetailModal({
   onEnriched?: (target: string, data: EnrichedPayload) => void;
 }) {
   const { language, nativeLanguage, targetLanguage } = useLanguage();
-  const [defLang, setDefLang] = useState<DefLang>(language === "en" ? "en" : "tr");
+  const [pane, setPane] = useState<DefPane>("native");
+  const nativeCode = (nativeLanguage || "tr") as AppLanguage;
+  const studyCode = (targetLanguage || "en") as AppLanguage;
   const [enriched, setEnriched] = useState<EnrichedPayload | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -148,13 +138,13 @@ export function WordDetailModal({
   const active = enriched || fromCard;
   const meaningTr = (active?.definitionTurkish || active?.translation || "").trim();
   const meaningEn = (active?.definition || active?.translation || "").trim();
-  const meaning = defLang === "tr"
+  const meaning = pane === "native"
     ? (meaningTr || meaningEn || word.translation || "—")
     : (meaningEn || meaningTr || word.translation || "—");
   const pos = (active?.partOfSpeech || word.partOfSpeech || "").trim();
 
   const usage =
-    defLang === "tr"
+    pane === "native"
       ? active?.usageNoteTurkish || active?.usageNote || word.usageNoteTurkish || word.usageNote || ""
       : active?.usageNote || active?.usageNoteTurkish || word.usageNote || "";
 
@@ -200,19 +190,27 @@ export function WordDetailModal({
             <div className="flex shrink-0 gap-1.5 pt-0.5">
               <button
                 type="button"
-                onClick={() => setDefLang("tr")}
-                className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[12px] font-bold leading-none transition ${defLang === "tr" ? "bg-[#E3F2FD] ring-2 ring-[#00AEEF]/40" : "opacity-55"}`}
+                onClick={() => setPane("native")}
+                className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[12px] font-bold leading-none transition ${pane === "native" ? "bg-[#E3F2FD] ring-2 ring-[#00AEEF]/40" : "opacity-55"}`}
               >
-                <FlagThumb code="tr" />
-                TR
+                <LanguageFlag
+                  flag={APP_LANGUAGE_LABELS[nativeCode]?.flag || "🏳️"}
+                  alt={appLanguageLabel(nativeCode, language)}
+                  size={12}
+                />
+                {nativeCode.toUpperCase()}
               </button>
               <button
                 type="button"
-                onClick={() => setDefLang("en")}
-                className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[12px] font-bold leading-none transition ${defLang === "en" ? "bg-[#E3F2FD] ring-2 ring-[#00AEEF]/40" : "opacity-55"}`}
+                onClick={() => setPane("study")}
+                className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[12px] font-bold leading-none transition ${pane === "study" ? "bg-[#E3F2FD] ring-2 ring-[#00AEEF]/40" : "opacity-55"}`}
               >
-                <FlagThumb code="us" />
-                US
+                <LanguageFlag
+                  flag={APP_LANGUAGE_LABELS[studyCode]?.flag || "🏳️"}
+                  alt={appLanguageLabel(studyCode, language)}
+                  size={12}
+                />
+                {studyCode.toUpperCase()}
               </button>
             </div>
           </div>
@@ -275,7 +273,7 @@ export function WordDetailModal({
                       <SpeakButton text={example.english} size={16} />
                       <div className="min-w-0 flex-1">
                         <p className="speak-prose-text example-dotted text-[13px] leading-5 text-[#555]">{example.english}</p>
-                        {defLang === "tr" && example.turkish ? (
+                        {pane === "native" && example.turkish ? (
                           <p className="prose-sentence mt-1 text-[12px] leading-4 text-[#9AA3AD]">{example.turkish}</p>
                         ) : null}
                       </div>

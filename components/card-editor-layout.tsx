@@ -3,12 +3,15 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { Folder, ImagePlus, Languages, Loader2 } from "lucide-react";
 import { SpeakButton } from "@/components/speak-button";
-import { useLanguage } from "@/components/language-provider";
+import { LanguageFlag } from "@/components/language-flag";
+import { useLanguage, type AppLanguage } from "@/components/language-provider";
 import { t } from "@/lib/i18n";
+import { APP_LANGUAGE_LABELS } from "@/lib/language-labels";
 
-export type DefinitionLang = "tr" | "en";
+/** Dictionary pane: learner native vs study/target language (not hard-coded TR/EN). */
+export type DefinitionPane = "native" | "study";
 
-const DEF_LANG_KEY = "wordnest-def-lang";
+const DEF_PANE_KEY = "wordnest-def-pane";
 
 export type DictionaryExample = {
   english: string;
@@ -94,15 +97,15 @@ export function CardEditorLayout({
   targetPlaceholder,
   examplePlaceholder = "Example of usage",
 }: CardEditorLayoutProps) {
-  const { language } = useLanguage();
+  const { language, nativeLanguage, targetLanguage } = useLanguage();
   const wordPlaceholder = targetPlaceholder || t(language, "targetWordPlaceholder");
-  const [defLang, setDefLang] = useState<DefinitionLang>("tr");
+  const [pane, setPane] = useState<DefinitionPane>("native");
   const targetRef = useRef<HTMLInputElement>(null);
   const exampleRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
-    const stored = window.localStorage.getItem(DEF_LANG_KEY);
-    if (stored === "tr" || stored === "en") setDefLang(stored);
+    const stored = window.localStorage.getItem(DEF_PANE_KEY);
+    if (stored === "native" || stored === "study") setPane(stored);
   }, []);
 
   // Auto-grow the example field with its content (single line when empty, like DuoCards)
@@ -113,9 +116,9 @@ export function CardEditorLayout({
     el.style.height = `${Math.max(28, el.scrollHeight)}px`;
   }, [example]);
 
-  function chooseLang(lang: DefinitionLang) {
-    setDefLang(lang);
-    window.localStorage.setItem(DEF_LANG_KEY, lang);
+  function choosePane(next: DefinitionPane) {
+    setPane(next);
+    window.localStorage.setItem(DEF_PANE_KEY, next);
   }
 
   function useBrackets() {
@@ -132,18 +135,20 @@ export function CardEditorLayout({
   }
 
   const titleWord = target.trim() || "…";
-  const dictLang = defLang;
-  const meaningTitle = t(dictLang, "meaningOfWord").replaceAll("{w}", titleWord);
-  const meaningLabel = t(dictLang, "meaningColon");
-  const synonymsLabel = t(dictLang, "synonymsColon");
-  const howToUseTitle = t(dictLang, "howToUseWord").replaceAll("{w}", titleWord);
-  const examplesTitle = t(dictLang, "examplesOfUsage");
-  const featuresTitle = t(dictLang, "features");
-  const typeLabel = t(dictLang, "typeColon");
-  const usageLabel = t(dictLang, "commonUsageColon");
-  const phoneticLabel = t(dictLang, "pronunciationColon");
-  const meaningBody = dictLang === "tr" ? (meaningTr || meaningEn) : (meaningEn || meaningTr);
-  const commonUse = dictLang === "tr" ? (commonUseTr || commonUseEn) : (commonUseEn || commonUseTr);
+  const meaningTitle = t(language, "meaningOfWord").replaceAll("{w}", titleWord);
+  const meaningLabel = t(language, "meaningColon");
+  const synonymsLabel = t(language, "synonymsColon");
+  const howToUseTitle = t(language, "howToUseWord").replaceAll("{w}", titleWord);
+  const examplesTitle = t(language, "examplesOfUsage");
+  const featuresTitle = t(language, "features");
+  const typeLabel = t(language, "typeColon");
+  const usageLabel = t(language, "commonUsageColon");
+  const phoneticLabel = t(language, "pronunciationColon");
+  // meaningTr = native-language explanation; meaningEn = study/target-language explanation.
+  const meaningBody = pane === "native" ? (meaningTr || meaningEn) : (meaningEn || meaningTr);
+  const commonUse = pane === "native" ? (commonUseTr || commonUseEn) : (commonUseEn || commonUseTr);
+  const nativeCode = (nativeLanguage || "tr") as AppLanguage;
+  const studyCode = (targetLanguage || "en") as AppLanguage;
   const visibleSynonyms = synonyms.filter(Boolean).slice(0, 8);
   const visibleExamples = dictionaryExamples.filter((item) => item.english).slice(0, 3);
   const disabled = Boolean(saving || !target.trim() || saveDisabled || duplicate);
@@ -299,21 +304,29 @@ export function CardEditorLayout({
             <div className="flex shrink-0 gap-1 pt-0.5 text-[16px]">
               <button
                 type="button"
-                aria-label="Turkish definition"
-                onClick={() => chooseLang("tr")}
-                className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[12px] font-bold leading-none transition ${defLang === "tr" ? "bg-[#E3F2FD] ring-2 ring-[#00AEEF]/40" : "opacity-55"}`}
+                aria-label={nativeLabel}
+                onClick={() => choosePane("native")}
+                className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[12px] font-bold leading-none transition ${pane === "native" ? "bg-[#E3F2FD] ring-2 ring-[#00AEEF]/40" : "opacity-55"}`}
               >
-                <span className="text-[16px]">🇹🇷</span>
-                TR
+                <LanguageFlag
+                  flag={APP_LANGUAGE_LABELS[nativeCode]?.flag || "🏳️"}
+                  alt={nativeLabel}
+                  size={14}
+                />
+                {nativeCode.toUpperCase()}
               </button>
               <button
                 type="button"
-                aria-label="English definition"
-                onClick={() => chooseLang("en")}
-                className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[12px] font-bold leading-none transition ${defLang === "en" ? "bg-[#E3F2FD] ring-2 ring-[#00AEEF]/40" : "opacity-55"}`}
+                aria-label={targetLabel}
+                onClick={() => choosePane("study")}
+                className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[12px] font-bold leading-none transition ${pane === "study" ? "bg-[#E3F2FD] ring-2 ring-[#00AEEF]/40" : "opacity-55"}`}
               >
-                <span className="text-[16px]">🇺🇸</span>
-                EN
+                <LanguageFlag
+                  flag={APP_LANGUAGE_LABELS[studyCode]?.flag || "🏳️"}
+                  alt={targetLabel}
+                  size={14}
+                />
+                {studyCode.toUpperCase()}
               </button>
             </div>
           </div>
@@ -355,7 +368,7 @@ export function CardEditorLayout({
                     <SpeakButton text={item.english} size={18} />
                     <div className="min-w-0 flex-1">
                       <p className="speak-prose-text example-dotted text-[13px] leading-5 text-[#555]">{item.english}</p>
-                      {dictLang === "tr" && item.turkish ? (
+                      {pane === "native" && item.turkish ? (
                         <p className="prose-sentence mt-1 text-[12px] leading-4 text-[#9AA3AD]">{item.turkish}</p>
                       ) : null}
                     </div>

@@ -101,12 +101,14 @@ function kuOfflinePayload(target: string, nativeLanguage: string, seed?: Partial
   const base = normalizeEnrichedWord(
     {
       translation: seed?.translation || "",
-      definition: seed?.definition || `Kurmanji (Kurdish) word or phrase: ${target}`,
+      definition:
+        seed?.definition
+        || `${target} peyveke / îfadeyeke Kurmancî ye û di axaftina rojane de tê bikaranîn.`,
       definitionTurkish:
         seed?.definitionTurkish
         || (seed?.translation
-          ? `${seed.translation} — Kurmancî peyvek / îfadeyek e.`
-          : `${target} — Kurmancî peyvek / îfadeyek e.`),
+          ? `${seed.translation} — Kurmancî bir kelime / ifadedir.`
+          : `${target} — Kurmancî bir kelime / ifadedir.`),
       partOfSpeech: seed?.partOfSpeech || "noun",
       synonyms: seed?.synonyms || [],
       examples: seed?.examples || [],
@@ -160,15 +162,15 @@ function buildSystem(nativeLanguage: string, targetLanguage: string, level: stri
     `Native language: ${native} (code ${nativeLanguage}).`,
     `Target / study language: ${study} (code ${targetLanguage}). CEFR: ${level}.`,
     `The headword is in ${study}. Do NOT treat it as English unless target language is English.`,
-    `definition: clear explanation in English metalanguage (1-3 sentences).`,
-    `definitionTurkish: full explanation in ${native} (historical field name — use ${native}).`,
+    `definition: REQUIRED clear explanation of the headword IN ${study} (the study/target language) — 1-3 sentences. Not English unless study language is English.`,
+    `definitionTurkish: full explanation in ${native} (historical field name — always write in ${native}).`,
     `translation: short gloss in ${native} only.`,
     "partOfSpeech: e.g. noun, verb, adjective.",
     "examples: REQUIRED exactly 3 objects { english, turkish }.",
     `  - "english" = one complete example SENTENCE IN ${study} containing the headword.`,
     `  - "turkish" = accurate translation into ${native}.`,
     `synonyms: 3-6 near-synonyms in ${study}.`,
-    `usageNote: short tip in English. usageNoteTurkish: same tip in ${native}.`,
+    `usageNote: short tip in ${study}. usageNoteTurkish: same tip in ${native}.`,
     'phonetic: "". iconKey: PascalCase Lucide metaphor. imageScene: optional.',
     "JSON keys: target, translation, definition, definitionTurkish, partOfSpeech, phonetic, examples, synonyms, collocations, usageNote, usageNoteTurkish, cefrLevel, imageScene, iconKey.",
   ];

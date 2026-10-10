@@ -175,12 +175,13 @@ export function LanguageProvider({
   const [targetLanguage, setTargetLanguageState] = useState<AppLanguage>(boot.targetLanguage);
 
   // SSR may hydrate with cookie default "en" while localStorage is "ku".
-  // Re-apply stored langs before paint so the US flag never sticks.
+  // Re-apply stored langs before paint; only setState when values actually change
+  // so the Kurdistan flag node is not remounted every refresh cycle.
   useLayoutEffect(() => {
     const next = initialBoot(initial);
-    setUiLanguageState(next.uiLanguage);
-    setNativeLanguageState(next.nativeLanguage);
-    setTargetLanguageState(next.targetLanguage);
+    setUiLanguageState((prev) => (prev === next.uiLanguage ? prev : next.uiLanguage));
+    setNativeLanguageState((prev) => (prev === next.nativeLanguage ? prev : next.nativeLanguage));
+    setTargetLanguageState((prev) => (prev === next.targetLanguage ? prev : next.targetLanguage));
     writeLangCookie(COOKIE_UI, next.uiLanguage);
     writeLangCookie(COOKIE_NATIVE, next.nativeLanguage);
     writeLangCookie(COOKIE_TARGET, next.targetLanguage);
@@ -192,7 +193,7 @@ export function LanguageProvider({
       body: JSON.stringify({
         sessionId: "2bacad",
         runId: "post-fix",
-        hypothesisId: "A",
+        hypothesisId: "SVG",
         location: "language-provider.tsx:useLayoutEffect",
         message: "Synced langs from storage before paint",
         data: {
