@@ -8,6 +8,7 @@ import { t } from "@/lib/i18n";
 import type { PracticeCard } from "@/lib/practice-types";
 import { pickPracticeSet, softShuffle } from "@/lib/practice-priority";
 import { prefetchSpeechQueue, speakText, unlockSpeech } from "@/lib/speech";
+import { appLangToSpeechLang } from "@/lib/speech-lang";
 
 /** Fit 7 pairs on one screen. */
 const PAIR_COUNT = 7;
@@ -215,11 +216,6 @@ function playWin() {
   sparkle(t + 0.28, 0.14, 0.024);
 }
 
-function speakWord(text: string) {
-  unlockSpeech();
-  speakText(text, { lang: "en-US", force: true });
-}
-
 export function MatchSession({ cards }: { cards: PracticeCard[] }) {
   const { language, targetLanguage } = useLanguage();
   const previousIds = useRef<string[]>([]);
@@ -240,7 +236,12 @@ export function MatchSession({ cards }: { cards: PracticeCard[] }) {
   const winPlayed = useRef(false);
   const done = total > 0 && matchedCount >= total;
 
-  const speechLang = targetLanguage === "en" ? "en-US" : targetLanguage;
+  const speechLang = appLangToSpeechLang(targetLanguage);
+
+  function speakWord(text: string) {
+    unlockSpeech();
+    speakText(text, { lang: speechLang, force: true });
+  }
 
   function prefetchWords(roundWords: Tile[]) {
     const texts = roundWords.map((w) => w.text).filter(Boolean);

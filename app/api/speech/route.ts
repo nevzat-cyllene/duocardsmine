@@ -5,10 +5,17 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
 
+/** Edge neural voices — male preferred where available. No Kurdish voice in Edge. */
 const VOICES = {
   US: "en-US-AndrewNeural",
   UK: "en-GB-RyanNeural",
+  TR: "tr-TR-AhmetNeural",
+  DE: "de-DE-ConradNeural",
+  ES: "es-ES-AlvaroNeural",
+  FR: "fr-FR-HenriNeural",
 } as const;
+
+type VoiceKey = keyof typeof VOICES;
 
 const audioCache = new Map<string, { bytes: Buffer; at: number }>();
 const pending = new Map<string, Promise<Buffer>>();
@@ -130,6 +137,18 @@ function resolveEdgeRate(raw: string | null): string {
   return "-8%";
 }
 
+function resolveVoiceKey(searchParams: URLSearchParams): VoiceKey | "KU" {
+  const lang = (searchParams.get("lang") || "").toLowerCase().replace(/_/g, "-");
+  const accent = (searchParams.get("accent") || "US").toUpperCase();
+  if (lang.startsWith("ku") || accent === "KU") return "KU";
+  if (lang.startsWith("tr") || accent === "TR") return "TR";
+  if (lang.startsWith("de") || accent === "DE") return "DE";
+  if (lang.startsWith("es") || accent === "ES") return "ES";
+  if (lang.startsWith("fr") || accent === "FR") return "FR";
+  if (lang.startsWith("en-gb") || lang.startsWith("en-uk") || accent === "UK") return "UK";
+  return "US";
+}
+
 async function synthesizeOnce(text: string, voice: string, rate: string): Promise<Buffer> {
   const tts = await getClient(voice);
   const { audioStream } = tts.toStream(text, { rate, pitch: "default" });
@@ -172,10 +191,15 @@ export async function GET(request: Request) {
     const text = (searchParams.get("text") || "").trim().slice(0, 220);
     if (!text) return NextResponse.json({ error: "Missing text" }, { status: 400 });
 
-    const accent = searchParams.get("accent") === "UK" ? "UK" : "US";
+    const voiceKey = resolveVoiceKey(searchParams);
+    if (voiceKey === "KU") {
+      // Edge has no Kurmanji voice — client uses browser / alternate path.
+      return NextResponse.json({ error: "Kurdish neural voice unavailable" }, { status: 404 });
+    }
+
     const rate = resolveEdgeRate(searchParams.get("rate"));
-    const voice = VOICES[accent];
-    const cacheKey = `${accent}|48|${rate}|${text}`;
+    const voice = VOICES[voiceKey];
+    const cacheKey = `${voiceKey}|48|${rate}|${text}`;
     const cached = audioCache.get(cacheKey);
     if (cached && Date.now() - cached.at < CACHE_TTL_MS) {
       return audioResponse(cached.bytes, "hit");

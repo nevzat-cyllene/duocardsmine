@@ -1,4 +1,5 @@
 import { accentToLang, readLearnOptions, type Accent } from "@/lib/learn-options";
+import { speechLangToVoiceKey, type SpeechVoiceKey } from "@/lib/speech-lang";
 
 let cachedVoice: SpeechSynthesisVoice | null | undefined;
 let cachedAccent: Accent | null = null;
@@ -199,10 +200,35 @@ function stopAll() {
   }
 }
 
+function pickBrowserVoiceForLang(lang: string): SpeechSynthesisVoice | null {
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) return null;
+  ensureVoicesLoaded();
+  const prefix = normLang(lang).split("-")[0] || "en";
+  const voices = window.speechSynthesis.getVoices();
+  const match = voices.filter((v) => normLang(v.lang).startsWith(prefix));
+  if (!match.length) return null;
+  if (prefix === "en") return null; // English uses pickVoice (male neural bridge)
+  return match[0] || null;
+}
+
 function speakBrowserFallback(value: string, options?: { lang?: string; rate?: number }, accent?: Accent) {
   if (typeof window === "undefined" || !("speechSynthesis" in window)) return false;
   ensureVoicesLoaded();
   const settings = readLearnOptions();
+  const lang = normLang(options?.lang || "");
+  const prefix = lang.split("-")[0];
+
+  // Non-English: use a matching OS voice — never fall back to English Andrew/Zira.
+  if (prefix && prefix !== "en") {
+    const voice = pickBrowserVoiceForLang(lang || prefix);
+    const utterance = new SpeechSynthesisUtterance(value);
+    utterance.lang = options?.lang || lang || prefix;
+    utterance.rate = options?.rate ?? (settings.slowAudio ? 0.65 : 0.88);
+    if (voice) utterance.voice = voice;
+    window.speechSynthesis.speak(utterance);
+    return true;
+  }
+
   const resolved = accent ?? (settings.accent === "UK" ? "UK" : "US");
   const voice = pickVoice(resolved);
   // Never start Zira/female as the bridge. Prefer silence until Andrew if no male OS voice.
@@ -294,25 +320,31 @@ function rememberAudioUrl(key: string, url: string) {
   }
 }
 
-function resolveAccent(options?: { lang?: string }): Accent {
+function resolveVoiceKey(options?: { lang?: string }): SpeechVoiceKey {
   const settings = readLearnOptions();
-  const lang = (options?.lang || "").toLowerCase();
-  if (lang.startsWith("en-gb") || lang.startsWith("en-uk")) return "UK";
-  if (lang.startsWith("en-us")) return "US";
-  return settings.accent === "UK" ? "UK" : "US";
+  const accent: Accent = settings.accent === "UK" ? "UK" : "US";
+  return speechLangToVoiceKey(options?.lang, accent);
 }
 
-function cacheKeyFor(value: string, accent: Accent, rateKey: string) {
-  return `${SPEECH_VERSION}|${accent}|${rateKey}|${value}`;
+/** English accent only — used for browser male-voice bridge on EN playback. */
+function resolveAccent(options?: { lang?: string }): Accent {
+  const key = resolveVoiceKey(options);
+  if (key === "UK") return "UK";
+  return "US";
 }
 
-function speechUrl(value: string, accent: Accent, rateKey: string) {
+function cacheKeyFor(value: string, voiceKey: SpeechVoiceKey, rateKey: string) {
+  return `${SPEECH_VERSION}|${voiceKey}|${rateKey}|${value}`;
+}
+
+function speechUrl(value: string, voiceKey: SpeechVoiceKey, rateKey: string, lang?: string) {
   const params = new URLSearchParams({
     text: value,
-    accent,
+    accent: voiceKey,
     rate: rateKey,
     v: SPEECH_VERSION,
   });
+  if (lang) params.set("lang", lang);
   return `/api/speech?${params.toString()}`;
 }
 
@@ -325,11 +357,12 @@ function isAudioBlob(blob: Blob, contentType: string) {
 
 async function fetchNeuralUrl(
   value: string,
-  accent: Accent,
-  options?: { rate?: number },
+  voiceKey: SpeechVoiceKey,
+  options?: { lang?: string; rate?: number },
 ): Promise<string | null> {
+  if (voiceKey === "KU") return null;
   const rateKey = edgeRateParam(options);
-  const key = cacheKeyFor(value, accent, rateKey);
+  const key = cacheKeyFor(value, voiceKey, rateKey);
   const hit = audioUrlCache.get(key);
   if (hit) return hit;
 
@@ -340,7 +373,7 @@ async function fetchNeuralUrl(
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
     try {
-      const response = await fetch(speechUrl(value, accent, rateKey), {
+      const response = await fetch(speechUrl(value, voiceKey, rateKey, options?.lang), {
         cache: "force-cache",
         signal: controller.signal,
       });
@@ -368,7 +401,9 @@ export function prefetchSpeech(rawValue: string, options?: { lang?: string; rate
   if (!value || typeof window === "undefined") return Promise.resolve(null);
   const settings = readLearnOptions();
   if (!settings.sound) return Promise.resolve(null);
-  return fetchNeuralUrl(value, resolveAccent(options), options);
+  const voiceKey = resolveVoiceKey(options);
+  if (voiceKey === "KU") return Promise.resolve(null);
+  return fetchNeuralUrl(value, voiceKey, options);
 }
 
 export async function prefetchSpeechQueue(
@@ -566,33 +601,34 @@ async function speakSegment(
   value: string,
   token: number,
   options?: { lang?: string; rate?: number },
-  accent?: Accent,
+  _accent?: Accent,
   tight = false,
 ) {
   if (!value || token !== speakToken) return;
-  const resolvedAccent = accent || resolveAccent(options);
+  const voiceKey = resolveVoiceKey(options);
+  const bridgeAccent = resolveAccent(options);
   const rateKey = edgeRateParam(options);
-  const cached = audioUrlCache.get(cacheKeyFor(value, resolvedAccent, rateKey));
+  const cached = audioUrlCache.get(cacheKeyFor(value, voiceKey, rateKey));
   if (cached) {
     // Non-cloze cache hit: fire-and-forget shared Audio (no canplaythrough wait).
     if (!tight) {
-      playBlobUrl(cached, token, value, options, resolvedAccent);
+      playBlobUrl(cached, token, value, options, bridgeAccent);
       return;
     }
-    await playBlobUrlTight(cached, token, value, options, resolvedAccent);
+    await playBlobUrlTight(cached, token, value, options, bridgeAccent);
     return;
   }
-  const url = await fetchNeuralUrl(value, resolvedAccent, options);
+  const url = await fetchNeuralUrl(value, voiceKey, options);
   if (token !== speakToken) return;
   if (url) {
     if (!tight) {
-      playBlobUrl(url, token, value, options, resolvedAccent);
+      playBlobUrl(url, token, value, options, bridgeAccent);
       return;
     }
-    await playBlobUrlTight(url, token, value, options, resolvedAccent);
+    await playBlobUrlTight(url, token, value, options, bridgeAccent);
     return;
   }
-  speakBrowserFallback(value, options, resolvedAccent);
+  speakBrowserFallback(value, options, bridgeAccent);
   await new Promise<void>((resolve) => {
     window.setTimeout(resolve, Math.min(tight ? 1800 : 4000, Math.max(tight ? 280 : 600, value.length * (tight ? 42 : 55))));
   });
@@ -613,24 +649,26 @@ function pickKuVoice(): SpeechSynthesisVoice | null {
   );
 }
 
-/** Browser-only path for Kurdish — Edge neural voices are English-only. */
+/** Browser path for Kurdish — Edge has no Kurmanji neural voice. */
 function speakKuBrowser(value: string, options?: { lang?: string; rate?: number }) {
-  const voice = pickKuVoice();
-  if (!voice || typeof window === "undefined" || !("speechSynthesis" in window)) return false;
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) return false;
+  ensureVoicesLoaded();
   const settings = readLearnOptions();
+  const voice = pickKuVoice();
   const utterance = new SpeechSynthesisUtterance(value);
-  utterance.lang = options?.lang || voice.lang || "ku";
+  utterance.lang = options?.lang || voice?.lang || "ku";
   utterance.rate = options?.rate ?? (settings.slowAudio ? 0.65 : 0.88);
-  utterance.voice = voice;
+  if (voice) utterance.voice = voice;
+  // Only claim success when a Kurdish (or explicitly ku-tagged) voice exists —
+  // otherwise the OS may silently pick English.
+  if (!voice) return false;
   window.speechSynthesis.speak(utterance);
   return true;
 }
 
 /**
- * Cache hit → Andrew instantly.
- * Miss → wait for Andrew only (no robotic OS bridge).
- * Browser voice only if the neural request truly fails.
- * Kurdish: no Edge voice — browser ku voice or KU_UNSUPPORTED for callers to show ttsKuUnsupported.
+ * Neural TTS for the requested language (EN/TR/DE/ES/FR).
+ * Kurdish: browser ku voice only (no Edge voice) — never English Andrew.
  */
 export function speakText(
   rawValue: string,
@@ -643,7 +681,25 @@ export function speakText(
   if (!settings.sound && !options?.force) return { ok: false, code: "DISABLED" };
 
   const lang = normLang(options?.lang || "");
-  if (lang.startsWith("ku")) {
+  const voiceKey = resolveVoiceKey(options);
+
+  // #region agent log
+  fetch("http://127.0.0.1:7576/ingest/03efb809-4d3e-49b8-8e4c-3d741a20de82", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Debug-Session-Id": "2bacad" },
+    body: JSON.stringify({
+      sessionId: "2bacad",
+      runId: "post-fix",
+      hypothesisId: "TTS",
+      location: "speech.ts:speakText",
+      message: "speakText lang route",
+      data: { lang, voiceKey, sample: value.slice(0, 40) },
+      timestamp: Date.now(),
+    }),
+  }).catch(() => {});
+  // #endregion
+
+  if (voiceKey === "KU" || lang.startsWith("ku")) {
     unlockSpeech();
     stopAll();
     if (!speakKuBrowser(value, options)) {
@@ -655,8 +711,7 @@ export function speakText(
   unlockSpeech();
   stopAll();
   const token = ++speakToken;
-  const accent = resolveAccent(options);
-  void speakSegment(value, token, options, accent);
+  void speakSegment(value, token, options, resolveAccent(options));
   return { ok: true };
 }
 

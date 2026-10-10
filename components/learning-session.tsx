@@ -51,9 +51,9 @@ import { highlightTarget } from "@/lib/highlight";
 import {
   type CardFilter,
   type LearnOptions,
-  accentToLang,
   readLearnOptions,
 } from "@/lib/learn-options";
+import { appLangToSpeechLang } from "@/lib/speech-lang";
 import {
   bestPronunciationMatch,
   consumePronunciationTry,
@@ -498,7 +498,7 @@ export function LearningSession({
 
   const card = cards[index];
   const rate = options.slowAudio ? 0.65 : 0.92;
-  const speakLang = accentToLang(options.accent);
+  const speakLang = appLangToSpeechLang(targetLanguage, options.accent);
   const phonetic = usePhonetic(
     card?.target || "",
     card?.phonetic || null,
