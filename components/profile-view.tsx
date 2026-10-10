@@ -142,7 +142,7 @@ export function ProfileView({ profile: initial = null }: { profile?: ProfileData
                 process.env.NEXT_PUBLIC_BUILD_ID ||
                 "dev"
               ).slice(0, 7)}{" "}
-              · auto
+              · probe
             </p>
           </div>
         </div>
