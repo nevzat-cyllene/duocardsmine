@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Library, MessageSquare, UserRound } from "lucide-react";
@@ -11,6 +11,12 @@ import type { HomePayload } from "@/lib/home-types";
 import { writeLearnCache } from "@/lib/learn-cache";
 import { writePracticeCache } from "@/lib/practice-cache";
 import { t } from "@/lib/i18n";
+
+const CLIENT_BUILD = (
+  process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA ||
+  process.env.NEXT_PUBLIC_BUILD_ID ||
+  "dev"
+).slice(0, 7);
 
 function CardsIcon({ active }: { active: boolean }) {
   return (
@@ -47,12 +53,55 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const { language } = useLanguage();
   const [, startTransition] = useTransition();
+  const [serverBuild, setServerBuild] = useState("…");
   const isHome = pathname === "/";
   // Full-screen sessions: learn deck, practice modes, card INFO chat (not /cards/new or edit).
   const hideNav =
     pathname.startsWith("/learn") ||
     pathname.startsWith("/practice/") ||
     /^\/cards\/[^/]+$/.test(pathname);
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetch(`/api/build?t=${Date.now()}`, {
+      cache: "no-store",
+      headers: { Accept: "application/json" },
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: { build?: string } | null) => {
+        if (cancelled || !data?.build) return;
+        setServerBuild(String(data.build).slice(0, 7));
+        // #region agent log
+        fetch("/api/debug-pwa", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            sessionId: "7474a2",
+            runId: "shell-build",
+            hypothesisId: "M",
+            location: "app-shell.tsx",
+            message: "shell-build-probe",
+            data: {
+              clientBuild: CLIENT_BUILD,
+              serverBuild: data.build,
+              path: pathname,
+              displayMode: window.matchMedia("(display-mode: standalone)").matches
+                ? "standalone"
+                : "browser",
+            },
+            timestamp: Date.now(),
+          }),
+          keepalive: true,
+        }).catch(() => undefined);
+        // #endregion
+      })
+      .catch(() => {
+        if (!cancelled) setServerBuild("?");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [pathname]);
 
   const labels = {
     learning: t(language, "learning"),
@@ -106,6 +155,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {!hideNav && (
         <nav className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-white px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1.5">
+          <p className="mx-auto mb-0.5 max-w-lg text-center font-mono text-[10px] text-[#90A4AE]">
+            app {CLIENT_BUILD} · srv {serverBuild}
+          </p>
           <div className="mx-auto flex max-w-lg items-center justify-between">
             {items.map((item) => {
               const active = item.href === "/" ? isHome : pathname.startsWith(item.href);

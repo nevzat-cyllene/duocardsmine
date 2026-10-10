@@ -9,8 +9,8 @@ const BUILD_ID =
   process.env.NEXT_PUBLIC_BUILD_ID ||
   "dev";
 
-/** Query-busted SW registration (installable pattern). */
-const SW_URL = `/pwa-sw.js?v=${encodeURIComponent(BUILD_ID)}`;
+/** Stable SW URL — query-busted URLs can pin an old worker script in Chrome. */
+const SW_URL = "/pwa-sw.js";
 const FIRST_CLAIM_KEY = "pwa-first-claim-reload";
 const RELOAD_GUARD_KEY = "pwa-update-reload-at";
 const JUST_UPDATED_KEY = "pwa-just-updated";
