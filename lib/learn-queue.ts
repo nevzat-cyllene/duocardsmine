@@ -4,8 +4,10 @@ import type { LearnCard, LearnProgress, LearnQueuePayload } from "@/lib/learn-ty
 import { fetchAllPages } from "@/lib/supabase/paginate";
 
 export const LEARN_QUEUE_SIZE = 20;
-export const LEARN_CARD_FIELDS = "id,target,translation,definition,example,example_translation,phonetic,image_url,synonyms,usage_note,created_at";
-const LEGACY_CARD_FIELDS = "id,target,translation,definition,example,example_translation,phonetic,created_at";
+export const LEARN_CARD_FIELDS =
+  "id,target,translation,definition,example,example_translation,phonetic,image_url,synonyms,usage_note,study_language,created_at";
+const LEGACY_CARD_FIELDS =
+  "id,target,translation,definition,example,example_translation,phonetic,created_at";
 
 export type RawCard = {
   id: string;
@@ -18,6 +20,7 @@ export type RawCard = {
   image_url?: string | null;
   synonyms?: unknown;
   usage_note?: string | null;
+  study_language?: string | null;
   created_at: string;
 };
 
@@ -122,6 +125,7 @@ export async function fetchLearnSources(supabase: SupabaseClient, userId: string
       image_url: null,
       synonyms: [],
       usage_note: null,
+      study_language: "en",
     }));
   }
 
@@ -159,7 +163,26 @@ export async function fetchLearnSources(supabase: SupabaseClient, userId: string
   };
 }
 
+function cardStudyLang(card: RawCard) {
+  const code = String(card.study_language || "en").trim().toLowerCase();
+  return code || "en";
+}
+
+/** Learn/practice only the cards entered for the user's current target language. */
+export function filterCardsByStudyLanguage(cards: RawCard[], studyLanguage: string) {
+  const want = (studyLanguage || "en").trim().toLowerCase() || "en";
+  return cards.filter((card) => cardStudyLang(card) === want);
+}
+
 export async function loadLearnQueue(supabase: SupabaseClient, userId: string): Promise<LearnQueuePayload> {
-  const { cards, progress, reviewTimestamps } = await fetchLearnSources(supabase, userId);
-  return buildLearnQueue(cards, progress, reviewTimestamps);
+  const [{ cards, progress, reviewTimestamps }, profileRes] = await Promise.all([
+    fetchLearnSources(supabase, userId),
+    supabase.from("profiles").select("target_language").eq("id", userId).maybeSingle(),
+  ]);
+  const studyLanguage = String(profileRes.data?.target_language || "en").toLowerCase() || "en";
+  return buildLearnQueue(
+    filterCardsByStudyLanguage(cards, studyLanguage),
+    progress,
+    reviewTimestamps,
+  );
 }

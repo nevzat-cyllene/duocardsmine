@@ -1,9 +1,18 @@
 import type { Metadata, Viewport } from "next";
+import { cookies } from "next/headers";
 import { Roboto } from "next/font/google";
 import "./globals.css";
 import { ThemeProvider } from "@/components/theme-provider";
 import { PwaUpdater } from "@/components/pwa-updater";
 import { BootSplash } from "@/components/boot-splash";
+import {
+  COOKIE_NATIVE,
+  COOKIE_TARGET,
+  COOKIE_UI,
+  LANGUAGE_BOOT_SCRIPT,
+  parseAppLanguage,
+  parseUiLanguage,
+} from "@/lib/language-boot";
 
 const roboto = Roboto({
   subsets: ["latin", "latin-ext"],
@@ -43,21 +52,20 @@ export const viewport: Viewport = {
   viewportFit: "cover",
 };
 
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  const jar = await cookies();
+  const initialLanguages = {
+    uiLanguage: parseUiLanguage(jar.get(COOKIE_UI)?.value, "en"),
+    nativeLanguage: parseAppLanguage(jar.get(COOKIE_NATIVE)?.value, "tr"),
+    targetLanguage: parseAppLanguage(jar.get(COOKIE_TARGET)?.value, "en"),
+  };
+  const htmlLang = initialLanguages.uiLanguage === "ku" ? "ku" : initialLanguages.uiLanguage;
+
   return (
-    <html lang="tr" suppressHydrationWarning className={roboto.variable}>
+    <html lang={htmlLang} suppressHydrationWarning className={roboto.variable}>
       <head>
-        {/* Before paint: mark lang chrome hidden until React reads localStorage (no US-flag flash). */}
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `(function(){try{var d=document.documentElement;d.dataset.langBoot="0";var t=localStorage.getItem("wordnest-target-language");var n=localStorage.getItem("wordnest-native-language");var u=localStorage.getItem("wordnest-ui-language");if(t)d.dataset.targetLang=t;if(n)d.dataset.nativeLang=n;if(u){d.lang=u==="ku"?"ku":u;}d.dataset.langBoot="1";}catch(e){document.documentElement.dataset.langBoot="1";}})();`,
-          }}
-        />
-        <style
-          dangerouslySetInnerHTML={{
-            __html: `html[data-lang-boot="0"] .lang-flags-slot,.lang-flags-slot[data-pending="1"]{visibility:hidden!important}`,
-          }}
-        />
+        {/* localStorage → cookies + window.__WN_LANG__ before React (next refresh SSR-correct). */}
+        <script dangerouslySetInnerHTML={{ __html: LANGUAGE_BOOT_SCRIPT }} />
         <link rel="manifest" href="/manifest.webmanifest" />
         <meta name="cyllene-build" content={CLIENT_BUILD} />
         <script dangerouslySetInnerHTML={{ __html: EARLY_UPDATE_SCRIPT }} />
@@ -67,7 +75,6 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <meta name="apple-mobile-web-app-status-bar-style" content="default" />
         <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
         <link rel="icon" href="/icon.png" type="image/png" />
-        {/* iOS launch images — text/brand only, no logo-in-square */}
         <link
           rel="apple-touch-startup-image"
           href="/brand/startup-1290x2796.png"
@@ -85,9 +92,8 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         />
       </head>
       <body className="font-sans" style={{ background: "#F5F7FA" }}>
-        {/* Splash is React-owned only — no static HTML / no classList/remove on body children */}
         <BootSplash />
-        <ThemeProvider>{children}</ThemeProvider>
+        <ThemeProvider initialLanguages={initialLanguages}>{children}</ThemeProvider>
         <PwaUpdater />
       </body>
     </html>

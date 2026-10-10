@@ -73,7 +73,18 @@ export function NewCardForm() {
     if (!normalized) return null;
     const current = await session();
     if (!current) return null;
-    const { data } = await current.supabase
+    const studyLanguage = (targetLanguage || "en").toLowerCase();
+    let query = current.supabase
+      .from("cards")
+      .select("id")
+      .eq("user_id", current.userId)
+      .eq("normalized_target", normalized)
+      .is("deck_id", null)
+      .limit(1);
+    // Prefer same-language duplicate check; fall back if column not migrated yet.
+    const withLang = await query.eq("study_language", studyLanguage).maybeSingle();
+    if (!withLang.error) return withLang.data?.id || null;
+    const legacy = await current.supabase
       .from("cards")
       .select("id")
       .eq("user_id", current.userId)
@@ -81,7 +92,7 @@ export function NewCardForm() {
       .is("deck_id", null)
       .limit(1)
       .maybeSingle();
-    return data?.id || null;
+    return legacy.data?.id || null;
   }
 
   // Live duplicate detection (DuoCards "Duplicated card.")
@@ -98,7 +109,7 @@ export function NewCardForm() {
     }, 250);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [target]);
+  }, [target, targetLanguage]);
 
   // Instant translation — spinner on the translate icon until the meaning lands
   useEffect(() => {
@@ -273,10 +284,12 @@ export function NewCardForm() {
         imageUrl = await resolveCardImage(trimmed, enriched.imageScene, enriched.definition);
         if (imageUrl === GENERIC_CARD_IMAGE) imageUrl = null;
       }
+      const studyLanguage = (targetLanguage || "en").toLowerCase();
       const cardPayload = {
         user_id: userId,
         target: trimmed,
         normalized_target: normalizedTarget,
+        study_language: studyLanguage,
         translation: translation.trim() || null,
         definition: enriched?.definition || null,
         example: sentence.trim() || null,
@@ -290,8 +303,18 @@ export function NewCardForm() {
         image_url: imageUrl,
       };
       let { data: card, error: cardError } = await supabase.from("cards").insert(cardPayload).select("id").single();
-      if (cardError && /image_url|schema cache|column/i.test(cardError.message)) {
-        const legacyPayload = Object.fromEntries(Object.entries(cardPayload).filter(([key]) => key !== "image_url"));
+      if (cardError && /study_language/i.test(cardError.message || "")) {
+        const withoutStudy = Object.fromEntries(
+          Object.entries(cardPayload).filter(([key]) => key !== "study_language"),
+        );
+        const retry = await supabase.from("cards").insert(withoutStudy).select("id").single();
+        card = retry.data;
+        cardError = retry.error;
+      }
+      if (cardError && /image_url|schema cache|column/i.test(cardError.message || "")) {
+        const legacyPayload = Object.fromEntries(
+          Object.entries(cardPayload).filter(([key]) => key !== "image_url" && key !== "study_language"),
+        );
         const legacyInsert = await supabase.from("cards").insert(legacyPayload).select("id").single();
         card = legacyInsert.data;
         cardError = legacyInsert.error;

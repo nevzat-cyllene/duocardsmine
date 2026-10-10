@@ -84,6 +84,27 @@ export function DashboardView({
   const nativeLabel = appLanguageLabel(nativeLanguage as AppLanguage, language);
   const heroMessage = streakStats.todayGoalMet ? t(language, "heroGoalMet") : t(language, "heroTr");
 
+  // #region agent log
+  fetch("http://127.0.0.1:7576/ingest/03efb809-4d3e-49b8-8e4c-3d741a20de82", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Debug-Session-Id": "2bacad" },
+    body: JSON.stringify({
+      sessionId: "2bacad",
+      runId: "pre-fix",
+      hypothesisId: "A",
+      location: "dashboard-view.tsx:flags",
+      message: "Dashboard flags paint",
+      data: {
+        targetLanguage,
+        nativeLanguage,
+        targetFlag: APP_LANGUAGE_LABELS[targetLanguage as AppLanguage]?.flag || null,
+        showsUs: targetLanguage === "en",
+      },
+      timestamp: Date.now(),
+    }),
+  }).catch(() => {});
+  // #endregion
+
   return (
     <div className="space-y-4">
       <div className="px-1 pt-0.5">
@@ -103,8 +124,9 @@ export function DashboardView({
           <button
             type="button"
             onClick={() => setLangOpen((value) => !value)}
-            className="flex items-center gap-1.5 text-[17px] font-medium text-foreground"
+            className="flex min-h-[28px] min-w-[7.5rem] items-center gap-1.5 text-[17px] font-medium text-foreground"
             aria-expanded={langOpen}
+            suppressHydrationWarning
           >
             <LanguageFlag
               flag={APP_LANGUAGE_LABELS[targetLanguage as AppLanguage]?.flag || "🏳️"}
@@ -116,7 +138,9 @@ export function DashboardView({
               alt={nativeLabel}
               size={18}
             />
-            <span className="ml-0.5">{targetLabel}</span>
+            <span className="ml-0.5" suppressHydrationWarning>
+              {targetLabel}
+            </span>
             <ChevronDown size={16} className={`text-muted transition ${langOpen ? "rotate-180" : ""}`} />
           </button>
           {langOpen && (

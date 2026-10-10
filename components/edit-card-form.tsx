@@ -4,10 +4,11 @@ import { FormEvent, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CardEditorLayout } from "@/components/card-editor-layout";
 import { useCardImage } from "@/components/use-card-image";
-import { useLanguage } from "@/components/language-provider";
+import { useLanguage, type AppLanguage } from "@/components/language-provider";
 import { GENERIC_CARD_IMAGE, isAiIllustration, isGenericCardImage, isJunkImage, isLongPhrase, resolveCardImage } from "@/lib/card-image";
 import { clearLearnCache } from "@/lib/learn-cache";
 import { t } from "@/lib/i18n";
+import { appLanguageLabel } from "@/lib/language-labels";
 import type { EnrichedWord } from "@/lib/ai/schemas";
 
 type Card = {
@@ -209,8 +210,8 @@ export function EditCardForm({ card }: { card: Card }) {
       phonetic={enriched?.phonetic || ""}
       showDictionary={Boolean(enriched || card.definition || card.usage_note || form.example)}
       submitLabel={saving ? t(language, "saving") : t(language, "save")}
-      targetLabel={t(language, "english")}
-      nativeLabel={t(language, "turkish")}
+      targetLabel={appLanguageLabel(targetLanguage as AppLanguage, language)}
+      nativeLabel={appLanguageLabel(nativeLanguage as AppLanguage, language)}
       examplePlaceholder={t(language, "examplePlaceholder")}
     />
   );

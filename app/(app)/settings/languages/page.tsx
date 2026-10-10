@@ -22,7 +22,7 @@ const APP_OPTIONS = (Object.keys(APP_LANGUAGE_LABELS) as AppLanguage[]).map((cod
 export default function LanguageSettingsPage() {
   const router = useRouter();
   const { flash } = useSaveToast();
-  const { language, uiLanguage, nativeLanguage, targetLanguage, ready, setUiLanguage, saveLanguages } =
+  const { language, uiLanguage, nativeLanguage, targetLanguage, setUiLanguage, saveLanguages } =
     useLanguage();
   const [ui, setUi] = useState<UiLanguage>(uiLanguage);
   const [native, setNative] = useState<AppLanguage>(nativeLanguage);
@@ -31,11 +31,10 @@ export default function LanguageSettingsPage() {
   const [pending, startTransition] = useTransition();
 
   useEffect(() => {
-    if (!ready) return;
     setUi(uiLanguage);
     setNative(nativeLanguage);
     setTarget(targetLanguage);
-  }, [ready, uiLanguage, nativeLanguage, targetLanguage]);
+  }, [uiLanguage, nativeLanguage, targetLanguage]);
 
   useEffect(() => {
     router.prefetch("/");

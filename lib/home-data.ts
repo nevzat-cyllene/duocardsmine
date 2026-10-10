@@ -1,18 +1,24 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { buildActivityStats } from "@/lib/activity-stats";
 import type { HomePayload } from "@/lib/home-types";
-import { buildLearnQueue, fetchLearnSources } from "@/lib/learn-queue";
+import {
+  buildLearnQueue,
+  fetchLearnSources,
+  filterCardsByStudyLanguage,
+} from "@/lib/learn-queue";
 import { DAILY_FIRE_GOAL } from "@/lib/streak";
 
 export async function loadHomePayload(
   supabase: SupabaseClient,
   userId: string,
 ): Promise<HomePayload> {
-  const { cards, progress, reviewTimestamps, reviewStamps } = await fetchLearnSources(
-    supabase,
-    userId,
-  );
-  const learn = buildLearnQueue(cards, progress, reviewTimestamps);
+  const [{ cards, progress, reviewTimestamps, reviewStamps }, profileRes] = await Promise.all([
+    fetchLearnSources(supabase, userId),
+    supabase.from("profiles").select("target_language").eq("id", userId).maybeSingle(),
+  ]);
+  const studyLanguage = String(profileRes.data?.target_language || "en").toLowerCase() || "en";
+  const studyCards = filterCardsByStudyLanguage(cards, studyLanguage);
+  const learn = buildLearnQueue(studyCards, progress, reviewTimestamps);
   const progressById = new Map(progress.map((item) => [item.card_id, item]));
 
   const totalXp = progress.reduce((sum, row) => {
@@ -27,6 +33,7 @@ export async function loadHomePayload(
     streakDays: learn.streakStats.streakDays,
   });
 
+  // My Cards shows every language the user ever entered.
   const dashboardCards = cards.map((card) => {
     const p = progressById.get(card.id);
     return {
@@ -42,7 +49,8 @@ export async function loadHomePayload(
     };
   });
 
-  const practiceCards = cards.map((card) => {
+  // Practice / learn follow the current target language only.
+  const practiceCards = studyCards.map((card) => {
     const p = progressById.get(card.id);
     return {
       id: card.id,

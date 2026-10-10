@@ -53,9 +53,15 @@ const messages = {
   turkish: { tr: "Türkçe", en: "Turkish", ku: "Tirkî" },
   kurdish: { tr: "Kürtçe", en: "Kurdish", ku: "Kurdî" },
   examplePlaceholder: {
-    tr: "Kullanım örneği (İngilizce)",
-    en: "Example of usage (English)",
-    ku: "Mînaka bikaranînê (Îngilîzî)",
+    tr: "Kullanım örneği",
+    en: "Example of usage",
+    ku: "Mînaka bikaranînê",
+  },
+  /** Target-word field ghost text — no language name in parentheses. */
+  targetWordPlaceholder: {
+    tr: "kelime veya ifade",
+    en: "word or phrase",
+    ku: "peyv an îfadé",
   },
   back: { tr: "Geri", en: "Back", ku: "Vegere" },
   selectAnswer: { tr: "CEVAP SEÇ", en: "SELECT ANSWER", ku: "BERSIVÊ HILBIJÊRE" },

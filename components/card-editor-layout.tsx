@@ -54,6 +54,7 @@ type CardEditorLayoutProps = {
   submitLabel: string;
   targetLabel?: string;
   nativeLabel?: string;
+  targetPlaceholder?: string;
   examplePlaceholder?: string;
 };
 
@@ -90,9 +91,11 @@ export function CardEditorLayout({
   submitLabel,
   targetLabel = "English",
   nativeLabel = "Turkish",
-  examplePlaceholder = "Example of usage (English)",
+  targetPlaceholder,
+  examplePlaceholder = "Example of usage",
 }: CardEditorLayoutProps) {
   const { language } = useLanguage();
+  const wordPlaceholder = targetPlaceholder || t(language, "targetWordPlaceholder");
   const [defLang, setDefLang] = useState<DefinitionLang>("tr");
   const targetRef = useRef<HTMLInputElement>(null);
   const exampleRef = useRef<HTMLTextAreaElement>(null);
@@ -176,7 +179,7 @@ export function CardEditorLayout({
               autoFocus
               value={target}
               onChange={(event) => onTargetChange(event.target.value)}
-              placeholder="seize"
+              placeholder={wordPlaceholder}
               className="min-w-0 flex-1 bg-transparent py-1 text-[18px] font-normal leading-6 text-[#212121] outline-none placeholder:text-[#B0B8C1]"
             />
             <button

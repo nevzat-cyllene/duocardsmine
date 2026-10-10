@@ -38,11 +38,47 @@ export function HomeEntry({ active: _active = true }: { active?: boolean }) {
   const shownRef = useRef(Boolean(payload));
   const fetchedOnce = useRef(false);
 
+  // #region agent log
+  fetch("http://127.0.0.1:7576/ingest/03efb809-4d3e-49b8-8e4c-3d741a20de82", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Debug-Session-Id": "2bacad" },
+    body: JSON.stringify({
+      sessionId: "2bacad",
+      runId: "pre-fix",
+      hypothesisId: "E",
+      location: "home-entry.tsx:init",
+      message: "HomeEntry init",
+      data: {
+        hasPayload: Boolean(payload),
+        settled,
+        cardCount: payload?.cards?.length ?? null,
+      },
+      timestamp: Date.now(),
+    }),
+  }).catch(() => {});
+  // #endregion
+
   useEffect(() => {
     if (fetchedOnce.current) return;
     fetchedOnce.current = true;
 
     let cancelled = false;
+    const started = Date.now();
+    // #region agent log
+    fetch("http://127.0.0.1:7576/ingest/03efb809-4d3e-49b8-8e4c-3d741a20de82", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Debug-Session-Id": "2bacad" },
+      body: JSON.stringify({
+        sessionId: "2bacad",
+        runId: "pre-fix",
+        hypothesisId: "E",
+        location: "home-entry.tsx:fetch-start",
+        message: "Home fetch start",
+        data: { started, hadCache: Boolean(payload) },
+        timestamp: Date.now(),
+      }),
+    }).catch(() => {});
+    // #endregion
     void (async () => {
       try {
         const response = await fetch("/api/home", { cache: "no-store" });
@@ -52,6 +88,21 @@ export function HomeEntry({ active: _active = true }: { active?: boolean }) {
         seedCaches(fresh);
         setPayload(fresh);
         shownRef.current = true;
+        // #region agent log
+        fetch("http://127.0.0.1:7576/ingest/03efb809-4d3e-49b8-8e4c-3d741a20de82", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-Debug-Session-Id": "2bacad" },
+          body: JSON.stringify({
+            sessionId: "2bacad",
+            runId: "pre-fix",
+            hypothesisId: "E",
+            location: "home-entry.tsx:fetch-done",
+            message: "Home fetch done",
+            data: { ms: Date.now() - started, cards: fresh.cards?.length ?? 0 },
+            timestamp: Date.now(),
+          }),
+        }).catch(() => {});
+        // #endregion
       } catch {
         if (!shownRef.current) setPayload(emptyHomePayload());
       } finally {

@@ -12,8 +12,10 @@ import {
   Sparkles,
   Star,
 } from "lucide-react";
-import { useLanguage } from "@/components/language-provider";
+import { useLanguage, type AppLanguage } from "@/components/language-provider";
+import { LanguageFlag } from "@/components/language-flag";
 import { t } from "@/lib/i18n";
+import { APP_LANGUAGE_LABELS, appLanguageLabel } from "@/lib/language-labels";
 import {
   LIBRARY_ARTICLES,
   LIBRARY_COURSES,
@@ -51,14 +53,6 @@ export type LibraryDeckRow = {
   created_at: string;
   updated_at?: string | null;
   card_count?: number;
-};
-
-const FLAG: Record<string, string> = {
-  en: "🇬🇧",
-  tr: "🇹🇷",
-  de: "🇩🇪",
-  es: "🇪🇸",
-  fr: "🇫🇷",
 };
 
 /** Compact media card width — ~2.1 cards visible on a phone. */
@@ -320,16 +314,7 @@ export function LibraryHub({
     ? LIBRARY_SETS.filter((s) => `${s.title} ${s.titleTr}`.toLowerCase().includes(q))
     : LIBRARY_SETS;
 
-  const langName =
-    targetLanguage === "en"
-      ? "ENGLISH"
-      : targetLanguage === "tr"
-        ? "TURKISH"
-        : targetLanguage === "de"
-          ? "GERMAN"
-          : targetLanguage === "es"
-            ? "SPANISH"
-            : "FRENCH";
+  const langName = appLanguageLabel(targetLanguage as AppLanguage, language).toUpperCase();
 
   return (
     <div className="min-w-0 max-w-full space-y-5 overflow-x-hidden pb-5">
@@ -344,10 +329,15 @@ export function LibraryHub({
         </button>
         <Link
           href="/settings/languages"
-          className="flex items-center gap-1.5 rounded-full px-2 py-1.5 text-[12.5px] font-bold tracking-wide text-[#2F343A] transition active:bg-white"
+          className="flex min-h-10 min-w-[7.5rem] items-center justify-center gap-1.5 rounded-full px-2 py-1.5 text-[12.5px] font-bold tracking-wide text-[#2F343A] transition active:bg-white"
+          suppressHydrationWarning
         >
-          <span className="text-[15px] leading-none">{FLAG[targetLanguage] || "🇬🇧"}</span>
-          {langName}
+          <LanguageFlag
+            flag={APP_LANGUAGE_LABELS[targetLanguage as AppLanguage]?.flag || "🏳️"}
+            alt={langName}
+            size={15}
+          />
+          <span suppressHydrationWarning>{langName}</span>
           <span className="text-[#999]">▾</span>
         </Link>
         <Link

@@ -49,8 +49,23 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
       if (result.error) throw result.error;
 
       if (isLogin) {
+        // #region agent log
+        fetch("http://127.0.0.1:7576/ingest/03efb809-4d3e-49b8-8e4c-3d741a20de82", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-Debug-Session-Id": "2bacad" },
+          body: JSON.stringify({
+            sessionId: "2bacad",
+            runId: "post-fix",
+            hypothesisId: "D",
+            location: "auth-form.tsx:login-ok",
+            message: "Login ok → soft replace (no refresh)",
+            data: { at: Date.now(), hasHomeCache: Boolean(window.sessionStorage.getItem("wordnest-home-v1")) },
+            timestamp: Date.now(),
+          }),
+        }).catch(() => {});
+        // #endregion
+        // Avoid router.refresh() — it blanks the screen while RSC/home reload.
         router.replace("/");
-        router.refresh();
         return;
       }
 

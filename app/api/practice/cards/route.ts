@@ -31,14 +31,31 @@ export async function GET() {
       total_reviews: number | null;
     };
 
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("target_language")
+      .eq("id", user.id)
+      .maybeSingle();
+    const studyLanguage = String(profile?.target_language || "en").toLowerCase() || "en";
+
     const [cards, progress] = await Promise.all([
       fetchAllPages<CardRow>(async (from, to) => {
         const res = await supabase
           .from("cards")
           .select("id,target,translation,example,example_translation,created_at,updated_at")
           .eq("user_id", user.id)
+          .eq("study_language", studyLanguage)
           .order("created_at", { ascending: false })
           .range(from, to);
+        if (res.error && /study_language|column/i.test(res.error.message || "")) {
+          const legacy = await supabase
+            .from("cards")
+            .select("id,target,translation,example,example_translation,created_at,updated_at")
+            .eq("user_id", user.id)
+            .order("created_at", { ascending: false })
+            .range(from, to);
+          return { data: (legacy.data as CardRow[] | null) ?? null, error: legacy.error };
+        }
         return { data: (res.data as CardRow[] | null) ?? null, error: res.error };
       }),
       fetchAllPages<ProgressRow>(async (from, to) => {
