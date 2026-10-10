@@ -7,17 +7,23 @@ const BUILD_ID =
   process.env.NEXT_PUBLIC_BUILD_ID ||
   "dev";
 
-/** 1229350 pattern — last known-installable registration. */
+/** Query-busted SW registration (installable pattern). */
 const SW_URL = `/pwa-sw.js?v=${encodeURIComponent(BUILD_ID)}`;
+const FIRST_CLAIM_KEY = "pwa-first-claim-reload";
 
 /**
- * Installable SW only. Chrome's own ⋮ / Android install UI.
+ * Installable SW only — Chrome's own Install / Android install UI.
  * Never preventDefault (that hid native Install).
- * Never hard-reload (that ate the install event).
+ *
+ * First open: page is not controlled yet, so Chrome won't offer Install.
+ * After the new SW claims, reload once so the tab is controlled and Install appears.
+ * Later visits / updates: no reload.
  */
 export function PwaUpdater() {
   useEffect(() => {
     if (typeof window === "undefined" || !("serviceWorker" in navigator)) return;
+
+    const hadController = Boolean(navigator.serviceWorker.controller);
 
     // #region agent log
     const dbg = (hypothesisId: string, message: string, data: Record<string, unknown> = {}) => {
@@ -26,7 +32,7 @@ export function PwaUpdater() {
         headers: { "Content-Type": "application/json", "X-Debug-Session-Id": "7474a2" },
         body: JSON.stringify({
           sessionId: "7474a2",
-          runId: "install-1229350",
+          runId: "first-open",
           hypothesisId,
           location: "pwa-updater.tsx",
           message,
@@ -37,9 +43,22 @@ export function PwaUpdater() {
     };
     dbg("B", "PwaUpdater mount", {
       href: window.location.href,
+      hadController,
       standalone: window.matchMedia("(display-mode: standalone)").matches,
     });
     // #endregion
+
+    function onControllerChange() {
+      // Only the cold first claim — never loop, never reload on normal updates.
+      if (hadController) return;
+      if (sessionStorage.getItem(FIRST_CLAIM_KEY) === "1") return;
+      sessionStorage.setItem(FIRST_CLAIM_KEY, "1");
+      // #region agent log
+      dbg("H", "first SW claim → one reload for installability", {});
+      // #endregion
+      window.location.reload();
+    }
+    navigator.serviceWorker.addEventListener("controllerchange", onControllerChange);
 
     let cancelled = false;
 
@@ -101,6 +120,7 @@ export function PwaUpdater() {
 
     return () => {
       cancelled = true;
+      navigator.serviceWorker.removeEventListener("controllerchange", onControllerChange);
       cleanup?.();
     };
   }, []);
