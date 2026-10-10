@@ -15,12 +15,16 @@ type LanguageContextValue = {
   setNativeLanguage: (value: AppLanguage) => void;
   setTargetLanguage: (value: AppLanguage) => void;
   toggleLanguage: () => void;
-  saveLanguages: (next: { uiLanguage?: UiLanguage; nativeLanguage?: AppLanguage; targetLanguage?: AppLanguage }) => Promise<void>;
+  saveLanguages: (next: {
+    uiLanguage?: UiLanguage;
+    nativeLanguage?: AppLanguage;
+    targetLanguage?: AppLanguage;
+  }) => Promise<void>;
 };
 
 const LanguageContext = createContext<LanguageContextValue>({
-  language: "tr",
-  uiLanguage: "tr",
+  language: "en",
+  uiLanguage: "en",
   nativeLanguage: "tr",
   targetLanguage: "en",
   ready: false,
@@ -32,24 +36,28 @@ const LanguageContext = createContext<LanguageContextValue>({
 });
 
 const UI_KEY = "wordnest-ui-language";
+const UI_MANUAL_KEY = "wordnest-ui-language-manual";
 const NATIVE_KEY = "wordnest-native-language";
 const TARGET_KEY = "wordnest-target-language";
 
-/** UI only supports tr/en — Turkish devices get TR, everything else EN. */
-function deviceUiLanguage(): UiLanguage {
+/**
+ * Primary phone/browser language only (not the full languages[] list).
+ * UI translations exist for tr/en — Turkish phones → TR, everything else → EN.
+ */
+export function deviceUiLanguage(): UiLanguage {
   if (typeof navigator === "undefined") return "en";
-  const tags = [navigator.language, ...(navigator.languages || [])].filter(Boolean);
-  for (const tag of tags) {
-    const base = String(tag).toLowerCase().split("-")[0];
-    if (base === "tr") return "tr";
-  }
-  return "en";
+  const primary = String(navigator.language || "").toLowerCase();
+  const base = primary.split("-")[0];
+  return base === "tr" ? "tr" : "en";
 }
 
 function readUi(): UiLanguage {
   if (typeof window === "undefined") return "en";
-  const ui = window.localStorage.getItem(UI_KEY);
-  if (ui === "en" || ui === "tr") return ui;
+  // Only honor a language the user picked in Settings.
+  if (window.localStorage.getItem(UI_MANUAL_KEY) === "1") {
+    const ui = window.localStorage.getItem(UI_KEY);
+    if (ui === "en" || ui === "tr") return ui;
+  }
   return deviceUiLanguage();
 }
 
@@ -69,10 +77,7 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const ui = readUi();
     setUiLanguageState(ui);
-    // Persist device default once so the choice stays stable after first visit.
-    if (!window.localStorage.getItem(UI_KEY)) {
-      window.localStorage.setItem(UI_KEY, ui);
-    }
+    window.localStorage.setItem(UI_KEY, ui);
     setNativeLanguageState(readApp(NATIVE_KEY, "tr"));
     setTargetLanguageState(readApp(TARGET_KEY, "en"));
     document.documentElement.lang = ui;
@@ -82,6 +87,7 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
   const setUiLanguage = useCallback((value: UiLanguage) => {
     setUiLanguageState(value);
     window.localStorage.setItem(UI_KEY, value);
+    window.localStorage.setItem(UI_MANUAL_KEY, "1");
     document.documentElement.lang = value;
   }, []);
 
@@ -99,22 +105,28 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
     setUiLanguage(uiLanguage === "tr" ? "en" : "tr");
   }, [setUiLanguage, uiLanguage]);
 
-  const saveLanguages = useCallback(async (next: { uiLanguage?: UiLanguage; nativeLanguage?: AppLanguage; targetLanguage?: AppLanguage }) => {
-    const native = next.nativeLanguage ?? nativeLanguage;
-    const target = next.targetLanguage ?? targetLanguage;
-    // Local first — UI / next screen must never wait on the network.
-    if (next.uiLanguage) setUiLanguage(next.uiLanguage);
-    if (next.nativeLanguage) setNativeLanguage(next.nativeLanguage);
-    if (next.targetLanguage) setTargetLanguage(next.targetLanguage);
-    void fetch("/api/profile", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        native_language: native,
-        target_language: target,
-      }),
-    }).catch(() => undefined);
-  }, [nativeLanguage, setNativeLanguage, setTargetLanguage, setUiLanguage, targetLanguage]);
+  const saveLanguages = useCallback(
+    async (next: {
+      uiLanguage?: UiLanguage;
+      nativeLanguage?: AppLanguage;
+      targetLanguage?: AppLanguage;
+    }) => {
+      const native = next.nativeLanguage ?? nativeLanguage;
+      const target = next.targetLanguage ?? targetLanguage;
+      if (next.uiLanguage) setUiLanguage(next.uiLanguage);
+      if (next.nativeLanguage) setNativeLanguage(next.nativeLanguage);
+      if (next.targetLanguage) setTargetLanguage(next.targetLanguage);
+      void fetch("/api/profile", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          native_language: native,
+          target_language: target,
+        }),
+      }).catch(() => undefined);
+    },
+    [nativeLanguage, setNativeLanguage, setTargetLanguage, setUiLanguage, targetLanguage],
+  );
 
   return (
     <LanguageContext.Provider

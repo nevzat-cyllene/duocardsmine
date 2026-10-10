@@ -105,6 +105,23 @@ const messages = {
     tr: "Ücretsiz: Öğren’de aynı anda en fazla 20 kart. Pratik’e geçince yeniden ekleyebilirsin.",
     en: "Free: at most 20 cards in To Learn at once. Add more after they move to Practiced.",
   },
+  loginWelcome: { tr: "Tekrar hoş geldin", en: "Welcome back" },
+  loginHint: { tr: "Öğrenme alanına giriş yap.", en: "Sign in to your learning space." },
+  registerWelcome: { tr: "Hesap oluştur", en: "Create your account" },
+  registerHint: { tr: "Kişisel kelime alanını kur.", en: "Set up your personal word space." },
+  email: { tr: "E-posta", en: "Email" },
+  password: { tr: "Şifre (en az 6 karakter)", en: "Password (at least 6 characters)" },
+  signIn: { tr: "Giriş yap", en: "Sign in" },
+  signingIn: { tr: "Giriş yapılıyor…", en: "Signing in…" },
+  signUp: { tr: "Kayıt ol", en: "Sign up" },
+  signingUp: { tr: "Hesap oluşturuluyor…", en: "Creating account…" },
+  noAccount: { tr: "Hesabın yok mu?", en: "Don't have an account?" },
+  hasAccount: { tr: "Zaten hesabın var mı?", en: "Already have an account?" },
+  registerOk: {
+    tr: "Kayıt başarılı. E-posta doğrulaması gerekiyorsa gelen kutunu kontrol et.",
+    en: "Account created. Check your inbox if email confirmation is required.",
+  },
+  authFailed: { tr: "İşlem tamamlanamadı.", en: "Something went wrong." },
 } as const;
 
 export type MessageKey = keyof typeof messages;

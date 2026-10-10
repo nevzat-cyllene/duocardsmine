@@ -5,9 +5,12 @@ import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/browser";
+import { useLanguage } from "@/components/language-provider";
+import { t } from "@/lib/i18n";
 
 export function AuthForm({ mode }: { mode: "login" | "register" }) {
   const router = useRouter();
+  const { language } = useLanguage();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -46,27 +49,22 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
       if (result.error) throw result.error;
 
       if (isLogin) {
-        // Stay in loading until the app route takes over — don't flash "Giriş yap".
         router.replace("/");
         router.refresh();
         return;
       }
 
-      setMessage("Kayıt başarılı. E-posta doğrulaması gerekiyorsa gelen kutunu kontrol et.");
+      setMessage(t(language, "registerOk"));
       setLoading(false);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "İşlem tamamlanamadı.");
+      setError(caught instanceof Error ? caught.message : t(language, "authFailed"));
       setLoading(false);
     }
   }
 
   const buttonLabel = loading
-    ? isLogin
-      ? "Giriş yapılıyor…"
-      : "Hesap oluşturuluyor…"
-    : isLogin
-      ? "Giriş yap"
-      : "Kayıt ol";
+    ? t(language, isLogin ? "signingIn" : "signingUp")
+    : t(language, isLogin ? "signIn" : "signUp");
 
   return (
     <form onSubmit={submit} className="app-card space-y-4 p-5" aria-busy={loading}>
@@ -78,7 +76,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
         value={email}
         disabled={loading}
         onChange={(event) => setEmail(event.target.value)}
-        placeholder="E-posta"
+        placeholder={t(language, "email")}
         className="h-12 w-full rounded-2xl border border-border bg-background px-4 outline-none ring-accent transition focus:ring-2 disabled:cursor-not-allowed disabled:opacity-60"
       />
       <input
@@ -89,7 +87,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
         value={password}
         disabled={loading}
         onChange={(event) => setPassword(event.target.value)}
-        placeholder="Şifre (en az 6 karakter)"
+        placeholder={t(language, "password")}
         className="h-12 w-full rounded-2xl border border-border bg-background px-4 outline-none ring-accent transition focus:ring-2 disabled:cursor-not-allowed disabled:opacity-60"
       />
       {error ? (
@@ -113,16 +111,16 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
       <p className={`text-center text-sm text-muted transition ${loading ? "pointer-events-none opacity-40" : ""}`}>
         {isLogin ? (
           <>
-            Hesabın yok mu?{" "}
+            {t(language, "noAccount")}{" "}
             <Link href="/register" className="font-medium text-accent">
-              Kayıt ol
+              {t(language, "signUp")}
             </Link>
           </>
         ) : (
           <>
-            Zaten hesabın var mı?{" "}
+            {t(language, "hasAccount")}{" "}
             <Link href="/login" className="font-medium text-accent">
-              Giriş yap
+              {t(language, "signIn")}
             </Link>
           </>
         )}
