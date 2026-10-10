@@ -29,22 +29,17 @@ function seedCaches(payload: HomePayload) {
 }
 
 /**
- * Instant home: paint from session cache (warmed on last visit / practice tab),
- * then refresh quietly from /api/home so tab switches never wait on RSC.
+ * Stays mounted in AppShell so Practice → Learning is a CSS show, not a remount.
+ * Soft-refreshes when the tab becomes active again.
  */
-export function HomeEntry() {
-  const [payload, setPayload] = useState<HomePayload | null>(() => readHomeCacheSync());
-  const [settled, setSettled] = useState(false);
-  const shownRef = useRef(Boolean(readHomeCacheSync()));
+export function HomeEntry({ active = true }: { active?: boolean }) {
+  const [payload, setPayload] = useState<HomePayload | null>(() => readHomeCacheSync() || readHomeCache());
+  const [settled, setSettled] = useState(Boolean(readHomeCacheSync() || readHomeCache()));
+  const shownRef = useRef(Boolean(payload));
+  const fetchedOnce = useRef(false);
 
   useEffect(() => {
-    if (!readHomeCacheSync()) {
-      const stored = readHomeCache();
-      if (stored) {
-        setPayload(stored);
-        shownRef.current = true;
-      }
-    }
+    if (!active && fetchedOnce.current) return;
 
     let cancelled = false;
     void (async () => {
@@ -56,6 +51,7 @@ export function HomeEntry() {
         seedCaches(fresh);
         setPayload(fresh);
         shownRef.current = true;
+        fetchedOnce.current = true;
       } catch {
         if (!shownRef.current) setPayload(emptyHomePayload());
       } finally {
@@ -66,7 +62,7 @@ export function HomeEntry() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [active]);
 
   if (!payload) {
     if (!settled) return <HomeSkeleton />;

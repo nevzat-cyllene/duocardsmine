@@ -60,7 +60,6 @@ import {
   readPronunciationTries,
 } from "@/lib/pronunciation";
 import { DAILY_FIRE_GOAL, type StreakStats } from "@/lib/streak";
-import { clearHomeCache } from "@/lib/home-cache";
 import { clearLearnCache, updateLearnCacheQueue } from "@/lib/learn-cache";
 import type { LearnCard } from "@/lib/learn-types";
 import { clearPracticeCache } from "@/lib/practice-cache";
@@ -429,7 +428,7 @@ export function LearningSession({
       reviewsDirtyRef.current = false;
       clearLearnCache();
       clearPracticeCache();
-      clearHomeCache();
+      // Keep home cache warm so LEARNING tab stays instant after studying.
     }
     function onVisibility() {
       if (document.visibilityState === "hidden") invalidateHomeMetrics();

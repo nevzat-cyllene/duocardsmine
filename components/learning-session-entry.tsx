@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { LearningSession } from "@/components/learning-session";
+import { prioritizeLearnCard, takeFocusCard } from "@/lib/focus-card";
 import { readLearnCache, readLearnCacheSync, writeLearnCache } from "@/lib/learn-cache";
 import { DAILY_FIRE_GOAL } from "@/lib/streak";
-import type { LearnQueuePayload } from "@/lib/learn-types";
+import type { LearnCard, LearnQueuePayload } from "@/lib/learn-types";
 
 const emptyStreak = { streakDays: 0, todayFires: 0, dailyGoal: DAILY_FIRE_GOAL, todayGoalMet: false };
 
@@ -32,49 +34,85 @@ function LearnSkeleton() {
   );
 }
 
+function withFocus(queue: LearnCard[], focusId: string | null, focusCard: LearnCard | null) {
+  if (focusCard) return prioritizeLearnCard(queue, focusCard);
+  if (!focusId) return queue;
+  const hit = queue.find((card) => card.id === focusId);
+  if (!hit) return queue;
+  return prioritizeLearnCard(queue, hit);
+}
+
 /**
  * Renders the session from the client cache immediately (filled by the home page),
  * then refreshes from the API in the background. Fresh data is only applied while
  * the learner has not touched the current card yet.
+ *
+ * `?card=id` (from My Cards) opens that card first so you can study it immediately.
  */
 export function LearningSessionEntry() {
-  const [payload, setPayload] = useState<LearnQueuePayload | null>(() => readLearnCacheSync());
+  const searchParams = useSearchParams();
+  const focusId = searchParams.get("card");
+  const [focusCard] = useState<LearnCard | null>(() =>
+    focusId ? takeFocusCard(focusId) : null,
+  );
+
+  const [payload, setPayload] = useState<LearnQueuePayload | null>(() => {
+    const cached = readLearnCacheSync() || null;
+    if (!cached) return null;
+    return {
+      ...cached,
+      queue: withFocus(cached.queue, focusId, focusCard),
+    };
+  });
   const [settled, setSettled] = useState(false);
   const interacted = useRef(false);
 
   useEffect(() => {
     if (!readLearnCacheSync()) {
       const stored = readLearnCache();
-      if (stored) setPayload(stored);
+      if (stored) {
+        setPayload({
+          ...stored,
+          queue: withFocus(stored.queue, focusId, focusCard),
+        });
+      }
     }
     let cancelled = false;
     void (async () => {
       try {
         const response = await fetch("/api/learn/queue", { cache: "no-store" });
         if (!response.ok) throw new Error("queue");
-        const fresh = await response.json() as LearnQueuePayload;
+        const fresh = (await response.json()) as LearnQueuePayload;
         if (cancelled) return;
-        writeLearnCache(fresh);
-        if (!interacted.current) setPayload(fresh);
+        const queued = withFocus(fresh.queue, focusId, focusCard);
+        writeLearnCache({ ...fresh, queue: queued });
+        if (!interacted.current) setPayload({ ...fresh, queue: queued });
       } catch {
         /* keep whatever the cache had */
       } finally {
         if (!cancelled) setSettled(true);
       }
     })();
-    return () => { cancelled = true; };
-  }, []);
+    return () => {
+      cancelled = true;
+    };
+  }, [focusId, focusCard]);
+
+  const cards = useMemo(() => payload?.queue || [], [payload]);
 
   if (!payload) {
     if (!settled) return <LearnSkeleton />;
-    return <LearningSession initialCards={[]} initialStreak={emptyStreak} />;
+    const focusOnly = focusCard ? [focusCard] : [];
+    return <LearningSession initialCards={focusOnly} initialStreak={emptyStreak} />;
   }
 
   return (
     <LearningSession
-      initialCards={payload.queue}
+      initialCards={cards}
       initialStreak={payload.streakStats}
-      onInteract={() => { interacted.current = true; }}
+      onInteract={() => {
+        interacted.current = true;
+      }}
     />
   );
 }

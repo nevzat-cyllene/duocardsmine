@@ -4,6 +4,7 @@ import { useEffect, useTransition } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Library, MessageSquare, UserRound } from "lucide-react";
+import { HomeEntry } from "@/components/home-entry";
 import { useLanguage } from "@/components/language-provider";
 import { readHomeCache, writeHomeCache } from "@/lib/home-cache";
 import type { HomePayload } from "@/lib/home-types";
@@ -46,6 +47,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const { language } = useLanguage();
   const [, startTransition] = useTransition();
+  const isHome = pathname === "/";
   // Full-screen sessions: learn deck, practice modes, card INFO chat (not /cards/new or edit).
   const hideNav =
     pathname.startsWith("/learn") ||
@@ -59,7 +61,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     account: t(language, "account"),
   };
 
-  // Warm hot routes + home payload so Practice → Learning is instant.
   useEffect(() => {
     router.prefetch("/");
     router.prefetch("/practice");
@@ -72,22 +73,30 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [router]);
 
   useEffect(() => {
-    // Keep home warm while browsing other tabs.
-    if (pathname !== "/") warmHomeCache();
-  }, [pathname]);
+    if (!isHome) warmHomeCache();
+  }, [isHome]);
 
   return (
     <div className={`min-h-screen bg-[#F5F7FA] ${hideNav ? "pb-4" : "pb-24"}`}>
-      {/* No pathname key — remounting the whole tree made every tab feel laggy. */}
-      <main className="app-page mx-auto min-h-screen w-full max-w-lg overflow-x-hidden px-3 py-3 sm:px-4">
-        {children}
-      </main>
+      {/* Home stays mounted — Practice → Learning is show/hide, not a cold remount. */}
+      <div
+        className={`app-page mx-auto min-h-screen w-full max-w-lg overflow-x-hidden px-3 py-3 sm:px-4 ${isHome ? "" : "hidden"}`}
+        aria-hidden={!isHome}
+      >
+        <HomeEntry active={isHome} />
+      </div>
+
+      {!isHome ? (
+        <main className="app-page mx-auto min-h-screen w-full max-w-lg overflow-x-hidden px-3 py-3 sm:px-4">
+          {children}
+        </main>
+      ) : null}
 
       {!hideNav && (
         <nav className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-white px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1.5">
           <div className="mx-auto flex max-w-lg items-center justify-between">
             {items.map((item) => {
-              const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
+              const active = item.href === "/" ? isHome : pathname.startsWith(item.href);
               const label = labels[item.key];
               return (
                 <Link
@@ -106,8 +115,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     ) {
                       return;
                     }
-                    if (item.href === pathname || (item.href === "/" && pathname === "/")) return;
-                    // Prefer cached home paint over waiting on a cold RSC navigation.
+                    if (item.href === pathname) return;
                     if (item.href === "/") warmHomeCache();
                     event.preventDefault();
                     startTransition(() => {

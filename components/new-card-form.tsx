@@ -8,7 +8,6 @@ import { useLanguage } from "@/components/language-provider";
 import { CardEditorLayout } from "@/components/card-editor-layout";
 import { useCardImage } from "@/components/use-card-image";
 import { GENERIC_CARD_IMAGE, isLongPhrase, resolveCardImage } from "@/lib/card-image";
-import { clearHomeCache } from "@/lib/home-cache";
 import { clearLearnCache } from "@/lib/learn-cache";
 import { assertCanAddCard } from "@/lib/plan-gate";
 import { useSaveToast } from "@/components/save-toast";
@@ -241,7 +240,6 @@ export function NewCardForm() {
       });
       if (!response.ok) throw new Error();
       clearLearnCache();
-      clearHomeCache();
       flash(t(language, "saved"));
       router.push("/learn");
     } catch {
@@ -303,7 +301,6 @@ export function NewCardForm() {
         throw progressError;
       }
       clearLearnCache();
-      clearHomeCache();
       flash(t(language, "saved"));
       // Soft navigate — no router.refresh() (that flashed a white wait).
       router.push("/learn");

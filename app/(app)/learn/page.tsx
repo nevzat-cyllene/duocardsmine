@@ -1,6 +1,11 @@
+import { Suspense } from "react";
 import { LearningSessionEntry } from "@/components/learning-session-entry";
 
-/** Static shell: the queue comes from the client cache (filled on the home page) and /api/learn/queue. */
+/** Static shell: queue from client cache + /api/learn/queue; ?card= opens that card first. */
 export default function LearnPage() {
-  return <LearningSessionEntry />;
+  return (
+    <Suspense fallback={null}>
+      <LearningSessionEntry />
+    </Suspense>
+  );
 }

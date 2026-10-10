@@ -1,6 +1,4 @@
-import { HomeEntry } from "@/components/home-entry";
-
-/** Client cache-first home — tab switches never wait on a full RSC reload. */
+/** Home UI lives in AppShell (kept mounted) so Learning tab switches stay instant. */
 export default function DashboardPage() {
-  return <HomeEntry />;
+  return null;
 }

@@ -1,14 +1,15 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronUp, Download, MoreVertical, Pencil, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
 import { SpeakButton } from "@/components/speak-button";
 import { CardThumb } from "@/components/use-card-image";
-import { WordDetailModal, type WordDetail } from "@/components/word-detail-modal";
 import { useLanguage } from "@/components/language-provider";
-import { clearHomeCache } from "@/lib/home-cache";
+import { writeFocusCard } from "@/lib/focus-card";
 import { clearLearnCache } from "@/lib/learn-cache";
+import type { LearnCard } from "@/lib/learn-types";
 import {
   batteryLevel,
   batteryToneClass,
@@ -49,15 +50,36 @@ function ProgressBattery({ card }: { card: Card }) {
   );
 }
 
+function toLearnCard(card: Card): LearnCard {
+  return {
+    id: card.id,
+    target: card.target,
+    translation: card.translation,
+    definition: null,
+    example: card.example,
+    example_translation: null,
+    phonetic: null,
+    image_url: card.image_url,
+    synonyms: null,
+    usage_note: null,
+    progress: {
+      state: card.state || "NEW",
+      review_box: card.review_box ?? 0,
+      due_at: card.due_at ?? null,
+    },
+  };
+}
+
 export function MyCardsPanel({ initialCards, onCardsChange }: { initialCards: Card[]; onCardsChange?: (cards: Card[]) => void }) {
+  const router = useRouter();
   const { language } = useLanguage();
   const [open, setOpen] = useState(true);
   const [query, setQuery] = useState("");
   const [cards, setCards] = useState(initialCards);
   const [menu, setMenu] = useState<string | null>(null);
-  const [detail, setDetail] = useState<WordDetail | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const listRef = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
     setCards(applyProgressPatches(initialCards));
   }, [initialCards]);
@@ -81,11 +103,11 @@ export function MyCardsPanel({ initialCards, onCardsChange }: { initialCards: Ca
     });
   }, [onCardsChange]);
 
-  // Refresh relative due labels (minutes → hours → days) without full reload.
   useEffect(() => {
     const id = window.setInterval(() => setNow(Date.now()), 60_000);
     return () => window.clearInterval(id);
   }, []);
+
   const visible = useMemo(() => {
     const q = query.toLocaleLowerCase();
     return cards
@@ -113,7 +135,12 @@ export function MyCardsPanel({ initialCards, onCardsChange }: { initialCards: Ca
     setCards(next);
     onCardsChange?.(next);
     clearLearnCache();
-    clearHomeCache();
+  }
+
+  function openCard(card: Card) {
+    setMenu(null);
+    writeFocusCard(toLearnCard(card));
+    router.push(`/learn?card=${encodeURIComponent(card.id)}`);
   }
 
   async function reset(id: string) {
@@ -167,29 +194,11 @@ export function MyCardsPanel({ initialCards, onCardsChange }: { initialCards: Ca
                   role="button"
                   tabIndex={0}
                   aria-label={card.target}
-                  onClick={() => {
-                    setMenu(null);
-                    setDetail({
-                      target: card.target,
-                      definition: null,
-                      translation: card.translation,
-                      usageNote: null,
-                      synonyms: [],
-                      examples: card.example ? [card.example] : [],
-                    });
-                  }}
+                  onClick={() => openCard(card)}
                   onKeyDown={(event) => {
                     if (event.key !== "Enter" && event.key !== " ") return;
                     event.preventDefault();
-                    setMenu(null);
-                    setDetail({
-                      target: card.target,
-                      definition: null,
-                      translation: card.translation,
-                      usageNote: null,
-                      synonyms: [],
-                      examples: card.example ? [card.example] : [],
-                    });
+                    openCard(card);
                   }}
                   className={`relative flex cursor-pointer items-center gap-2 border-b border-border/70 px-2.5 py-2 last:border-0 transition active:bg-[#F5F7FA] ${isFirst ? "rounded-t-[14px]" : ""} ${isLast ? "rounded-b-[14px]" : ""} ${menu === card.id ? "z-20" : ""}`}
                 >
@@ -261,12 +270,6 @@ export function MyCardsPanel({ initialCards, onCardsChange }: { initialCards: Ca
           </div>
         </>
       )}
-
-      <WordDetailModal
-        open={Boolean(detail)}
-        onClose={() => setDetail(null)}
-        word={detail}
-      />
     </section>
   );
 }
