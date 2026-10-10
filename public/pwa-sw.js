@@ -1,50 +1,87 @@
-/* Install-only SW — no fetch handler, so navigations always hit the network.
- * Bytes change every deploy (BUILD_ID) so Chrome installs a new worker. */
-/* build:local-1791645128158 */
-const BUILD_ID = "local-1791645128158";
+/* Stamped at build — bytes change every deploy. */
+/* build:local-1791645316095 */
+const BUILD_ID = "local-1791645316095";
+const CACHE_NAME = "cyllenecards-shell-" + BUILD_ID;
 
+const PRECACHE = [
+  "/manifest.webmanifest",
+  "/icons/icon-192.png",
+  "/icons/icon-512.png",
+  "/brand/logo-transparent.png",
+];
+
+// Chrome requires a fetch listener for installability. Network-only for
+// navigations — do not cache HTML shells.
 self.addEventListener("install", (event) => {
-  event.waitUntil(self.skipWaiting());
+  event.waitUntil(
+    caches.open(CACHE_NAME).then(async (cache) => {
+      for (const url of PRECACHE) {
+        try {
+          await cache.add(url);
+        } catch {
+          /* ignore */
+        }
+      }
+    }).then(() => self.skipWaiting()),
+  );
 });
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
-    (async () => {
-      // Drop any old Cache Storage from previous SW versions.
-      try {
-        const keys = await caches.keys();
-        await Promise.all(keys.map((key) => caches.delete(key)));
-      } catch {
-        /* ignore */
-      }
-      await self.clients.claim();
-      const clients = await self.clients.matchAll({
-        type: "window",
-        includeUncontrolled: true,
-      });
-      await Promise.all(
-        clients.map(async (client) => {
-          try {
-            if (typeof client.navigate === "function") {
-              const dest =
-                self.location.origin +
-                "/api/pwa-refresh?to=" +
-                encodeURIComponent(new URL(client.url).pathname || "/login");
-              await client.navigate(dest);
-            }
-          } catch {
-            try {
-              client.postMessage({ type: "CYLLENE_FORCE_REFRESH", swBuild: BUILD_ID });
-            } catch {
-              /* ignore */
-            }
-          }
-        }),
-      );
-    })(),
+    caches.keys().then((keys) =>
+      Promise.all(keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))),
+    ).then(() => self.clients.claim()),
   );
 });
 
 self.addEventListener("message", (event) => {
   if (event.data === "SKIP_WAITING") void self.skipWaiting();
+});
+
+self.addEventListener("fetch", (event) => {
+  if (event.request.method !== "GET") return;
+  const url = new URL(event.request.url);
+  if (url.origin !== self.location.origin) return;
+
+  if (
+    url.pathname.startsWith("/api/") ||
+    url.pathname === "/sw.js" ||
+    url.pathname === "/pwa-sw.js"
+  ) {
+    return;
+  }
+
+  if (event.request.mode === "navigate") {
+    event.respondWith(
+      fetch(event.request).catch(
+        () =>
+          new Response("<!doctype html><title>Offline</title><h1>Offline</h1>", {
+            status: 503,
+            headers: { "Content-Type": "text/html; charset=utf-8" },
+          }),
+      ),
+    );
+    return;
+  }
+
+  if (
+    url.pathname.startsWith("/icons/") ||
+    url.pathname.startsWith("/brand/") ||
+    url.pathname === "/icon.svg" ||
+    url.pathname === "/icon.png" ||
+    url.pathname === "/apple-touch-icon.png" ||
+    url.pathname === "/manifest.webmanifest"
+  ) {
+    event.respondWith(
+      caches.match(event.request).then(
+        (cached) =>
+          cached ||
+          fetch(event.request).then((response) => {
+            const copy = response.clone();
+            void caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+            return response;
+          }),
+      ),
+    );
+  }
 });

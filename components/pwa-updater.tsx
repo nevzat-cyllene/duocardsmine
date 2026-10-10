@@ -131,29 +131,15 @@ export function PwaUpdater() {
       } catch {
         /* ignore */
       }
-      // Bounce via server redirect + Clear-Site-Data (Android often ignores SW no-store).
-      try {
-        const path = window.location.pathname + window.location.search;
-        window.location.replace(
-          `/api/pwa-refresh?to=${encodeURIComponent(path || "/login")}&r=${encodeURIComponent(reason)}`,
-        );
-      } catch {
-        window.location.reload();
-      }
+      window.location.reload();
     }
 
-    /** Drop SW + caches, then bounce through /api/pwa-refresh for a real network document. */
+    /** Clear Cache Storage then reload. Never unregister here — that breaks Install. */
     async function forceFreshShell(reason: string) {
       if (!guardAllowsReload(reason)) return;
       // #region agent log
-      dbg("J", "pwa-updater.tsx:forceFreshShell", "unregister-clear-bounce", { reason });
+      dbg("J", "pwa-updater.tsx:forceFreshShell", "clear-caches-reload", { reason });
       // #endregion
-      try {
-        const regs = await navigator.serviceWorker.getRegistrations();
-        await Promise.all(regs.map((reg) => reg.unregister().catch(() => false)));
-      } catch {
-        /* ignore */
-      }
       try {
         if ("caches" in window) {
           const keys = await caches.keys();
@@ -166,9 +152,10 @@ export function PwaUpdater() {
     }
 
     function hardReload(reason: string) {
+      // First claim: plain reload only so the tab becomes controlled and Install appears.
       if (reason === "first-claim") {
         if (!guardAllowsReload(reason)) return;
-        navigateFresh(reason);
+        window.location.reload();
         return;
       }
       void forceFreshShell(reason);

@@ -4,7 +4,6 @@ import { Roboto } from "next/font/google";
 import "./globals.css";
 import { ThemeProvider } from "@/components/theme-provider";
 import { PwaUpdater } from "@/components/pwa-updater";
-import { PwaBuildGate } from "@/components/pwa-build-gate";
 import { BootSplash } from "@/components/boot-splash";
 import {
   COOKIE_NATIVE,
@@ -28,7 +27,7 @@ const CLIENT_BUILD =
   process.env.NEXT_PUBLIC_BUILD_ID ||
   "dev";
 
-const EARLY_UPDATE_SCRIPT = `(function(){try{var b=${JSON.stringify(CLIENT_BUILD)};if(!b||b==="dev"||b.indexOf("local-")===0)return;var k="pwa-early-n";var n=Number(sessionStorage.getItem(k)||"0");function bounce(serverBuild){if(n>=4)return;sessionStorage.setItem(k,String(n+1));sessionStorage.setItem("pwa-just-updated","1");try{fetch("/api/debug-pwa",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({sessionId:"7474a2",runId:"pwa-early2",hypothesisId:"J",location:"layout:early",message:"early-bounce",data:{clientBuild:b,serverBuild:serverBuild,attempt:n+1},timestamp:Date.now()}),keepalive:true}).catch(function(){})}catch(e){}var path=location.pathname+(location.search||"");location.replace("/api/pwa-refresh?to="+encodeURIComponent(path||"/login"))}function check(){fetch("/api/build?t="+Date.now(),{cache:"no-store",headers:{Accept:"application/json"}}).then(function(r){return r.ok?r.json():null}).then(function(d){if(!d||!d.build||d.build===b){try{sessionStorage.setItem(k,"0")}catch(e){}return}bounce(d.build)}).catch(function(){})}check();document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible")check()});window.addEventListener("pageshow",function(){check()})}catch(e){}})();`;
+const EARLY_UPDATE_SCRIPT = `(function(){try{var b=${JSON.stringify(CLIENT_BUILD)};if(!b||b==="dev"||b.indexOf("local-")===0)return;var k="pwa-early-n";var n=Number(sessionStorage.getItem(k)||"0");function bounce(serverBuild){if(n>=3)return;sessionStorage.setItem(k,String(n+1));sessionStorage.setItem("pwa-just-updated","1");try{fetch("/api/debug-pwa",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({sessionId:"7474a2",runId:"pwa-early3",hypothesisId:"J",location:"layout:early",message:"early-reload",data:{clientBuild:b,serverBuild:serverBuild,attempt:n+1},timestamp:Date.now()}),keepalive:true}).catch(function(){})}catch(e){}location.reload()}function check(){fetch("/api/build?t="+Date.now(),{cache:"no-store",headers:{Accept:"application/json"}}).then(function(r){return r.ok?r.json():null}).then(function(d){if(!d||!d.build||d.build===b){try{sessionStorage.setItem(k,"0")}catch(e){}return}bounce(d.build)}).catch(function(){})}check();document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible")check()});window.addEventListener("pageshow",function(){check()})}catch(e){}})();`;
 
 export const metadata: Metadata = {
   title: "CylleneCards — Personal language learning",
@@ -94,7 +93,6 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
       </head>
       <body className="font-sans" style={{ background: "#F5F7FA" }}>
         <BootSplash />
-        <PwaBuildGate />
         <ThemeProvider initialLanguages={initialLanguages}>{children}</ThemeProvider>
         <PwaUpdater />
       </body>
