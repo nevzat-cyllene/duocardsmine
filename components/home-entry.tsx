@@ -65,7 +65,14 @@ export function HomeEntry({ active = true }: { active?: boolean }) {
   }, [active]);
 
   if (!payload) {
-    if (!settled) return <HomeSkeleton />;
+    // Same canvas color as the app — never a white void while warming.
+    if (!settled) {
+      return (
+        <div className="min-h-[70vh] bg-[#F5F7FA]">
+          <HomeSkeleton />
+        </div>
+      );
+    }
     const empty = emptyHomePayload();
     return (
       <>

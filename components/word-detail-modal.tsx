@@ -1,32 +1,20 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { LoaderCircle, X } from "lucide-react";
 import { SpeakButton } from "@/components/speak-button";
 import { useLanguage } from "@/components/language-provider";
+import {
+  enrichFromWordDetail,
+  isUsableDictionary,
+  readClientDict,
+  writeClientDict,
+  type EnrichedPayload,
+  type WordDetail,
+} from "@/lib/card-dictionary";
 import { t } from "@/lib/i18n";
 
-export type WordDetail = {
-  target: string;
-  definition: string | null;
-  translation: string | null;
-  usageNote: string | null;
-  synonyms: string[];
-  examples: string[];
-};
-
-export type EnrichedPayload = {
-  definition?: string;
-  definitionTurkish?: string;
-  usageNote?: string;
-  usageNoteTurkish?: string;
-  synonyms?: string[];
-  examples?: Array<{ english?: string; turkish?: string }>;
-  imageScene?: string;
-  iconKey?: string;
-  partOfSpeech?: string;
-  translation?: string;
-};
+export type { EnrichedPayload, WordDetail };
 
 type DefLang = "tr" | "en";
 
@@ -44,7 +32,7 @@ function FlagThumb({ code }: { code: "tr" | "us" }) {
   );
 }
 
-function isQualityEnrich(data: EnrichedPayload | null | undefined) {
+function isRichEnrich(data: EnrichedPayload | null | undefined) {
   if (!data) return false;
   const defTr = (data.definitionTurkish || "").trim();
   const defEn = (data.definition || "").trim();
@@ -54,6 +42,18 @@ function isQualityEnrich(data: EnrichedPayload | null | undefined) {
     && examples.length >= 2
     && examples.some((ex) => (ex.english || "").trim().length >= 8)
   );
+}
+
+function pickBest(
+  ...candidates: Array<EnrichedPayload | null | undefined>
+): EnrichedPayload | null {
+  for (const item of candidates) {
+    if (isRichEnrich(item)) return item!;
+  }
+  for (const item of candidates) {
+    if (isUsableDictionary(item)) return item!;
+  }
+  return null;
 }
 
 export function WordDetailModal({
@@ -76,6 +76,11 @@ export function WordDetailModal({
   const [error, setError] = useState("");
   const [reloadToken, setReloadToken] = useState(0);
 
+  const fromCard = useMemo(
+    () => (word ? enrichFromWordDetail(word) : null),
+    [word],
+  );
+
   useEffect(() => {
     if (!open || !word?.target) {
       setEnriched(null);
@@ -84,18 +89,22 @@ export function WordDetailModal({
       return;
     }
 
-    const qualityPrefetch = isQualityEnrich(prefetched) ? prefetched! : null;
-    if (qualityPrefetch && reloadToken === 0) {
-      setEnriched(qualityPrefetch);
-      setLoading(false);
-      setError("");
-      return;
-    }
+    const native = nativeLanguage || "tr";
+    const study = targetLanguage || "en";
+    const cached = readClientDict(word.target, native, study);
+    const instant = pickBest(prefetched, cached, fromCard);
+
+    // Always paint saved card / cache first — never make the learner wait on Groq.
+    setEnriched(instant);
+    setError("");
+    setLoading(false);
+
+    const needsUpgrade = !isRichEnrich(instant) || reloadToken > 0;
+    if (!needsUpgrade) return;
 
     let cancelled = false;
-    setEnriched(qualityPrefetch);
-    setLoading(true);
-    setError("");
+    // Soft background upgrade only; UI already has content when possible.
+    if (!instant) setLoading(true);
 
     void (async () => {
       try {
@@ -105,22 +114,23 @@ export function WordDetailModal({
           body: JSON.stringify({
             target: word.target,
             force: reloadToken > 0,
-            nativeLanguage: nativeLanguage || "tr",
-            targetLanguage: targetLanguage || "en",
+            nativeLanguage: native,
+            targetLanguage: study,
           }),
         });
         const data = (await response.json()) as EnrichedPayload & { error?: string };
         if (cancelled) return;
         if (!response.ok) {
-          setError(data.error || t(language, "dictionaryFailed"));
+          if (!instant) setError(data.error || t(language, "dictionaryFailed"));
           return;
         }
-        setEnriched(data);
-        onEnriched?.(word.target, data);
-      } catch {
-        if (!cancelled) {
-          setError(t(language, "networkRetry"));
+        if (isUsableDictionary(data)) {
+          setEnriched(data);
+          writeClientDict(word.target, native, study, data);
+          onEnriched?.(word.target, data);
         }
+      } catch {
+        if (!cancelled && !instant) setError(t(language, "networkRetry"));
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -129,36 +139,36 @@ export function WordDetailModal({
     return () => {
       cancelled = true;
     };
-    // Only re-run when opening a word / retry — not on every parent prefetched identity churn.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, word?.target, reloadToken]);
 
   if (!open || !word) return null;
 
-  const quality = isQualityEnrich(enriched);
-  const meaningTr = (enriched?.definitionTurkish || "").trim();
-  const meaningEn = (enriched?.definition || "").trim();
-  // Never fall back to the card's rough gloss list while AI is the source of truth.
+  const usable = isUsableDictionary(enriched) || isUsableDictionary(fromCard);
+  const active = enriched || fromCard;
+  const meaningTr = (active?.definitionTurkish || active?.translation || "").trim();
+  const meaningEn = (active?.definition || active?.translation || "").trim();
   const meaning = defLang === "tr"
-    ? (meaningTr || meaningEn)
-    : (meaningEn || meaningTr);
-  const pos = (enriched?.partOfSpeech || "").trim();
+    ? (meaningTr || meaningEn || word.translation || "—")
+    : (meaningEn || meaningTr || word.translation || "—");
+  const pos = (active?.partOfSpeech || word.partOfSpeech || "").trim();
 
   const usage =
     defLang === "tr"
-      ? enriched?.usageNoteTurkish || enriched?.usageNote || ""
-      : enriched?.usageNote || enriched?.usageNoteTurkish || "";
+      ? active?.usageNoteTurkish || active?.usageNote || word.usageNoteTurkish || word.usageNote || ""
+      : active?.usageNote || active?.usageNoteTurkish || word.usageNote || "";
 
-  const synonyms = (enriched?.synonyms || []).map(String).filter(Boolean).slice(0, 8);
+  const synonyms = (active?.synonyms || word.synonyms || []).map(String).filter(Boolean).slice(0, 8);
 
-  const examples = (enriched?.examples || [])
+  const examples = (active?.examples || [])
     .map((item) => ({
       english: (item.english || "").trim(),
       turkish: (item.turkish || "").trim(),
     }))
     .filter((item) => item.english);
 
-  const showBody = quality && !loading;
+  const showBody = usable && !loading;
+  const showSpinner = loading && !usable;
 
   return (
     <div
@@ -207,12 +217,10 @@ export function WordDetailModal({
             </div>
           </div>
 
-          {loading ? (
+          {showSpinner ? (
             <div className="mt-10 flex flex-col items-center gap-3 text-[#9AA3AD]">
               <LoaderCircle size={28} strokeWidth={1.8} className="animate-spin text-[#64B5F6]" />
-              <p className="text-[13px]">
-                {t(language, "dictionaryPreparing")}
-              </p>
+              <p className="text-[13px]">{t(language, "dictionaryPreparing")}</p>
             </div>
           ) : error && !showBody ? (
             <div className="mt-8 space-y-3 text-center">

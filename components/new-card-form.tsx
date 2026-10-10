@@ -8,6 +8,7 @@ import { useLanguage } from "@/components/language-provider";
 import { CardEditorLayout } from "@/components/card-editor-layout";
 import { useCardImage } from "@/components/use-card-image";
 import { GENERIC_CARD_IMAGE, isLongPhrase, resolveCardImage } from "@/lib/card-image";
+import { writeClientDict } from "@/lib/card-dictionary";
 import { clearLearnCache } from "@/lib/learn-cache";
 import { assertCanAddCard } from "@/lib/plan-gate";
 import { useSaveToast } from "@/components/save-toast";
@@ -154,6 +155,7 @@ export function NewCardForm() {
         if (id !== enrichId.current) return;
         if (!response.ok) throw new Error(data.error || "Enrich failed");
         setEnriched(data);
+        writeClientDict(value, nativeLanguage || "tr", targetLanguage || "en", data);
         if (!translationEdited.current && data.translation) setTranslation(data.translation);
         if (!Array.isArray(data.examples) || data.examples.length === 0) {
           setError(t(language, "examplesRetry"));

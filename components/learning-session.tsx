@@ -10,6 +10,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useTransition,
 } from "react";
 import {
   BookOpen,
@@ -60,6 +61,7 @@ import {
   readPronunciationTries,
 } from "@/lib/pronunciation";
 import { DAILY_FIRE_GOAL, type StreakStats } from "@/lib/streak";
+import { enrichFromLearnCard, writeClientDict } from "@/lib/card-dictionary";
 import { clearLearnCache, updateLearnCacheQueue } from "@/lib/learn-cache";
 import type { LearnCard } from "@/lib/learn-types";
 import { clearPracticeCache } from "@/lib/practice-cache";
@@ -315,7 +317,14 @@ export function LearningSession({
   const { language, nativeLanguage, targetLanguage } = useLanguage();
   const { flash } = useSaveToast();
   const router = useRouter();
+  const [, startTransition] = useTransition();
   const reviewsDirtyRef = useRef(false);
+
+  function goHome() {
+    startTransition(() => {
+      router.push("/");
+    });
+  }
   const [options, setOptions] = useState<LearnOptions>(defaultSafeOptions);
   const [allCards, setAllCards] = useState(initialCards);
   const [index, setIndex] = useState(0);
@@ -608,20 +617,33 @@ export function LearningSession({
 
   const detailWord = useMemo(() => {
     if (!card) return null;
-    const usage =
-      (card.usage_note || "")
-        .split("\n")
-        .map((line) => line.trim())
-        .filter(Boolean)[0] || null;
+    const lines = (card.usage_note || "")
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean);
     return {
       target: card.target,
       definition: card.definition,
       translation: card.translation,
-      usageNote: usage,
+      usageNote: lines[0] || null,
+      usageNoteTurkish: lines[1] || lines[0] || null,
       synonyms: asSynonyms(card.synonyms),
-      examples: [card.example].filter(Boolean) as string[],
+      examples: card.example
+        ? [{ english: card.example, turkish: card.example_translation || "" }]
+        : [],
     };
   }, [card]);
+
+  // Seed dictionary from the card itself so Book opens instantly.
+  useEffect(() => {
+    if (!card?.target) return;
+    const seeded = enrichFromLearnCard(card);
+    setDictByTarget((current) => {
+      if (current[card.target]) return current;
+      return { ...current, [card.target]: seeded };
+    });
+    writeClientDict(card.target, nativeLanguage || "tr", targetLanguage || "en", seeded);
+  }, [card, nativeLanguage, targetLanguage]);
 
   function openPronunciationCheck() {
     if (!card) return;
@@ -832,9 +854,9 @@ export function LearningSession({
             <Settings size={18} className="mr-2 inline" />
             {t(language, "options")}
           </button>
-          <Link href="/" className="duo-btn !mt-0 w-40">
+          <button type="button" onClick={goHome} className="duo-btn !mt-0 w-40">
             {t(language, "home")}
-          </Link>
+          </button>
         </div>
         <LearnOptionsModal
           open={optionsOpen}
@@ -850,13 +872,14 @@ export function LearningSession({
   return (
     <div className="mx-auto flex h-[calc(100dvh-1.5rem)] max-h-[calc(100dvh-1.5rem)] w-full max-w-[420px] flex-col overflow-hidden bg-[#F5F7FA] px-3 sm:px-4">
       <header className="flex items-center justify-between px-1 pb-1 pt-2">
-        <Link
-          href="/"
+        <button
+          type="button"
           aria-label={t(language, "back")}
-          className="flex h-10 w-10 items-center justify-start text-[#333]"
+          onClick={goHome}
+          className="flex h-10 w-10 items-center justify-start text-[#333] transition active:scale-90"
         >
           <ChevronLeft size={30} strokeWidth={1.6} />
-        </Link>
+        </button>
         <StreakFlameBadge
           streakDays={streakDays}
           todayFires={todayFires}

@@ -2,36 +2,40 @@
 
 import { useEffect, useState } from "react";
 
-const KEY = "cyllene-boot-splash-seen-v5";
-const HOLD_MS = 2400;
-const FADE_MS = 520;
+export const BOOT_SPLASH_KEY = "cyllene-boot-splash-seen-v5";
+const HOLD_MS = 900;
+const FADE_MS = 380;
 
 type Phase = "show" | "out" | "gone";
+
+function alreadySeen() {
+  if (typeof window === "undefined") return true;
+  try {
+    return window.sessionStorage.getItem(BOOT_SPLASH_KEY) === "1";
+  } catch {
+    return true;
+  }
+}
 
 /**
  * React-owned splash only. Never mutate/remove layout DOM from outside —
  * that caused insertBefore/removeChild NotFoundError.
+ * Refresh / return visits: no splash (starts gone on server+client).
+ * First visit only: short branded intro after mount.
  */
 export function BootSplash() {
-  const [phase, setPhase] = useState<Phase>("show");
+  const [phase, setPhase] = useState<Phase>("gone");
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
+    if (alreadySeen()) return;
+
     let fadeTimer = 0;
     let goneTimer = 0;
     let raf = 0;
     let raf2 = 0;
 
-    try {
-      if (window.sessionStorage.getItem(KEY) === "1") {
-        setPhase("gone");
-        return;
-      }
-    } catch {
-      /* private mode */
-    }
-
-    // Double rAF so CSS keyframes always start after first paint (not skipped on hydrate).
+    setPhase("show");
     raf = window.requestAnimationFrame(() => {
       raf2 = window.requestAnimationFrame(() => setReady(true));
     });
@@ -41,7 +45,7 @@ export function BootSplash() {
       goneTimer = window.setTimeout(() => {
         setPhase("gone");
         try {
-          window.sessionStorage.setItem(KEY, "1");
+          window.sessionStorage.setItem(BOOT_SPLASH_KEY, "1");
         } catch {
           /* ignore */
         }
