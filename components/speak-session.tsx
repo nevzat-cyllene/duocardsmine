@@ -64,7 +64,8 @@ function BubbleActions({
   onBeforeSpeak?: () => void;
   tone?: "assistant" | "user";
 }) {
-  const icon = tone === "user" ? "text-[#1565C0]" : "text-[#64B5F6]";
+  // User bubble is light cyan (#B3E5FC) — default speak-btn blue washes out there.
+  const icon = tone === "user" ? "!text-[#1565C0]" : "!text-[#64B5F6]";
   return (
     <div
       className={`mt-2.5 flex items-center gap-3 ${icon}`}
@@ -75,7 +76,7 @@ function BubbleActions({
         size={18}
         lang="en-US"
         label={tone === "user" ? "Play your answer" : "Play question"}
-        className="pointer-events-auto"
+        className={`pointer-events-auto ${icon}`}
       />
       <button
         type="button"

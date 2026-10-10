@@ -62,10 +62,11 @@ function BubbleActions({
   onToggleTranslate: () => void;
   tone?: "assistant" | "user";
 }) {
-  const icon = tone === "user" ? "text-[#1565C0]" : "text-[#64B5F6]";
+  // User bubble is light cyan — default speak-btn blue washes out; force solid colors.
+  const icon = tone === "user" ? "!text-[#1565C0]" : "!text-[#64B5F6]";
   return (
     <div className={`mt-2.5 flex items-center gap-3 ${icon}`}>
-      <SpeakButton text={text} size={18} />
+      <SpeakButton text={text} size={18} className={icon} />
       <button
         type="button"
         aria-label="Translate"
