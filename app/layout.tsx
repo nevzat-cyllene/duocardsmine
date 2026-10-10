@@ -4,6 +4,7 @@ import { Roboto } from "next/font/google";
 import "./globals.css";
 import { ThemeProvider } from "@/components/theme-provider";
 import { PwaUpdater } from "@/components/pwa-updater";
+import { PwaBuildGate } from "@/components/pwa-build-gate";
 import { BootSplash } from "@/components/boot-splash";
 import {
   COOKIE_NATIVE,
@@ -93,6 +94,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
       </head>
       <body className="font-sans" style={{ background: "#F5F7FA" }}>
         <BootSplash />
+        <PwaBuildGate />
         <ThemeProvider initialLanguages={initialLanguages}>{children}</ThemeProvider>
         <PwaUpdater />
       </body>
