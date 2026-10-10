@@ -44,7 +44,34 @@ export function PwaUpdater() {
   }, []);
 
   useEffect(() => {
-    if (typeof window === "undefined" || !("serviceWorker" in navigator)) return;
+    if (typeof window === "undefined") return;
+
+    // Build poll must run even if SW APIs are slow/unavailable.
+    if (!("serviceWorker" in navigator)) {
+      void (async () => {
+        try {
+          const response = await fetch(`/api/build?t=${Date.now()}`, {
+            cache: "no-store",
+            headers: { Accept: "application/json" },
+          });
+          if (!response.ok) return;
+          const data = (await response.json()) as { build?: string };
+          const serverBuild = String(data.build || "").trim();
+          if (
+            isTrackableBuild(BUILD_ID) &&
+            isTrackableBuild(serverBuild) &&
+            serverBuild !== BUILD_ID
+          ) {
+            const url = new URL(window.location.href);
+            url.searchParams.set("_cc", String(Date.now()));
+            window.location.replace(url.toString());
+          }
+        } catch {
+          /* ignore */
+        }
+      })();
+      return;
+    }
 
     const hadController = Boolean(navigator.serviceWorker.controller);
     let refreshing = false;
@@ -131,14 +158,22 @@ export function PwaUpdater() {
       } catch {
         /* ignore */
       }
-      window.location.reload();
+      // Same-URL reload() often keeps a stale document on Android WebAPK.
+      // Cache-bust the URL so the navigation must hit the network.
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.set("_cc", String(Date.now()));
+        window.location.replace(url.toString());
+      } catch {
+        window.location.reload();
+      }
     }
 
-    /** Clear Cache Storage then reload. Never unregister here — that breaks Install. */
+    /** Clear Cache Storage then cache-bust navigate. Never unregister — that breaks Install. */
     async function forceFreshShell(reason: string) {
       if (!guardAllowsReload(reason)) return;
       // #region agent log
-      dbg("J", "pwa-updater.tsx:forceFreshShell", "clear-caches-reload", { reason });
+      dbg("J", "pwa-updater.tsx:forceFreshShell", "clear-caches-bust-nav", { reason });
       // #endregion
       try {
         if ("caches" in window) {

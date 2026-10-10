@@ -1,6 +1,6 @@
 /* Stamped at build — bytes change every deploy. */
-/* build:local-1791646264324 */
-const BUILD_ID = "local-1791646264324";
+/* build:local-1791649433391 */
+const BUILD_ID = "local-1791649433391";
 const CACHE_NAME = "cyllenecards-shell-" + BUILD_ID;
 
 const PRECACHE = [
@@ -53,7 +53,11 @@ self.addEventListener("fetch", (event) => {
 
   if (event.request.mode === "navigate") {
     event.respondWith(
-      fetch(event.request).catch(
+      fetch(event.request.url, {
+        cache: "no-store",
+        credentials: "same-origin",
+        redirect: "follow",
+      }).catch(
         () =>
           new Response("<!doctype html><title>Offline</title><h1>Offline</h1>", {
             status: 503,

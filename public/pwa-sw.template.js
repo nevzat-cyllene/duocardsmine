@@ -53,7 +53,11 @@ self.addEventListener("fetch", (event) => {
 
   if (event.request.mode === "navigate") {
     event.respondWith(
-      fetch(event.request).catch(
+      fetch(event.request.url, {
+        cache: "no-store",
+        credentials: "same-origin",
+        redirect: "follow",
+      }).catch(
         () =>
           new Response("<!doctype html><title>Offline</title><h1>Offline</h1>", {
             status: 503,
