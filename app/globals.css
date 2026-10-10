@@ -150,6 +150,16 @@ button, input, textarea { font: inherit; }
     -webkit-tap-highlight-color: transparent;
     touch-action: manipulation;
   }
+  /* Solid blues on cyan user bubbles — Tailwind text-* can lose to .speak-btn. */
+  .speak-btn.speak-btn-on-cyan {
+    color: #1565c0 !important;
+  }
+  .speak-btn.speak-btn-on-cyan:active {
+    color: #0d47a1 !important;
+  }
+  .speak-btn.speak-btn-on-light {
+    color: #1565c0 !important;
+  }
   .speak-btn:active {
     transform: scale(0.92);
     color: #0284c7;

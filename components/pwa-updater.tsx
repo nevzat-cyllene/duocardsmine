@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { deviceUiLanguage } from "@/components/language-provider";
+import { t } from "@/lib/i18n";
 
 const BUILD_ID =
   process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA ||
@@ -11,6 +13,7 @@ const BUILD_ID =
 const SW_URL = `/pwa-sw.js?v=${encodeURIComponent(BUILD_ID)}`;
 const FIRST_CLAIM_KEY = "pwa-first-claim-reload";
 const RELOAD_GUARD_KEY = "pwa-update-reload-at";
+const JUST_UPDATED_KEY = "pwa-just-updated";
 
 function isTrackableBuild(id: string) {
   return Boolean(id) && id !== "dev" && !id.startsWith("local-");
@@ -25,6 +28,22 @@ function isTrackableBuild(id: string) {
  * keeps serving the previous document).
  */
 export function PwaUpdater() {
+  const [showUpdated, setShowUpdated] = useState(false);
+
+  useEffect(() => {
+    try {
+      if (sessionStorage.getItem(JUST_UPDATED_KEY) === "1") {
+        sessionStorage.removeItem(JUST_UPDATED_KEY);
+        setShowUpdated(true);
+        const t = window.setTimeout(() => setShowUpdated(false), 3200);
+        return () => window.clearTimeout(t);
+      }
+    } catch {
+      /* ignore */
+    }
+    return undefined;
+  }, []);
+
   useEffect(() => {
     if (typeof window === "undefined" || !("serviceWorker" in navigator)) return;
 
@@ -40,7 +59,7 @@ export function PwaUpdater() {
     ) {
       const payload = {
         sessionId: "7474a2",
-        runId: "pwa-nuke-post",
+        runId: "pwa-speaker-post",
         hypothesisId,
         location,
         message,
@@ -142,6 +161,11 @@ export function PwaUpdater() {
           const keys = await caches.keys();
           await Promise.all(keys.map((key) => caches.delete(key)));
         }
+      } catch {
+        /* ignore */
+      }
+      try {
+        sessionStorage.setItem(JUST_UPDATED_KEY, "1");
       } catch {
         /* ignore */
       }
@@ -349,5 +373,16 @@ export function PwaUpdater() {
     };
   }, []);
 
-  return null;
+  if (!showUpdated) return null;
+
+  return (
+    <div
+      role="status"
+      className="pointer-events-none fixed inset-x-0 top-[max(0.75rem,env(safe-area-inset-top))] z-[9999] flex justify-center px-4"
+    >
+      <div className="rounded-full bg-[#1565C0] px-4 py-2 text-[13px] font-semibold text-white shadow-lg">
+        {t(deviceUiLanguage(), "pwaUpdated")}
+      </div>
+    </div>
+  );
 }

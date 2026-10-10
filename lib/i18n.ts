@@ -21,6 +21,11 @@ const messages = {
   save: { tr: "KAYDET", en: "SAVE", ku: "TOMAR BIKE" },
   saving: { tr: "KAYDEDİLİYOR…", en: "SAVING…", ku: "TÊ TOMARKIRIN…" },
   saved: { tr: "Kaydedildi", en: "Saved", ku: "Hat tomarkirin" },
+  pwaUpdated: {
+    tr: "Uygulama güncellendi",
+    en: "App updated",
+    ku: "Sepane hate nûkirin",
+  },
   heroTr: {
     tr: "Harika bir şey inşa ediyorsun, kart kart!",
     en: "You're building something amazing, one card at a time!",
