@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { BarChart3, ChevronDown, Palette } from "lucide-react";
+import { BarChart3, ChevronDown, Download, Palette } from "lucide-react";
 import { useLanguage } from "@/components/language-provider";
 import { MyCardsPanel } from "@/components/my-cards-panel";
 import { HomeHero } from "@/components/home-hero";
@@ -18,6 +18,17 @@ import {
   applyProgressPatches,
   subscribeProgressPatches,
 } from "@/lib/progress-live";
+
+type BeforeInstallPromptEvent = Event & {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
+};
+
+declare global {
+  interface Window {
+    __cylleneBip?: BeforeInstallPromptEvent | null;
+  }
+}
 
 export type DashboardCard = {
   id: string;
@@ -55,6 +66,7 @@ export function DashboardView({
   const [langOpen, setLangOpen] = useState(false);
   const [statsOpen, setStatsOpen] = useState(false);
   const [now, setNow] = useState(() => Date.now());
+  const [showInstall, setShowInstall] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const wasHiddenRef = useRef(false);
 
@@ -110,6 +122,14 @@ export function DashboardView({
     return () => document.removeEventListener("mousedown", onDoc);
   }, []);
 
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const standalone =
+      window.matchMedia("(display-mode: standalone)").matches ||
+      Boolean((navigator as Navigator & { standalone?: boolean }).standalone);
+    setShowInstall(!standalone);
+  }, []);
+
   const toLearn = cards.filter((card) => metricBucket(card, now) === "toLearn").length;
   const practiced = cards.filter((card) => metricBucket(card, now) === "practiced").length;
   const learned = cards.filter((card) => metricBucket(card, now) === "learned").length;
@@ -126,6 +146,40 @@ export function DashboardView({
       <div className="px-1 pt-0.5">
         <AppWordmark />
       </div>
+      {showInstall ? (
+        <button
+          type="button"
+          className="flex w-full items-center gap-3 rounded-2xl bg-[#1565C0] px-4 py-3 text-left text-white shadow-[0_6px_18px_rgba(21,101,192,0.28)] transition active:scale-[0.99]"
+          onClick={() => {
+            const bip = window.__cylleneBip;
+            if (bip) {
+              void (async () => {
+                await bip.prompt();
+                const choice = await bip.userChoice;
+                if (choice.outcome === "accepted") {
+                  setShowInstall(false);
+                  window.__cylleneBip = null;
+                }
+              })();
+              return;
+            }
+            const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+            window.alert(
+              ios
+                ? "Safari: Paylaş → Ana Ekrana Ekle"
+                : "Chrome menüsü (⋮) → Uygulamayı yükle / Install app",
+            );
+          }}
+        >
+          <Download size={20} strokeWidth={2.2} />
+          <span className="min-w-0">
+            <span className="block text-[15px] font-bold leading-5">Uygulamayı yükle</span>
+            <span className="mt-0.5 block text-[12px] leading-4 text-white/85">
+              Ana ekrana ekle — ⋮ menüsüne gerek yok
+            </span>
+          </span>
+        </button>
+      ) : null}
       <header className="flex items-center justify-between px-1 py-1">
         <button
           type="button"

@@ -39,12 +39,6 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="tr" suppressHydrationWarning className={roboto.variable}>
       <head>
-        {/* Capture BIP before React hydrates — event can fire once and be missed otherwise. */}
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `window.__cylleneBip=null;window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();window.__cylleneBip=e;});`,
-          }}
-        />
         <link rel="manifest" href="/manifest.webmanifest" />
         <meta name="mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
