@@ -6,6 +6,7 @@ import { ArrowLeft, Info, Languages, Mic, Send, Settings } from "lucide-react";
 import { MammothAvatar } from "@/components/mammoth-avatar";
 import { SpeakButton } from "@/components/speak-button";
 import { useLanguage } from "@/components/language-provider";
+import { t } from "@/lib/i18n";
 
 type Bubble = {
   id: string;
@@ -150,7 +151,7 @@ export function CardInfoChat({
           id: `e-${Date.now()}`,
           role: "assistant",
           text: error instanceof Error ? error.message : "AI yanıt vermedi.",
-          translation: language === "tr" ? null : "AI could not answer.",
+          translation: language !== "tr" ? t(language, "aiNoAnswer") : null,
         },
       ]);
     } finally {

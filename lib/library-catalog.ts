@@ -1,3 +1,24 @@
+import type { UiLanguage } from "@/lib/i18n";
+
+export function libraryDescription(
+  lang: UiLanguage,
+  item: { description: string; descriptionTr: string; descriptionKu?: string },
+) {
+  if (lang === "ku") return item.descriptionKu || item.description;
+  if (lang === "tr") return item.descriptionTr || item.description;
+  return item.description;
+}
+
+export function libraryTitle(lang: UiLanguage, item: { title: string; titleTr: string }) {
+  if (lang === "tr") return item.titleTr || item.title;
+  return item.title;
+}
+
+export function librarySubtitle(lang: UiLanguage, item: { subtitle: string; subtitleTr: string }) {
+  if (lang === "tr") return item.subtitleTr || item.subtitle;
+  return item.subtitle;
+}
+
 /** Curated free English-learning library content (YouTube + open web). */
 
 export type LibraryLevel = "easy" | "moderate" | "hard";
@@ -13,6 +34,7 @@ export type LibraryVideo = {
   author: string;
   description: string;
   descriptionTr: string;
+  descriptionKu: string;
 };
 
 export type LibraryArticle = {
@@ -27,6 +49,7 @@ export type LibraryArticle = {
   cover: string;
   description: string;
   descriptionTr: string;
+  descriptionKu: string;
 };
 
 export type LibraryCourse = {
@@ -70,6 +93,7 @@ export const LIBRARY_VIDEOS: LibraryVideo[] = [
     author: "BBC Learning English",
     description: "All 44 sounds of English — vowels, consonants, and diphthongs — in one free BBC lesson.",
     descriptionTr: "İngilizcenin 44 sesinin tamamı — ünlüler, ünsüzler ve ikili ünlüler — ücretsiz BBC dersinde.",
+    descriptionKu: "Hemû 44 dengên Îngilîzî — dengdêr, dengdar û diphthong — di dersa belaş a BBC de.",
   },
   {
     id: "ted-bilingual-brain",
@@ -82,6 +106,7 @@ export const LIBRARY_VIDEOS: LibraryVideo[] = [
     author: "TED-Ed",
     description: "A short animated TED-Ed talk about how bilingualism shapes the mind.",
     descriptionTr: "İkidilliliğin zihni nasıl şekillendirdiğine dair kısa animasyonlu TED-Ed konuşması.",
+    descriptionKu: "Axaftinek kurt a TED-Ed a anîmekirî li ser ku duzimanî çawa mêjî teşe dike.",
   },
   {
     id: "ted-creativity",
@@ -94,6 +119,7 @@ export const LIBRARY_VIDEOS: LibraryVideo[] = [
     author: "TED",
     description: "Sir Ken Robinson’s famous TED talk — rich listening practice for advanced learners.",
     descriptionTr: "Sir Ken Robinson’ın ünlü TED konuşması — ileri seviye dinleme pratiği.",
+    descriptionKu: "Axaftina navdar a Sir Ken Robinson — pratîka guhdariyê ji bo fêrgehan a pêşketî.",
   },
   {
     id: "ted-ed-languages",
@@ -106,6 +132,7 @@ export const LIBRARY_VIDEOS: LibraryVideo[] = [
     author: "TED-Ed",
     description: "A clear, animated intro to language change — great for vocabulary in context.",
     descriptionTr: "Dil değişimine net, animasyonlu bir giriş — bağlam içinde kelime için ideal.",
+    descriptionKu: "Destpêkek zelal û anîmekirî ya guherîna ziman — ji bo peyvan di kontekstê de îdeal.",
   },
   {
     id: "bbc-6min-news",
@@ -118,6 +145,7 @@ export const LIBRARY_VIDEOS: LibraryVideo[] = [
     author: "BBC Learning English",
     description: "Short BBC clips for natural spoken English and everyday phrases.",
     descriptionTr: "Doğal konuşma ve günlük ifadeler için kısa BBC klipleri.",
+    descriptionKu: "Klîpên kurt ên BBC ji bo Îngilîziya xwezayî û îfadeyên rojane.",
   },
   {
     id: "crash-course-lang",
@@ -130,6 +158,7 @@ export const LIBRARY_VIDEOS: LibraryVideo[] = [
     author: "CrashCourse",
     description: "Friendly intro to linguistics — useful academic English for intermediate learners.",
     descriptionTr: "Dilbilime samimi giriş — orta seviye için akademik İngilizce.",
+    descriptionKu: "Destpêkek dostane ya zimanînasiyê — Îngilîziya akademîk ji bo asta navîn.",
   },
 ];
 
@@ -146,6 +175,7 @@ export const LIBRARY_ARTICLES: LibraryArticle[] = [
     cover: "https://images.unsplash.com/photo-1523240795612-9a054b0db644?w=640&q=80",
     description: "Free beginner dialogue lesson from Voice of America Learning English.",
     descriptionTr: "Voice of America Learning English’ten ücretsiz başlangıç diyalog dersi.",
+    descriptionKu: "Dersa diyalogê ya destpêkê ya belaş ji Voice of America Learning English.",
   },
   {
     id: "bc-email-friend",
@@ -159,6 +189,7 @@ export const LIBRARY_ARTICLES: LibraryArticle[] = [
     cover: "https://images.unsplash.com/photo-1455390582262-044cdead277a?w=640&q=80",
     description: "Short graded reading with free exercises from the British Council.",
     descriptionTr: "British Council’tan ücretsiz alıştırmalı kısa seviyelendirilmiş okuma.",
+    descriptionKu: "Xwendina kurt a asta diyarkirî bi rahênanên belaş ji British Council.",
   },
   {
     id: "bc-job-ad",
@@ -172,6 +203,7 @@ export const LIBRARY_ARTICLES: LibraryArticle[] = [
     cover: "https://images.unsplash.com/photo-1486312338219-ce68d2c6f44d?w=640&q=80",
     description: "Practical workplace English reading — free on LearnEnglish.",
     descriptionTr: "Pratik iş yeri İngilizcesi okuması — LearnEnglish’te ücretsiz.",
+    descriptionKu: "Xwendina Îngilîziya kar a pratîk — li LearnEnglish belaş.",
   },
   {
     id: "simple-wiki-english",
@@ -185,6 +217,7 @@ export const LIBRARY_ARTICLES: LibraryArticle[] = [
     cover: "https://images.unsplash.com/photo-1456513080800-fbf7e7f0c47a?w=640&q=80",
     description: "Clear, free encyclopedia article written in simpler English.",
     descriptionTr: "Daha basit İngilizceyle yazılmış ücretsiz ansiklopedi maddesi.",
+    descriptionKu: "Gotara ansîklopediyê ya belaş bi Îngilîziya hêsantir hatiye nivîsandin.",
   },
   {
     id: "gutenberg-alice",
@@ -198,6 +231,7 @@ export const LIBRARY_ARTICLES: LibraryArticle[] = [
     cover: "https://images.unsplash.com/photo-1512820538050-1f936d430358?w=640&q=80",
     description: "Classic public-domain novel — free forever on Project Gutenberg.",
     descriptionTr: "Klasik kamu malı roman — Project Gutenberg’te sonsuza dek ücretsiz.",
+    descriptionKu: "Romana klasîk a malê giştî — li Project Gutenberg herdem belaş.",
   },
   {
     id: "nasa-students",
@@ -211,6 +245,7 @@ export const LIBRARY_ARTICLES: LibraryArticle[] = [
     cover: "https://images.unsplash.com/photo-1446776811953-b23d57bd21aa?w=640&q=80",
     description: "Free STEM reading in real-world English from NASA education.",
     descriptionTr: "NASA eğitiminden gerçek dünya İngilizcesiyle ücretsiz STEM okuması.",
+    descriptionKu: "Xwendina STEM ya belaş bi Îngilîziya cîhana rastîn ji perwerdehiya NASA.",
   },
 ];
 

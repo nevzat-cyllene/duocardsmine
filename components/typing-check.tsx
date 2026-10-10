@@ -14,6 +14,7 @@ import {
 import { CardFaceIcon } from "@/components/card-face-icon";
 import { highlightTarget } from "@/lib/highlight";
 import { normalizeSpeech, textSimilarity } from "@/lib/pronunciation";
+import { t, type UiLanguage } from "@/lib/i18n";
 import { speakText, unlockSpeech } from "@/lib/speech";
 
 export function scoreSpelling(expected: string, typed: string) {
@@ -91,7 +92,7 @@ export function TypingCheck({
   iconKey?: string | null;
   meaningHint?: string | null;
   partOfSpeech?: string | null;
-  language: "tr" | "en";
+  language: UiLanguage;
   lang: string;
   rate: number;
   draft: string;
@@ -152,7 +153,7 @@ export function TypingCheck({
         <header className="flex shrink-0 items-center justify-between px-1 py-2">
           <button
             type="button"
-            aria-label={language === "tr" ? "Geri" : "Back"}
+            aria-label={t(language, "back")}
             onClick={onClose}
             className="flex h-10 w-10 items-center justify-start text-[#333]"
           >
@@ -310,7 +311,7 @@ export function TypingCheck({
                 <button
                   type="button"
                   onClick={onClearResult}
-                  aria-label={language === "tr" ? "Tekrar yaz" : "Type again"}
+                  aria-label={t(language, "typeAgain")}
                   className="flex h-[58px] w-[58px] items-center justify-center rounded-full bg-white text-[#42A5F5] shadow-[0_4px_14px_rgba(38,50,56,0.12)] transition active:scale-95"
                 >
                   <Send size={22} strokeWidth={2.1} className="-translate-x-px translate-y-px" />
@@ -331,7 +332,7 @@ export function TypingCheck({
                 type="button"
                 disabled={!draft.trim()}
                 onClick={() => handleSubmit()}
-                aria-label={language === "tr" ? "Gönder" : "Submit"}
+                aria-label={t(language, "submit")}
                 className="flex h-[58px] w-[58px] items-center justify-center rounded-full bg-white text-[#42A5F5] shadow-[0_4px_14px_rgba(38,50,56,0.12)] transition active:scale-95 disabled:opacity-35"
               >
                 <Send size={22} strokeWidth={2.1} className="-translate-x-px translate-y-px" />

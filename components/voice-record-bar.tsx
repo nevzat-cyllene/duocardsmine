@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Check, LoaderCircle, X } from "lucide-react";
-import { t } from "@/lib/i18n";
+import { t, type UiLanguage } from "@/lib/i18n";
 import {
   cancelVoiceRecorder,
   readAnalyserRms,
@@ -19,7 +19,7 @@ const FLOOR = 0.04;
 
 type VoiceRecordBarProps = {
   open: boolean;
-  language: "tr" | "en";
+  language: UiLanguage;
   /** Whisper language hint */
   sttLanguage?: string;
   /** Whisper prompt bias (e.g. expected word) */
@@ -117,11 +117,7 @@ export function VoiceRecordBar({
           void confirm();
         }, MAX_MS);
       } catch {
-        onError?.(
-          language === "tr"
-            ? "Mikrofona erişilemedi. Tarayıcı iznini kontrol et."
-            : "Could not access the microphone. Check browser permission.",
-        );
+        onError?.(t(language, "micAccessDenied"));
         onCancel();
       } finally {
         startingRef.current = false;
@@ -146,9 +142,7 @@ export function VoiceRecordBar({
     const session = sessionRef.current;
     if (!session) return;
     if (Date.now() - session.startedAt < MIN_MS) {
-      onError?.(
-        language === "tr" ? "Biraz daha konuş, sonra onayla." : "Speak a bit longer, then confirm.",
-      );
+      onError?.(t(language, "voiceSpeakLonger"));
       return;
     }
 
@@ -171,12 +165,8 @@ export function VoiceRecordBar({
     } catch (error) {
       const msg =
         error instanceof Error && error.message === "EMPTY"
-          ? language === "tr"
-            ? "Ses algılanamadı. Tekrar dene."
-            : "No speech detected. Try again."
-          : language === "tr"
-            ? "Ses yazıya çevrilemedi. Tekrar dene."
-            : "Could not turn speech into text. Try again.";
+          ? t(language, "noSpeechDetected")
+          : t(language, "speechToTextFailed");
       onError?.(msg);
       onCancel();
     } finally {

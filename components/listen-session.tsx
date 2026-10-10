@@ -79,7 +79,7 @@ function BubbleActions({
 }
 
 export function ListenSession({ cards }: { cards: PracticeCard[] }) {
-  const { language } = useLanguage();
+  const { language, nativeLanguage } = useLanguage();
   const { flash } = useSaveToast();
   const queue = useMemo(
     () => pickPracticeSet(cards, Math.min(20, cards.length), { bandMultiplier: 2.4 }),
@@ -121,7 +121,7 @@ export function ListenSession({ cards }: { cards: PracticeCard[] }) {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            nativeLanguage: language === "tr" ? "tr" : "en",
+            nativeLanguage,
             excludePrompt: opts?.excludePrompt || excludePromptRef.current || "",
             lastAnswer: opts?.lastAnswer || "",
             history,

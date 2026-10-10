@@ -4,12 +4,13 @@ import { useState } from "react";
 import { X } from "lucide-react";
 import { DAILY_FIRE_GOAL } from "@/lib/streak";
 import { FREE_TO_LEARN_LIMIT } from "@/lib/plan-limits";
+import { t, tFill, type UiLanguage } from "@/lib/i18n";
 
 type StreakFlameBadgeProps = {
   streakDays: number;
   todayFires: number;
   dailyGoal?: number;
-  language: "tr" | "en";
+  language: UiLanguage;
   plan?: "FREE" | "PREMIUM";
   toLearnCount?: number;
 };
@@ -31,15 +32,14 @@ export function StreakFlameBadge({
   const progress = Math.min(1, todayFires / goal);
   const active = todayFires > 0 || streakDays > 0;
   const goalMet = todayFires >= goal;
-  const tr = language === "tr";
 
   return (
     <>
       <button
         type="button"
         onClick={() => setOpen(true)}
-        aria-label={tr ? "Günlük streak" : "Daily streak"}
-        title={tr ? "Günlük streak" : "Daily streak"}
+        aria-label={t(language, "dailyStreak")}
+        title={t(language, "dailyStreak")}
         className={`relative flex items-center gap-1 rounded-full px-2.5 py-1 text-[15px] font-bold transition active:scale-95 ${
           goalMet
             ? "bg-[#FFCC80] text-[#E65100] shadow-[0_0_16px_rgba(255,152,0,0.45)]"
@@ -93,13 +93,13 @@ export function StreakFlameBadge({
                 </span>
                 <p className="mt-2 text-[28px] font-bold text-[#E65100]">{streakDays}</p>
                 <p className="text-[14px] font-semibold text-[#555]">
-                  {tr ? "günlük streak" : "day streak"}
+                  {t(language, "dayStreak")}
                 </p>
               </div>
 
               <div className="mt-5 rounded-2xl bg-white px-4 py-3 shadow-sm ring-1 ring-[#FFE0B2]">
                 <div className="flex items-center justify-between text-[13px] font-semibold text-[#555]">
-                  <span>{tr ? "Bugünkü ateş" : "Today's fires"}</span>
+                  <span>{t(language, "todaysFires")}</span>
                   <span className="text-[#E65100]">
                     {todayFires} / {goal}
                   </span>
@@ -112,37 +112,28 @@ export function StreakFlameBadge({
                 </div>
                 <p className="mt-2 text-[12px] leading-5 text-[#9AA3AD]">
                   {goalMet
-                    ? tr
-                      ? "Bugünkü hedefini tamamladın — streak güvende!"
-                      : "Daily goal done — streak is safe!"
-                    : tr
-                      ? `Streak’i korumak için bugün ${goal} kart gözden geçir.`
-                      : `Review ${goal} cards today to keep your streak.`}
+                    ? t(language, "streakGoalDone")
+                    : tFill(language, "streakReviewHint", { n: goal })}
                 </p>
               </div>
 
               {plan === "FREE" ? (
                 <div className="mt-3 rounded-2xl bg-[#F5F7FA] px-4 py-3 text-[12px] leading-5 text-[#555]">
                   <p className="font-semibold text-[#333]">
-                    {tr ? "Ücretsiz plan" : "Free plan"}
+                    {t(language, "freePlan")}
                   </p>
                   <p className="mt-1">
-                    {tr
-                      ? `Toplam kart sınırsız. Aynı anda “Öğren”de en fazla ${FREE_TO_LEARN_LIMIT} kart (şimdi ${
-                          typeof toLearnCount === "number" ? toLearnCount : "—"
-                        }/${FREE_TO_LEARN_LIMIT}). Pratik’e geçince yeniden ekleyebilirsin. Premium’da limit yok.`
-                      : `Unlimited total cards. At most ${FREE_TO_LEARN_LIMIT} in To Learn at once (now ${
-                          typeof toLearnCount === "number" ? toLearnCount : "—"
-                        }/${FREE_TO_LEARN_LIMIT}). Move them to Practiced to add more. Premium is unlimited.`}
+                    {tFill(language, "freePlanDetail", {
+                      limit: FREE_TO_LEARN_LIMIT,
+                      now: typeof toLearnCount === "number" ? toLearnCount : "—",
+                    })}
                   </p>
                 </div>
               ) : (
                 <div className="mt-3 rounded-2xl bg-[#E8F5E9] px-4 py-3 text-[12px] leading-5 text-[#2E7D32]">
-                  <p className="font-semibold">{tr ? "Premium — sınırsız" : "Premium — unlimited"}</p>
+                  <p className="font-semibold">{t(language, "premiumUnlimited")}</p>
                   <p className="mt-1 text-[#388E3C]">
-                    {tr
-                      ? "Kart limiti yok. Ateş ve streak aynı şekilde ilerler."
-                      : "No card limits. Fires and streak still track your daily practice."}
+                    {t(language, "premiumDetail")}
                   </p>
                 </div>
               )}

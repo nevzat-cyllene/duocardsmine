@@ -90,7 +90,7 @@ export function EditCardForm({ card }: { card: Card }) {
         setForm((current) => ({ ...current, translation: current.translation || translateData.translation }));
       }
     } catch {
-      setError(language === "tr" ? "Anlam alınamadı." : "Could not look up meaning.");
+      setError(t(language, "meaningFailed"));
     } finally {
       enrichInFlight.current = false;
       setLookingUp(false);
@@ -148,7 +148,7 @@ export function EditCardForm({ card }: { card: Card }) {
       body: JSON.stringify(payload),
     });
     if (!response.ok) {
-      setError(language === "tr" ? "Kart güncellenemedi." : "Card could not be updated.");
+      setError(t(language, "cardUpdateFailed"));
       setSaving(false);
       return;
     }

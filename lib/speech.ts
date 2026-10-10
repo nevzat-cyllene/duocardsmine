@@ -598,26 +598,66 @@ async function speakSegment(
   });
 }
 
+export type SpeakResult =
+  | { ok: true }
+  | { ok: false; code: "EMPTY" | "DISABLED" | "KU_UNSUPPORTED" };
+
+function pickKuVoice(): SpeechSynthesisVoice | null {
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) return null;
+  ensureVoicesLoaded();
+  const voices = window.speechSynthesis.getVoices();
+  return (
+    voices.find((v) => normLang(v.lang).startsWith("ku")) ||
+    voices.find((v) => /kurdish|kurmanji|sorani/i.test(v.name)) ||
+    null
+  );
+}
+
+/** Browser-only path for Kurdish — Edge neural voices are English-only. */
+function speakKuBrowser(value: string, options?: { lang?: string; rate?: number }) {
+  const voice = pickKuVoice();
+  if (!voice || typeof window === "undefined" || !("speechSynthesis" in window)) return false;
+  const settings = readLearnOptions();
+  const utterance = new SpeechSynthesisUtterance(value);
+  utterance.lang = options?.lang || voice.lang || "ku";
+  utterance.rate = options?.rate ?? (settings.slowAudio ? 0.65 : 0.88);
+  utterance.voice = voice;
+  window.speechSynthesis.speak(utterance);
+  return true;
+}
+
 /**
  * Cache hit → Andrew instantly.
  * Miss → wait for Andrew only (no robotic OS bridge).
  * Browser voice only if the neural request truly fails.
+ * Kurdish: no Edge voice — browser ku voice or KU_UNSUPPORTED for callers to show ttsKuUnsupported.
  */
 export function speakText(
   rawValue: string,
   options?: { lang?: string; rate?: number; force?: boolean; auto?: boolean },
-) {
+): SpeakResult {
   const value = spokenText(rawValue || "");
-  if (!value || typeof window === "undefined") return;
+  if (!value || typeof window === "undefined") return { ok: false, code: "EMPTY" };
   const settings = readLearnOptions();
-  if (options?.auto && !settings.sound && !options.force) return;
-  if (!settings.sound && !options?.force) return;
+  if (options?.auto && !settings.sound && !options.force) return { ok: false, code: "DISABLED" };
+  if (!settings.sound && !options?.force) return { ok: false, code: "DISABLED" };
+
+  const lang = normLang(options?.lang || "");
+  if (lang.startsWith("ku")) {
+    unlockSpeech();
+    stopAll();
+    if (!speakKuBrowser(value, options)) {
+      return { ok: false, code: "KU_UNSUPPORTED" };
+    }
+    return { ok: true };
+  }
 
   unlockSpeech();
   stopAll();
   const token = ++speakToken;
   const accent = resolveAccent(options);
   void speakSegment(value, token, options, accent);
+  return { ok: true };
 }
 
 /**

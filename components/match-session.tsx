@@ -379,10 +379,10 @@ export function MatchSession({ cards }: { cards: PracticeCard[] }) {
 
       <div className="mb-1.5 flex shrink-0 items-center justify-between px-1 text-[13px] text-muted">
         <span>
-          {language === "tr" ? "Eşleştir" : "Match"} · {matchedCount}/{total}
+          {t(language, "match")} · {matchedCount}/{total}
         </span>
         <button type="button" onClick={restart} className="font-medium text-accent">
-          {language === "tr" ? "Yeni tur" : "New round"}
+          {t(language, "newRound")}
         </button>
       </div>
 
@@ -390,15 +390,13 @@ export function MatchSession({ cards }: { cards: PracticeCard[] }) {
         <div className="flex flex-1 flex-col items-center justify-center text-center">
           <div className="rounded-[20px] bg-white px-8 py-10 shadow-[0_10px_40px_rgba(15,23,42,0.08)]">
             <p className="text-[22px] font-bold text-[#333]">
-              {language === "tr" ? "Hepsi eşleşti!" : "All matched!"}
+              {t(language, "allMatched")}
             </p>
             <p className="mt-2 text-sm text-muted">
-              {language === "tr"
-                ? "Yeni turda başka son çalışılan kelimeler gelir."
-                : "A new round pulls other recently studied words."}
+              {t(language, "matchNewRoundHint")}
             </p>
             <button type="button" onClick={restart} className="duo-btn mt-6 w-48">
-              {language === "tr" ? "Tekrar oyna" : "Play again"}
+              {t(language, "playAgain")}
             </button>
           </div>
           <Link href="/practice" className="mt-5 text-sm font-medium text-muted">
@@ -444,9 +442,7 @@ export function MatchSession({ cards }: { cards: PracticeCard[] }) {
             </div>
           </div>
           <p className="shrink-0 pb-1 pt-2 text-center text-[11px] text-[#9AA3AD]">
-            {language === "tr"
-              ? "Kelimeye dokun (seslenir), sonra anlamına."
-              : "Tap a word (it speaks), then its meaning."}
+            {t(language, "matchTapHint")}
           </p>
         </div>
       )}

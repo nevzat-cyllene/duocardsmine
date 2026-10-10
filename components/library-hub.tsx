@@ -13,6 +13,7 @@ import {
   Star,
 } from "lucide-react";
 import { useLanguage } from "@/components/language-provider";
+import { t } from "@/lib/i18n";
 import {
   LIBRARY_ARTICLES,
   LIBRARY_COURSES,
@@ -21,6 +22,8 @@ import {
   levelColor,
   youtubeThumb,
   type LibraryLevel,
+  librarySubtitle,
+  libraryTitle,
 } from "@/lib/library-catalog";
 import {
   readCustomArticles,
@@ -184,7 +187,6 @@ export function LibraryHub({
   decks?: LibraryDeckRow[];
 }) {
   const { language, targetLanguage } = useLanguage();
-  const tr = language === "tr";
   const [recent, setRecent] = useState<RecentItem[]>([]);
   const [customVideos, setCustomVideos] = useState(LIBRARY_VIDEOS);
   const [customArticles, setCustomArticles] = useState(LIBRARY_ARTICLES);
@@ -207,6 +209,7 @@ export function LibraryHub({
       author: item.author || "You",
       description: "",
       descriptionTr: "",
+      descriptionKu: "",
     }));
     const userArticles = readCustomArticles().map((item) => ({
       id: item.id,
@@ -220,6 +223,7 @@ export function LibraryHub({
       cover: item.cover || "https://images.unsplash.com/photo-1456513080800-fbf7e7f0c47a?w=640&q=80",
       description: "",
       descriptionTr: "",
+      descriptionKu: "",
     }));
     setCustomVideos([...userVideos, ...LIBRARY_VIDEOS]);
     setCustomArticles([...userArticles, ...LIBRARY_ARTICLES]);
@@ -285,11 +289,11 @@ export function LibraryHub({
   const mySet = useMemo(
     () => ({
       id: "my-cards",
-      title: tr ? "Kartlarım" : "My cards",
+      title: t(language, "myCards"),
       count: cardCount,
       coverCard: cards[0] || null,
     }),
-    [cardCount, cards, tr],
+    [cardCount, cards, language],
   );
 
   const deckSets = useMemo(
@@ -360,7 +364,7 @@ export function LibraryHub({
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder={tr ? "Videolar, makaleler, setler…" : "Videos, articles, sets…"}
+            placeholder={t(language, "librarySearchPlaceholder")}
             className="w-full bg-transparent text-[15px] outline-none placeholder:text-[#AAA]"
             autoFocus
           />
@@ -369,7 +373,7 @@ export function LibraryHub({
 
       {recent.length > 0 ? (
         <section className="min-w-0">
-          <SectionHeader title={tr ? "Son açılanlar" : "Last opened"} />
+          <SectionHeader title={t(language, "lastOpened")} />
           <HScroll>
             {recent.map((item) => (
               <Link
@@ -402,7 +406,7 @@ export function LibraryHub({
       ) : null}
 
       <section className="min-w-0">
-        <SectionHeader title={tr ? "Kurslar" : "Courses"} href="/library/courses" />
+        <SectionHeader title={t(language, "courses")} href="/library/courses" />
         <HScroll>
           {courses.map((course) => (
             <Link key={course.id} href={`/library/courses/${course.id}`} className={`${COURSE_W} shrink-0 snap-start`}>
@@ -413,12 +417,12 @@ export function LibraryHub({
                 <LevelBadge level={course.level} />
                 <div className="absolute inset-x-2.5 bottom-2">
                   <p className="line-clamp-2 text-[13px] font-bold leading-[1.2] text-white">
-                    {tr ? course.titleTr : course.title}
+                    {libraryTitle(language, course)}
                   </p>
                 </div>
               </div>
               <p className="mt-1.5 truncate text-[11.5px] text-[#8A9199]">
-                {tr ? course.subtitleTr : course.subtitle}
+                {librarySubtitle(language, course)}
               </p>
               <MetaLine rating={course.rating} author={course.author} />
             </Link>
@@ -428,10 +432,10 @@ export function LibraryHub({
 
       <section className="min-w-0">
         <SectionHeader
-          title={tr ? "Kart setleri" : "Sets of cards"}
+          title={t(language, "setsOfCards")}
           href="/library/sets"
           addHref="/library/create?tab=set"
-          addLabel={tr ? "+ Ekle" : "+ Add"}
+          addLabel={t(language, "addPlus")}
         />
         <HScroll>
           <Link href="/library/sets/my-cards" className={`${SET_W} shrink-0 snap-start`}>
@@ -450,7 +454,7 @@ export function LibraryHub({
             <div className="mt-1.5 min-h-[44px]">
               <p className="line-clamp-2 text-[12.5px] font-bold leading-[1.25] text-[#2F343A]">{mySet.title}</p>
               <p className="mt-0.5 truncate text-[11px] text-[#8A9199]">
-                {mySet.count} {tr ? "kart" : "cards"} · by You
+                {mySet.count} {t(language, "cardsCount")} · by You
               </p>
             </div>
           </Link>
@@ -466,7 +470,7 @@ export function LibraryHub({
               <div className="mt-1.5 min-h-[44px]">
                 <p className="line-clamp-2 text-[12.5px] font-bold leading-[1.25] text-[#2F343A]">{deck.title}</p>
                 <p className="mt-0.5 truncate text-[11px] text-[#8A9199]">
-                  {deck.count} {tr ? "kart" : "cards"} · by You
+                  {deck.count} {t(language, "cardsCount")} · by You
                 </p>
               </div>
             </Link>
@@ -485,7 +489,7 @@ export function LibraryHub({
               </div>
               <div className="mt-1.5 min-h-[52px]">
                 <p className="line-clamp-2 text-[12.5px] font-bold leading-[1.25] text-[#2F343A]">
-                  {tr ? set.titleTr : set.title}
+                  {libraryTitle(language, set)}
                 </p>
                 <MetaLine rating={set.rating} author={set.author} />
               </div>
@@ -496,10 +500,10 @@ export function LibraryHub({
 
       <section className="min-w-0">
         <SectionHeader
-          title={tr ? "Videolar" : "Videos"}
+          title={t(language, "videos")}
           href="/library/videos"
           addHref="/library/create?tab=video"
-          addLabel={tr ? "+ Ekle" : "+ Add"}
+          addLabel={t(language, "addPlus")}
         />
         <HScroll>
           {videos.map((video) => (
@@ -508,7 +512,7 @@ export function LibraryHub({
               href={`/library/videos/${video.id}`}
               thumb={youtubeThumb(video.youtubeId)}
               level={video.level}
-              title={tr ? video.titleTr : video.title}
+              title={libraryTitle(language, video)}
               rating={video.rating}
               author={video.author}
               overlay={
@@ -529,10 +533,10 @@ export function LibraryHub({
 
       <section className="min-w-0">
         <SectionHeader
-          title={tr ? "Makaleler" : "Articles"}
+          title={t(language, "articles")}
           href="/library/articles"
           addHref="/library/create?tab=article"
-          addLabel={tr ? "+ Ekle" : "+ Add"}
+          addLabel={t(language, "addPlus")}
         />
         <HScroll>
           {articles.map((article) => (
@@ -541,7 +545,7 @@ export function LibraryHub({
               href={`/library/articles/${article.id}`}
               thumb={article.cover}
               level={article.level}
-              title={tr ? article.titleTr : article.title}
+              title={libraryTitle(language, article)}
               rating={article.rating}
               author={article.author}
               overlay={
@@ -569,10 +573,10 @@ export function LibraryHub({
         </span>
         <span className="min-w-0">
           <span className="block text-[15px] font-bold text-[#2F343A]">
-            {tr ? "Oluştur veya içe aktar" : "Create or import"}
+            {t(language, "createOrImport")}
           </span>
           <span className="mt-0.5 flex flex-wrap items-center gap-1 text-[12.5px] text-[#8A9199]">
-            {tr ? "Elle, veya AI ile üret" : "Manually, or generate with"}
+            {t(language, "createOrImportAi")}
             <span className="inline-flex items-center gap-0.5 font-semibold text-[#00AEEF]">
               AI <Sparkles size={12} className="text-[#26C6DA]" />
             </span>

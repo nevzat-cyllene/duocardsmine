@@ -2,6 +2,7 @@
 
 import { X } from "lucide-react";
 import { isPronunciationPass, isUnlimitedTries } from "@/lib/pronunciation";
+import { t, tFill, type UiLanguage } from "@/lib/i18n";
 
 export function PronunciationResult({
   open,
@@ -15,20 +16,14 @@ export function PronunciationResult({
   score: number;
   heard?: string;
   remainingTries: number;
-  language: "tr" | "en";
+  language: UiLanguage;
   onClose: () => void;
 }) {
   if (!open) return null;
   const pass = isPronunciationPass(score);
   const clamp = Math.max(0, Math.min(100, Math.round(score)));
   const ring = `conic-gradient(${pass ? "#43A047" : "#FB8C00"} ${clamp * 3.6}deg, #E8EEF2 0deg)`;
-  const title = pass
-    ? language === "tr"
-      ? "Doğru!"
-      : "Correct!"
-    : language === "tr"
-      ? "Tekrar dene"
-      : "Try again";
+  const title = pass ? t(language, "correctShort") : t(language, "speakTryAgain");
   const unlimited = isUnlimitedTries(remainingTries);
 
   return (
@@ -41,7 +36,7 @@ export function PronunciationResult({
         <div className="relative px-4 pb-4 pt-3.5">
           <button
             type="button"
-            aria-label="Close"
+            aria-label={t(language, "close")}
             onClick={onClose}
             className="absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-full text-[#9AA3AD] transition active:scale-90"
           >
@@ -65,7 +60,7 @@ export function PronunciationResult({
                 pass ? "text-[#2E7D32]" : "text-[#EF6C00]"
               }`}
             >
-              {language === "tr" ? "TELAFFUZ SKORU" : "PRONUNCIATION SCORE"}
+              {t(language, "pronScore")}
             </p>
             <div
               className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-full"
@@ -79,22 +74,18 @@ export function PronunciationResult({
 
           {heard ? (
             <p className="mt-2.5 text-center text-[13px] text-[#9AA3AD]">
-              {language === "tr" ? "Duyulan:" : "Heard:"}{" "}
+              {t(language, "pronHeard")}{" "}
               <span className="font-medium text-[#555]">“{heard}”</span>
             </p>
           ) : (
             <p className="mt-2.5 text-center text-[13px] text-[#9AA3AD]">
-              {language === "tr"
-                ? "Ses anlaşılamadı — daha net söyle."
-                : "Couldn't catch that — speak more clearly."}
+              {t(language, "speakClearer")}
             </p>
           )}
 
           {!unlimited ? (
             <p className="mt-2 text-center text-[12px] text-[#9AA3AD]">
-              {language === "tr"
-                ? `Kalan ücretsiz deneme: ${remainingTries}`
-                : `Remaining free tries: ${remainingTries}`}
+              {tFill(language, "remainingFreeTries", { n: remainingTries })}
             </p>
           ) : null}
         </div>

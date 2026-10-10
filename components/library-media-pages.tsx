@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, ExternalLink, Play, Star } from "lucide-react";
 import { useLanguage } from "@/components/language-provider";
+import { t, tFill } from "@/lib/i18n";
 import {
   getArticle,
   getCourse,
@@ -18,6 +19,9 @@ import {
   youtubeThumb,
   type LibraryArticle,
   type LibraryVideo,
+  libraryDescription,
+  librarySubtitle,
+  libraryTitle,
 } from "@/lib/library-catalog";
 import {
   parseYoutubeId,
@@ -50,6 +54,7 @@ function resolveVideo(id: string): LibraryVideo | null {
     author: custom.author || "You",
     description: "",
     descriptionTr: "",
+    descriptionKu: "",
   };
 }
 
@@ -70,12 +75,12 @@ function resolveArticle(id: string): LibraryArticle | null {
     cover: custom.cover || "https://images.unsplash.com/photo-1456513080800-fbf7e7f0c47a?w=640&q=80",
     description: "",
     descriptionTr: "",
+    descriptionKu: "",
   };
 }
 
 export function LibraryVideoPage({ id }: { id: string }) {
   const { language } = useLanguage();
-  const tr = language === "tr";
   const [video, setVideo] = useState<LibraryVideo | null>(null);
 
   useEffect(() => {
@@ -85,18 +90,18 @@ export function LibraryVideoPage({ id }: { id: string }) {
       pushRecent({
         kind: "video",
         id: item.id,
-        title: tr ? item.titleTr : item.title,
+        title: libraryTitle(language, item),
         thumb: youtubeThumb(item.youtubeId),
         meta: item.duration,
       });
     }
-  }, [id, tr]);
+  }, [id, language]);
 
   if (!video) {
     return (
       <div className="space-y-4 px-1 py-6">
         <Link href="/library" className="text-sm font-semibold text-accent">← Library</Link>
-        <p className="text-muted">{tr ? "Video bulunamadı." : "Video not found."}</p>
+        <p className="text-muted">{t(language, "videoNotFound")}</p>
       </div>
     );
   }
@@ -107,7 +112,7 @@ export function LibraryVideoPage({ id }: { id: string }) {
     <div className="space-y-4 pb-6">
       <header className="flex items-center gap-3">
         <Link href="/library" className="text-[#555]"><ArrowLeft size={22} /></Link>
-        <h1 className="truncate text-[16px] font-bold text-[#333]">{tr ? "Video" : "Video"}</h1>
+        <h1 className="truncate text-[16px] font-bold text-[#333]">{t(language, "video")}</h1>
       </header>
 
       <div className="overflow-hidden rounded-[16px] bg-black shadow-soft">
@@ -129,13 +134,13 @@ export function LibraryVideoPage({ id }: { id: string }) {
           </span>
           <span className="text-[12px] text-[#888]">{video.duration}</span>
         </div>
-        <h2 className="text-[18px] font-bold leading-6 text-[#333]">{tr ? video.titleTr : video.title}</h2>
+        <h2 className="text-[18px] font-bold leading-6 text-[#333]">{libraryTitle(language, video)}</h2>
         <p className="mt-1 flex items-center gap-1 text-[13px] text-[#777]">
           <Star size={13} className="fill-[#FFC107] text-[#FFC107]" />
           {video.rating} · by {video.author}
         </p>
-        {(tr ? video.descriptionTr : video.description) ? (
-          <p className="mt-3 text-[14px] leading-6 text-[#555]">{tr ? video.descriptionTr : video.description}</p>
+        {libraryDescription(language, video) ? (
+          <p className="mt-3 text-[14px] leading-6 text-[#555]">{libraryDescription(language, video)}</p>
         ) : null}
         <a
           href={`https://www.youtube.com/watch?v=${video.youtubeId}`}
@@ -152,7 +157,6 @@ export function LibraryVideoPage({ id }: { id: string }) {
 
 export function LibraryArticlePage({ id }: { id: string }) {
   const { language } = useLanguage();
-  const tr = language === "tr";
   const [article, setArticle] = useState<LibraryArticle | null>(null);
 
   useEffect(() => {
@@ -162,18 +166,18 @@ export function LibraryArticlePage({ id }: { id: string }) {
       pushRecent({
         kind: "article",
         id: item.id,
-        title: tr ? item.titleTr : item.title,
+        title: libraryTitle(language, item),
         thumb: item.cover,
         meta: `${item.readMinutes} min`,
       });
     }
-  }, [id, tr]);
+  }, [id, language]);
 
   if (!article) {
     return (
       <div className="space-y-4 px-1 py-6">
         <Link href="/library" className="text-sm font-semibold text-accent">← Library</Link>
-        <p className="text-muted">{tr ? "Makale bulunamadı." : "Article not found."}</p>
+        <p className="text-muted">{t(language, "articleNotFound")}</p>
       </div>
     );
   }
@@ -184,7 +188,7 @@ export function LibraryArticlePage({ id }: { id: string }) {
     <div className="space-y-4 pb-6">
       <header className="flex items-center gap-3">
         <Link href="/library" className="text-[#555]"><ArrowLeft size={22} /></Link>
-        <h1 className="truncate text-[16px] font-bold text-[#333]">{tr ? "Makale" : "Article"}</h1>
+        <h1 className="truncate text-[16px] font-bold text-[#333]">{t(language, "article")}</h1>
       </header>
 
       <div className="overflow-hidden rounded-[16px] bg-white shadow-soft">
@@ -197,13 +201,13 @@ export function LibraryArticlePage({ id }: { id: string }) {
             </span>
             <span className="text-[12px] text-[#888]">{article.readMinutes} min</span>
           </div>
-          <h2 className="text-[18px] font-bold leading-6 text-[#333]">{tr ? article.titleTr : article.title}</h2>
+          <h2 className="text-[18px] font-bold leading-6 text-[#333]">{libraryTitle(language, article)}</h2>
           <p className="mt-1 flex items-center gap-1 text-[13px] text-[#777]">
             <Star size={13} className="fill-[#FFC107] text-[#FFC107]" />
             {article.rating} · by {article.author}
           </p>
-          {(tr ? article.descriptionTr : article.description) ? (
-            <p className="mt-3 text-[14px] leading-6 text-[#555]">{tr ? article.descriptionTr : article.description}</p>
+          {libraryDescription(language, article) ? (
+            <p className="mt-3 text-[14px] leading-6 text-[#555]">{libraryDescription(language, article)}</p>
           ) : null}
           <a
             href={article.url}
@@ -211,7 +215,7 @@ export function LibraryArticlePage({ id }: { id: string }) {
             rel="noreferrer"
             className="duo-btn mt-5"
           >
-            {tr ? "Makaleyi aç" : "Open article"}
+            {t(language, "openArticle")}
           </a>
         </div>
       </div>
@@ -221,7 +225,6 @@ export function LibraryArticlePage({ id }: { id: string }) {
 
 export function LibraryCoursePage({ id }: { id: string }) {
   const { language } = useLanguage();
-  const tr = language === "tr";
   const course = getCourse(id);
 
   useEffect(() => {
@@ -229,14 +232,14 @@ export function LibraryCoursePage({ id }: { id: string }) {
     pushRecent({
       kind: "course",
       id: course.id,
-      title: tr ? course.titleTr : course.title,
+      title: libraryTitle(language, course),
       thumb: course.cover,
-      meta: tr ? course.subtitleTr : course.subtitle,
+      meta: librarySubtitle(language, course),
     });
-  }, [course, tr]);
+  }, [course, language]);
 
   if (!course) {
-    return <p className="p-4 text-muted">{tr ? "Kurs bulunamadı." : "Course not found."}</p>;
+    return <p className="p-4 text-muted">{t(language, "courseNotFound")}</p>;
   }
 
   const videos = course.videoIds.map(getVideo).filter(Boolean) as LibraryVideo[];
@@ -247,15 +250,15 @@ export function LibraryCoursePage({ id }: { id: string }) {
     <div className="space-y-4 pb-6">
       <header className="flex items-center gap-3">
         <Link href="/library" className="text-[#555]"><ArrowLeft size={22} /></Link>
-        <h1 className="truncate text-[16px] font-bold text-[#333]">{tr ? "Kurs" : "Course"}</h1>
+        <h1 className="truncate text-[16px] font-bold text-[#333]">{t(language, "course")}</h1>
       </header>
 
       <div className="overflow-hidden rounded-[16px] bg-white shadow-soft">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={course.cover} alt="" className="aspect-[16/9] w-full object-cover" />
         <div className="p-4">
-          <h2 className="text-[20px] font-bold text-[#333]">{tr ? course.titleTr : course.title}</h2>
-          <p className="mt-1 text-[13px] text-[#777]">{tr ? course.subtitleTr : course.subtitle}</p>
+          <h2 className="text-[20px] font-bold text-[#333]">{libraryTitle(language, course)}</h2>
+          <p className="mt-1 text-[13px] text-[#777]">{librarySubtitle(language, course)}</p>
           <p className="mt-2 flex items-center gap-1 text-[13px] text-[#777]">
             <Star size={13} className="fill-[#FFC107] text-[#FFC107]" />
             {course.rating} · by {course.author}
@@ -265,7 +268,7 @@ export function LibraryCoursePage({ id }: { id: string }) {
 
       {videos.length ? (
         <section className="space-y-2">
-          <h3 className="px-1 text-[15px] font-bold text-[#333]">{tr ? "Videolar" : "Videos"}</h3>
+          <h3 className="px-1 text-[15px] font-bold text-[#333]">{t(language, "videos")}</h3>
           {videos.map((video) => (
             <Link key={video.id} href={`/library/videos/${video.id}`} className="flex gap-3 rounded-[14px] bg-white p-2.5 shadow-soft">
               <div className="relative h-16 w-24 shrink-0 overflow-hidden rounded-lg bg-[#E8EEF5]">
@@ -274,7 +277,7 @@ export function LibraryCoursePage({ id }: { id: string }) {
                 <span className="absolute inset-0 flex items-center justify-center"><Play size={16} className="text-white" fill="white" /></span>
               </div>
               <div className="min-w-0">
-                <p className="line-clamp-2 text-[13px] font-semibold text-[#333]">{tr ? video.titleTr : video.title}</p>
+                <p className="line-clamp-2 text-[13px] font-semibold text-[#333]">{libraryTitle(language, video)}</p>
                 <p className="mt-1 text-[11px] text-[#888]">{video.duration} · {video.author}</p>
               </div>
             </Link>
@@ -284,13 +287,13 @@ export function LibraryCoursePage({ id }: { id: string }) {
 
       {articles.length ? (
         <section className="space-y-2">
-          <h3 className="px-1 text-[15px] font-bold text-[#333]">{tr ? "Makaleler" : "Articles"}</h3>
+          <h3 className="px-1 text-[15px] font-bold text-[#333]">{t(language, "articles")}</h3>
           {articles.map((article) => (
             <Link key={article.id} href={`/library/articles/${article.id}`} className="flex gap-3 rounded-[14px] bg-white p-2.5 shadow-soft">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={article.cover} alt="" className="h-16 w-24 shrink-0 rounded-lg object-cover" />
               <div className="min-w-0">
-                <p className="line-clamp-2 text-[13px] font-semibold text-[#333]">{tr ? article.titleTr : article.title}</p>
+                <p className="line-clamp-2 text-[13px] font-semibold text-[#333]">{libraryTitle(language, article)}</p>
                 <p className="mt-1 text-[11px] text-[#888]">{article.readMinutes} min · {article.author}</p>
               </div>
             </Link>
@@ -300,9 +303,9 @@ export function LibraryCoursePage({ id }: { id: string }) {
 
       {set ? (
         <Link href={`/library/sets/${set.id}`} className="block rounded-[14px] bg-white p-4 shadow-soft">
-          <p className="text-[12px] font-semibold uppercase tracking-wide text-[#00AEEF]">{tr ? "Kart seti" : "Card set"}</p>
-          <p className="mt-1 text-[15px] font-bold text-[#333]">{tr ? set.titleTr : set.title}</p>
-          <p className="mt-0.5 text-[12px] text-[#888]">{set.words.length} {tr ? "kelime" : "words"}</p>
+          <p className="text-[12px] font-semibold uppercase tracking-wide text-[#00AEEF]">{t(language, "cardSet")}</p>
+          <p className="mt-1 text-[15px] font-bold text-[#333]">{libraryTitle(language, set)}</p>
+          <p className="mt-0.5 text-[12px] text-[#888]">{set.words.length} {t(language, "words")}</p>
         </Link>
       ) : null}
     </div>
@@ -334,7 +337,6 @@ export function LibrarySetPage({
 }) {
   const { language } = useLanguage();
   const router = useRouter();
-  const tr = language === "tr";
   const [importing, setImporting] = useState(false);
   const [message, setMessage] = useState("");
 
@@ -347,7 +349,7 @@ export function LibrarySetPage({
       pushRecent({
         kind: isDeck ? "set" : "cards",
         id,
-        title: isMyCards ? (tr ? "Kartlarım" : "My cards") : (tr ? "Kart setim" : "My set"),
+        title: isMyCards ? t(language, "myCards") : t(language, "mySet"),
         thumb: "https://images.unsplash.com/photo-1503676260728-1c00da094a0b?w=640&q=80",
         meta: `${userCards.length} cards`,
       });
@@ -357,12 +359,12 @@ export function LibrarySetPage({
       pushRecent({
         kind: "set",
         id: curated.id,
-        title: tr ? curated.titleTr : curated.title,
+        title: libraryTitle(language, curated),
         thumb: curated.cover,
         meta: `${curated.words.length} words`,
       });
     }
-  }, [curated, id, isDeck, isMyCards, tr, userCards.length]);
+  }, [curated, id, isDeck, isMyCards, language, userCards.length]);
 
   async function importSet() {
     if (!curated || importing) return;
@@ -371,13 +373,13 @@ export function LibrarySetPage({
     try {
       const supabase = await createClient();
       const { data: { user } } = await supabase.auth.getUser();
-      if (!user) throw new Error(tr ? "Oturum gerekli." : "Sign in required.");
+      if (!user) throw new Error(t(language, "signInRequired"));
 
       const { plan, toLearn } = await assertCanAddCard(
         supabase,
         user.id,
         user.email,
-        tr ? "tr" : "en",
+        language,
       );
 
       const { data: existing } = await supabase
@@ -403,7 +405,7 @@ export function LibrarySetPage({
       }
 
       if (!toInsert.length) {
-        setMessage(tr ? "Bu set zaten kartlarında." : "This set is already in your cards.");
+        setMessage(t(language, "setAlreadyInCards"));
         return;
       }
 
@@ -419,7 +421,7 @@ export function LibrarySetPage({
         })),
       );
 
-      setMessage(tr ? `${created.length} kart eklendi.` : `${created.length} cards added.`);
+      setMessage(`${tFill(language, "cardsImported", { n: created.length })}.`);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Import failed");
     } finally {
@@ -433,7 +435,7 @@ export function LibrarySetPage({
         <header className="flex items-center gap-3">
           <Link href="/library" className="text-[#555]"><ArrowLeft size={22} /></Link>
           <h1 className="text-[16px] font-bold text-[#333]">
-            {isMyCards ? (tr ? "Kartlarım" : "My cards") : (tr ? "Kart setim" : "My set")}
+            {isMyCards ? t(language, "myCards") : t(language, "mySet")}
           </h1>
         </header>
         <LibraryList cards={userCards} />
@@ -445,7 +447,7 @@ export function LibrarySetPage({
     return (
       <div className="space-y-4 px-1 py-6">
         <Link href="/library" className="text-sm font-semibold text-accent">← Library</Link>
-        <p className="text-muted">{tr ? "Set bulunamadı." : "Set not found."}</p>
+        <p className="text-muted">{t(language, "setNotFound")}</p>
       </div>
     );
   }
@@ -454,17 +456,17 @@ export function LibrarySetPage({
     <div className="space-y-4 pb-6">
       <header className="flex items-center gap-3">
         <Link href="/library" className="text-[#555]"><ArrowLeft size={22} /></Link>
-        <h1 className="truncate text-[16px] font-bold text-[#333]">{tr ? "Kart seti" : "Card set"}</h1>
+        <h1 className="truncate text-[16px] font-bold text-[#333]">{t(language, "cardSet")}</h1>
       </header>
 
       <div className="overflow-hidden rounded-[16px] bg-white shadow-soft">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={curated.cover} alt="" className="aspect-[16/9] w-full object-cover" />
         <div className="p-4">
-          <h2 className="text-[20px] font-bold text-[#333]">{tr ? curated.titleTr : curated.title}</h2>
-          <p className="mt-1 text-[13px] text-[#777]">{tr ? curated.subtitleTr : curated.subtitle}</p>
+          <h2 className="text-[20px] font-bold text-[#333]">{libraryTitle(language, curated)}</h2>
+          <p className="mt-1 text-[13px] text-[#777]">{librarySubtitle(language, curated)}</p>
           <button type="button" disabled={importing} onClick={() => void importSet()} className="duo-btn mt-4">
-            {importing ? (tr ? "Ekleniyor…" : "Importing…") : tr ? "Kartlarıma ekle" : "Add to my cards"}
+            {importing ? t(language, "importing") : t(language, "addToMyCards")}
           </button>
           {message ? <p className="mt-2 text-center text-[13px] text-[#555]">{message}</p> : null}
         </div>
@@ -486,7 +488,6 @@ export function LibrarySetPage({
 export function LibraryCreatePage({ tab = "menu" }: { tab?: string }) {
   const { language } = useLanguage();
   const router = useRouter();
-  const tr = language === "tr";
   const [active, setActive] = useState(tab === "video" || tab === "article" || tab === "set" ? tab : "menu");
   const [title, setTitle] = useState("");
   const [url, setUrl] = useState("");
@@ -503,12 +504,12 @@ export function LibraryCreatePage({ tab = "menu" }: { tab?: string }) {
     setError("");
     const youtubeId = parseYoutubeId(url);
     if (!youtubeId) {
-      setError(tr ? "Geçerli bir YouTube linki veya ID gir." : "Enter a valid YouTube link or ID.");
+      setError(t(language, "invalidYoutube"));
       return;
     }
     const item: CustomVideo = {
       id: `custom-video-${youtubeId}`,
-      title: title.trim() || (tr ? "Benim videom" : "My video"),
+      title: title.trim() || t(language, "myVideo"),
       youtubeId,
       author: "You",
       level: "easy",
@@ -529,11 +530,11 @@ export function LibraryCreatePage({ tab = "menu" }: { tab?: string }) {
     try {
       parsed = new URL(url.trim());
     } catch {
-      setError(tr ? "Geçerli bir makale linki gir." : "Enter a valid article URL.");
+      setError(t(language, "invalidArticleUrl"));
       return;
     }
     if (!/^https?:$/.test(parsed.protocol)) {
-      setError(tr ? "Sadece http/https linkleri." : "Only http/https links.");
+      setError(t(language, "httpOnly"));
       return;
     }
     const item: CustomArticle = {
@@ -561,7 +562,7 @@ export function LibraryCreatePage({ tab = "menu" }: { tab?: string }) {
     try {
       const supabase = await createClient();
       const { data: { user } } = await supabase.auth.getUser();
-      if (!user) throw new Error(tr ? "Oturum gerekli." : "Sign in required.");
+      if (!user) throw new Error(t(language, "signInRequired"));
       const { data, error: insertError } = await supabase
         .from("decks")
         .insert({ user_id: user.id, name: deckName.trim() })
@@ -583,11 +584,7 @@ export function LibraryCreatePage({ tab = "menu" }: { tab?: string }) {
       const response = await fetch("/api/cards/bulk-import", { method: "POST" });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Import failed");
-      setImportStatus(
-        tr
-          ? `${data.inserted || 0} kart eklendi${data.skipped ? ` (${data.skipped} atlandı)` : ""}.`
-          : `${data.inserted || 0} cards added${data.skipped ? ` (${data.skipped} skipped)` : ""}.`,
-      );
+      setImportStatus(`${tFill(language, "cardsImported", { n: data.inserted || 0 })}${data.skipped ? tFill(language, "cardsSkipped", { n: data.skipped }) : ""}.`);
     } catch (err) {
       setImportStatus(err instanceof Error ? err.message : "Import failed");
     } finally {
@@ -600,15 +597,15 @@ export function LibraryCreatePage({ tab = "menu" }: { tab?: string }) {
       <div className="space-y-3 pb-6">
         <header className="flex items-center gap-3">
           <Link href="/library" className="text-[#555]"><ArrowLeft size={22} /></Link>
-          <h1 className="text-[16px] font-bold text-[#333]">{tr ? "Oluştur veya içe aktar" : "Create or import"}</h1>
+          <h1 className="text-[16px] font-bold text-[#333]">{t(language, "createOrImport")}</h1>
         </header>
 
         {[
-          { id: "word", title: tr ? "Kelime / kart ekle" : "Add a word / card", desc: tr ? "Elle veya AI destekli" : "Manually or with AI", href: "/cards/new" },
-          { id: "set", title: tr ? "Yeni kart seti" : "New card set", desc: tr ? "Boş bir deck oluştur" : "Create an empty deck", action: () => setActive("set") },
-          { id: "video", title: tr ? "YouTube videosu ekle" : "Add YouTube video", desc: tr ? "Ücretsiz YouTube linki" : "Free YouTube link", action: () => setActive("video") },
-          { id: "article", title: tr ? "Makale linki ekle" : "Add article link", desc: tr ? "Ücretsiz web makalesi" : "Free web article", action: () => setActive("article") },
-          { id: "import", title: tr ? "DuoCards listesini içe aktar" : "Import DuoCards list", desc: tr ? "Hazır kelime paketi" : "Seed word pack", action: () => void runBulkImport() },
+          { id: "word", title: t(language, "addWordCard"), desc: t(language, "manuallyOrAi"), href: "/cards/new" },
+          { id: "set", title: t(language, "newCardSet"), desc: t(language, "createEmptyDeck"), action: () => setActive("set") },
+          { id: "video", title: t(language, "addYoutubeVideo"), desc: t(language, "freeYoutubeLink"), action: () => setActive("video") },
+          { id: "article", title: t(language, "addArticleLink"), desc: t(language, "freeWebArticle"), action: () => setActive("article") },
+          { id: "import", title: t(language, "importDuoList"), desc: t(language, "seedWordPack"), action: () => void runBulkImport() },
         ].map((item) => (
           item.href ? (
             <Link key={item.id} href={item.href} className="block rounded-[16px] bg-white px-4 py-4 shadow-soft transition active:scale-[.99]">
@@ -638,25 +635,25 @@ export function LibraryCreatePage({ tab = "menu" }: { tab?: string }) {
       <header className="flex items-center gap-3">
         <button type="button" onClick={() => setActive("menu")} className="text-[#555]"><ArrowLeft size={22} /></button>
         <h1 className="text-[16px] font-bold text-[#333]">
-          {active === "video" ? (tr ? "Video ekle" : "Add video") : active === "article" ? (tr ? "Makale ekle" : "Add article") : (tr ? "Set oluştur" : "Create set")}
+          {active === "video" ? t(language, "addVideo") : active === "article" ? t(language, "addArticle") : t(language, "createSet")}
         </h1>
       </header>
 
       <div className="space-y-3 rounded-[16px] bg-white p-4 shadow-soft">
         {active === "set" ? (
           <>
-            <label className="block text-[12px] font-semibold uppercase tracking-wide text-[#888]">{tr ? "Set adı" : "Set name"}</label>
-            <input value={deckName} onChange={(e) => setDeckName(e.target.value)} className="duo-input-line border-border text-[18px]" placeholder={tr ? "Örn. Seyahat" : "e.g. Travel"} />
+            <label className="block text-[12px] font-semibold uppercase tracking-wide text-[#888]">{t(language, "setName")}</label>
+            <input value={deckName} onChange={(e) => setDeckName(e.target.value)} className="duo-input-line border-border text-[18px]" placeholder={t(language, "egTravel")} />
             <button type="button" disabled={busy || !deckName.trim()} onClick={() => void createDeck()} className="duo-btn">
-              {busy ? (tr ? "Oluşturuluyor…" : "Creating…") : tr ? "Oluştur" : "Create"}
+              {busy ? t(language, "creating") : t(language, "create")}
             </button>
           </>
         ) : (
           <>
-            <label className="block text-[12px] font-semibold uppercase tracking-wide text-[#888]">{tr ? "Başlık" : "Title"}</label>
-            <input value={title} onChange={(e) => setTitle(e.target.value)} className="duo-input-line border-border text-[18px]" placeholder={tr ? "İsteğe bağlı" : "Optional"} />
+            <label className="block text-[12px] font-semibold uppercase tracking-wide text-[#888]">{t(language, "title")}</label>
+            <input value={title} onChange={(e) => setTitle(e.target.value)} className="duo-input-line border-border text-[18px]" placeholder={t(language, "optional")} />
             <label className="mt-3 block text-[12px] font-semibold uppercase tracking-wide text-[#888]">
-              {active === "video" ? "YouTube URL" : tr ? "Makale URL" : "Article URL"}
+              {active === "video" ? "YouTube URL" : t(language, "articleUrl")}
             </label>
             <input
               value={url}
@@ -669,7 +666,7 @@ export function LibraryCreatePage({ tab = "menu" }: { tab?: string }) {
               onClick={() => void (active === "video" ? saveVideo() : saveArticle())}
               className="duo-btn mt-2"
             >
-              {tr ? "Kaydet" : "Save"}
+              {t(language, "save")}
             </button>
           </>
         )}
@@ -681,19 +678,18 @@ export function LibraryCreatePage({ tab = "menu" }: { tab?: string }) {
 
 export function LibrarySectionList({ kind }: { kind: "videos" | "articles" | "courses" | "sets" }) {
   const { language } = useLanguage();
-  const tr = language === "tr";
   const title =
-    kind === "videos" ? (tr ? "Videolar" : "Videos")
-      : kind === "articles" ? (tr ? "Makaleler" : "Articles")
-        : kind === "courses" ? (tr ? "Kurslar" : "Courses")
-          : (tr ? "Kart setleri" : "Sets of cards");
+    kind === "videos" ? t(language, "videos")
+      : kind === "articles" ? t(language, "articles")
+        : kind === "courses" ? t(language, "courses")
+          : t(language, "setsOfCards");
 
   const items = useMemo(() => {
-    if (kind === "videos") return LIBRARY_VIDEOS.map((v) => ({ id: v.id, href: `/library/videos/${v.id}`, title: tr ? v.titleTr : v.title, thumb: youtubeThumb(v.youtubeId), meta: v.duration }));
-    if (kind === "articles") return LIBRARY_ARTICLES.map((a) => ({ id: a.id, href: `/library/articles/${a.id}`, title: tr ? a.titleTr : a.title, thumb: a.cover, meta: `${a.readMinutes} min` }));
-    if (kind === "courses") return LIBRARY_COURSES.map((c) => ({ id: c.id, href: `/library/courses/${c.id}`, title: tr ? c.titleTr : c.title, thumb: c.cover, meta: tr ? c.subtitleTr : c.subtitle }));
-    return LIBRARY_SETS.map((s) => ({ id: s.id, href: `/library/sets/${s.id}`, title: tr ? s.titleTr : s.title, thumb: s.cover, meta: `${s.words.length} words` }));
-  }, [kind, tr]);
+    if (kind === "videos") return LIBRARY_VIDEOS.map((v) => ({ id: v.id, href: `/library/videos/${v.id}`, title: libraryTitle(language, v), thumb: youtubeThumb(v.youtubeId), meta: v.duration }));
+    if (kind === "articles") return LIBRARY_ARTICLES.map((a) => ({ id: a.id, href: `/library/articles/${a.id}`, title: libraryTitle(language, a), thumb: a.cover, meta: `${a.readMinutes} min` }));
+    if (kind === "courses") return LIBRARY_COURSES.map((c) => ({ id: c.id, href: `/library/courses/${c.id}`, title: libraryTitle(language, c), thumb: c.cover, meta: librarySubtitle(language, c) }));
+    return LIBRARY_SETS.map((s) => ({ id: s.id, href: `/library/sets/${s.id}`, title: libraryTitle(language, s), thumb: s.cover, meta: `${s.words.length} words` }));
+  }, [kind, language]);
 
   return (
     <div className="space-y-3 pb-6">

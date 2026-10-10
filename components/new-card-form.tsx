@@ -12,7 +12,9 @@ import { clearLearnCache } from "@/lib/learn-cache";
 import { assertCanAddCard } from "@/lib/plan-gate";
 import { useSaveToast } from "@/components/save-toast";
 import { t } from "@/lib/i18n";
+import { appLanguageLabel } from "@/lib/language-labels";
 import type { EnrichedWord } from "@/lib/ai/schemas";
+import type { AppLanguage } from "@/components/language-provider";
 
 /** Empty [] brackets are ignored; text inside brackets makes the card unique ("bank [river]"). */
 export function normalizeTarget(value: string) {
@@ -150,16 +152,14 @@ export function NewCardForm() {
         setEnriched(data);
         if (!translationEdited.current && data.translation) setTranslation(data.translation);
         if (!Array.isArray(data.examples) || data.examples.length === 0) {
-          setError(language === "tr" ? "Örnek cümleler gelmedi, tekrar dene (çeviri ikonu)." : "No example sentences returned — tap the translate icon again.");
+          setError(t(language, "examplesRetry"));
         }
       } catch (caught) {
         if (id === enrichId.current) {
           setError(
             caught instanceof Error
               ? caught.message
-              : language === "tr"
-                ? "Örnek cümleler alınamadı."
-                : "Could not load example sentences.",
+              : t(language, "examplesFailed"),
           );
         }
       } finally {
@@ -199,14 +199,14 @@ export function NewCardForm() {
         if (enrichData.translation) setTranslation(enrichData.translation);
         else if (translateData.translation) setTranslation(translateData.translation);
         if (!Array.isArray(enrichData.examples) || enrichData.examples.length === 0) {
-          setError(language === "tr" ? "Örnek cümleler gelmedi." : "No example sentences returned.");
+          setError(t(language, "examplesMissing"));
         }
       } else {
         if (translateData.translation) setTranslation(translateData.translation);
-        setError(enrichData.error || (language === "tr" ? "Örnek cümleler alınamadı." : "Could not load examples."));
+        setError(enrichData.error || t(language, "examplesFailed"));
       }
     } catch {
-      setError(language === "tr" ? "Örnek cümleler alınamadı." : "Could not load examples.");
+      setError(t(language, "examplesFailed"));
     } finally {
       if (translateRequestId === translateId.current) setLookingUp(false);
       if (enrichRequestId === enrichId.current) setExamplesLoading(false);
@@ -235,7 +235,7 @@ export function NewCardForm() {
       flash(t(language, "saved"));
       router.push("/learn");
     } catch {
-      setError(language === "tr" ? "İlerleme sıfırlanamadı." : "Progress could not be reset.");
+      setError(t(language, "progressResetFailed"));
       setDuplicateBusy(false);
     }
   }
@@ -246,7 +246,7 @@ export function NewCardForm() {
     setSaving(true);
     try {
       const current = await session();
-      if (!current) throw new Error(language === "tr" ? "Kart eklemek için giriş yapmalısın." : "Sign in before adding a card.");
+      if (!current) throw new Error(t(language, "signInToAdd"));
       const { supabase, userId, email } = current;
       await assertCanAddCard(supabase, userId, email, language);
       const trimmed = target.trim();
@@ -254,7 +254,7 @@ export function NewCardForm() {
       const existing = await findDuplicate(trimmed);
       if (existing) {
         setDuplicateId(existing);
-        throw new Error(language === "tr" ? "Bu kelime zaten kartlarında bulunuyor." : "This word is already in your cards.");
+        throw new Error(t(language, "wordAlreadyInCards"));
       }
       const match = enriched?.examples.find((item) => item.english === sentence.trim());
       const exampleTranslation = match?.turkish || null;
@@ -286,7 +286,7 @@ export function NewCardForm() {
         card = legacyInsert.data;
         cardError = legacyInsert.error;
       }
-      if (cardError || !card) throw cardError ?? new Error(language === "tr" ? "Kart oluşturulamadı." : "Card could not be created.");
+      if (cardError || !card) throw cardError ?? new Error(t(language, "cardCreateFailed"));
       const { error: progressError } = await supabase.from("card_progress").insert({ card_id: card.id, user_id: userId, state: "NEW", review_box: 0 });
       if (progressError) {
         await supabase.from("cards").delete().eq("id", card.id);
@@ -303,13 +303,6 @@ export function NewCardForm() {
   }
 
   const chips = enriched?.examples?.map((item) => item.english).filter(Boolean).slice(0, 3) || [];
-  const langName: Record<string, { tr: string; en: string }> = {
-    en: { tr: "İngilizce", en: "English" },
-    tr: { tr: "Türkçe", en: "Turkish" },
-    de: { tr: "Almanca", en: "German" },
-    es: { tr: "İspanyolca", en: "Spanish" },
-    fr: { tr: "Fransızca", en: "French" },
-  };
 
   return (
     <CardEditorLayout
@@ -344,8 +337,8 @@ export function NewCardForm() {
       phonetic={enriched?.phonetic || ""}
       showDictionary={Boolean(enriched)}
       submitLabel={saving ? t(language, "saving") : t(language, "save")}
-      targetLabel={langName[targetLanguage]?.[language] || t(language, "english")}
-      nativeLabel={langName[nativeLanguage]?.[language] || t(language, "turkish")}
+      targetLabel={appLanguageLabel(targetLanguage as AppLanguage, language)}
+      nativeLabel={appLanguageLabel(nativeLanguage as AppLanguage, language)}
       examplePlaceholder={t(language, "examplePlaceholder")}
     />
   );

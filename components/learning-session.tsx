@@ -595,12 +595,7 @@ export function LearningSession({
       if (data.translation) {
         setExampleTranslation(data.translation);
       } else if (data.code === "QUOTA" || response.status === 429) {
-        setExampleTranslation(
-          data.error ||
-            (language === "tr"
-              ? "Günlük ücretsiz çeviri kotası doldu. Sınırsız çeviri için Pro moda geç."
-              : "Daily free translation quota reached. Upgrade to Pro for unlimited translations."),
-        );
+        setExampleTranslation(data.error || t(language, "translateQuota"));
       }
     } catch {
       /* leave the line empty */
@@ -833,7 +828,7 @@ export function LearningSession({
             className="rounded-full border border-border bg-white px-5 py-2.5 text-sm font-medium text-[#555]"
           >
             <Settings size={18} className="mr-2 inline" />
-            {language === "tr" ? "Seçenekler" : "Options"}
+            {t(language, "options")}
           </button>
           <Link href="/" className="duo-btn !mt-0 w-40">
             {t(language, "home")}
@@ -1058,7 +1053,7 @@ export function LearningSession({
       <div className="flex shrink-0 items-center justify-between px-2 pb-2 pt-2">
         <button
           type="button"
-          aria-label={language === "tr" ? "Seçenekler" : "Options"}
+          aria-label={t(language, "options")}
           onClick={() => setOptionsOpen(true)}
           className="flex h-10 w-10 items-center justify-center text-[#9AA3AD]"
         >
@@ -1067,7 +1062,7 @@ export function LearningSession({
         <div className="flex items-center gap-4">
           <button
             type="button"
-            aria-label={language === "tr" ? "Yazım kontrolü" : "Spelling check"}
+            aria-label={t(language, "spellingCheck")}
             aria-pressed={typingOpen}
             onPointerDown={(event) => event.stopPropagation()}
             onClick={(event) => {
@@ -1085,7 +1080,7 @@ export function LearningSession({
           </button>
           <button
             type="button"
-            aria-label={language === "tr" ? "Telaffuz kontrolü" : "Pronunciation check"}
+            aria-label={t(language, "pronunciationCheck")}
             aria-pressed={recording}
             onClick={openPronunciationCheck}
             className={`flex h-12 w-12 items-center justify-center rounded-full border border-[#E2E8F0] bg-white text-[#9AA3AD] shadow-sm transition ${

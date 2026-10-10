@@ -32,7 +32,6 @@ type ProfileData = {
 export function ProfileView({ profile: initial = null }: { profile?: ProfileData | null }) {
   const { language, nativeLanguage, targetLanguage } = useLanguage();
   const { flash } = useSaveToast();
-  const tr = language === "tr";
   const [canInstall, setCanInstall] = useState(false);
   const [isApp, setIsApp] = useState(false);
   const [profile, setProfile] = useState<ProfileData>(
@@ -115,7 +114,7 @@ export function ProfileView({ profile: initial = null }: { profile?: ProfileData
     <div className="space-y-6">
       <header>
         <p className="text-sm text-muted">{t(language, "account")}</p>
-        <h1 className="mt-1 text-3xl font-bold">{tr ? "Profil" : "Profile"}</h1>
+        <h1 className="mt-1 text-3xl font-bold">{t(language, "profile")}</h1>
       </header>
       <div className="app-card p-5">
         <div className="flex items-center gap-4">
@@ -124,21 +123,17 @@ export function ProfileView({ profile: initial = null }: { profile?: ProfileData
           </div>
           <div className="min-w-0">
             <p className="truncate font-semibold">
-              {profile.email ?? (tr ? "Yükleniyor…" : "Loading…")}
+              {profile.email ?? t(language, "loading")}
             </p>
             <p className="text-sm text-muted">
-              {profile.plan ?? "—"} {tr ? "plan ·" : "plan ·"}{" "}
+              {profile.plan ?? "—"} {t(language, "planDot")}{" "}
               {(profile.targetLanguage ?? targetLanguage ?? "EN").toUpperCase()}{" "}
-              {tr ? "öğreniliyor" : "in progress"}
+              {t(language, "inProgress")}
             </p>
             <p className="mt-1 text-[12px] text-[#9AA3AD]">
               {(profile.plan || "").toUpperCase() === "PREMIUM"
-                ? tr
-                  ? "Sınırsız kart · ateş streak’i açık"
-                  : "Unlimited cards · fire streak on"
-                : tr
-                  ? "Ücretsiz: Öğren’de aynı anda max 20 — Pratik’e geçince yenisi eklenir"
-                  : "Free: max 20 in To Learn at once — add more after Practiced"}
+                ? t(language, "profilePremiumHint")
+                : t(language, "profileFreeHint")}
             </p>
           </div>
         </div>
@@ -152,11 +147,7 @@ export function ProfileView({ profile: initial = null }: { profile?: ProfileData
               void (async () => {
                 const bip = window.__cylleneBip as BeforeInstallPromptEvent | null | undefined;
                 if (!bip) {
-                  flash(
-                    tr
-                      ? "Chrome menüsünden ‘Uygulamayı yükle / Install app’ seç. (iPhone: Paylaş → Ana Ekrana Ekle)"
-                      : "Use Chrome menu → Install app. (iPhone: Share → Add to Home Screen)",
-                  );
+                  flash(t(language, "installHintManual"));
                   return;
                 }
                 try {
@@ -168,22 +159,18 @@ export function ProfileView({ profile: initial = null }: { profile?: ProfileData
                     window.__cylleneBip = null;
                   }
                 } catch {
-                  flash(tr ? "Yükleme başlatılamadı." : "Could not start install.");
+                  flash(t(language, "installFailed"));
                 }
               })();
             }}
           >
             <Download className="text-[#1565C0]" size={20} />
             <div>
-              <p className="font-medium">{tr ? "Uygulamayı yükle" : "Install app"}</p>
+              <p className="font-medium">{t(language, "installApp")}</p>
               <p className="text-sm text-muted">
                 {canInstall
-                  ? tr
-                    ? "Ana ekrana kısayol — çevrimdışı hazır"
-                    : "Home-screen shortcut — offline ready"
-                  : tr
-                    ? "Tarayıcıdan yükle / Ana Ekrana Ekle"
-                    : "Install from browser / Add to Home Screen"}
+                  ? t(language, "installShortcutReady")
+                  : t(language, "installFromBrowser")}
               </p>
             </div>
           </button>
@@ -191,19 +178,19 @@ export function ProfileView({ profile: initial = null }: { profile?: ProfileData
         <div className="app-card flex items-center gap-3 p-4">
           <ShieldCheck className="text-accent" size={20} />
           <div>
-            <p className="font-medium">{tr ? "Gizlilik öncelikli" : "Privacy first"}</p>
+            <p className="font-medium">{t(language, "privacyFirst")}</p>
             <p className="text-sm text-muted">
-              {tr ? "Kartların yalnızca hesabına ait." : "Your cards belong only to your account."}
+              {t(language, "privacyCardsHint")}
             </p>
           </div>
         </div>
         <div className="app-card flex items-center gap-3 p-4">
           <Settings2 className="text-muted" size={20} />
           <div>
-            <p className="font-medium">{tr ? "Öğrenme ayarları" : "Learning settings"}</p>
+            <p className="font-medium">{t(language, "learningSettings")}</p>
             <p className="text-sm text-muted">
-              {tr ? "Ana dil" : "Native"}: {(profile.nativeLanguage ?? nativeLanguage ?? "TR").toUpperCase()} ·{" "}
-              {tr ? "Seviye" : "Level"}: {profile.cefrLevel ?? "B1"}
+              {t(language, "native")}: {(profile.nativeLanguage ?? nativeLanguage ?? "TR").toUpperCase()} ·{" "}
+              {t(language, "level")}: {profile.cefrLevel ?? "B1"}
             </p>
           </div>
         </div>

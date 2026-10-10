@@ -2,6 +2,9 @@
 
 import { useRef, type MouseEvent, type PointerEvent } from "react";
 import { Volume2 } from "lucide-react";
+import { useLanguage } from "@/components/language-provider";
+import { useSaveToast } from "@/components/save-toast";
+import { t } from "@/lib/i18n";
 import { speakClozePrompt, speakText, unlockSpeech } from "@/lib/speech";
 
 type SpeakButtonProps = {
@@ -26,6 +29,8 @@ export function SpeakButton({
   stopPropagation = true,
   cloze = false,
 }: SpeakButtonProps) {
+  const { language } = useLanguage();
+  const { flash } = useSaveToast();
   // Start on pointerdown (not click) so audio begins before finger lifts.
   const playedByPointerRef = useRef(false);
 
@@ -38,8 +43,14 @@ export function SpeakButton({
     const value = (text || "").trim();
     if (!value) return;
     unlockSpeech();
-    if (cloze) speakClozePrompt(value, { lang, rate, force: true });
-    else speakText(value, { lang, rate, force: true });
+    if (cloze) {
+      speakClozePrompt(value, { lang, rate, force: true });
+      return;
+    }
+    const result = speakText(value, { lang, rate, force: true });
+    if (!result.ok && result.code === "KU_UNSUPPORTED") {
+      flash(t(language, "ttsKuUnsupported"));
+    }
   }
 
   return (

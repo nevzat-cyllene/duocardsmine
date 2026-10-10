@@ -8,8 +8,29 @@ import { PracticeChatShell } from "@/components/practice-chat-shell";
 import { RoleplayTypewriter } from "@/components/roleplay-typewriter";
 import { SpeakButton } from "@/components/speak-button";
 import { useLanguage } from "@/components/language-provider";
-import { t } from "@/lib/i18n";
+import { t, type MessageKey } from "@/lib/i18n";
 import type { PracticeCard } from "@/components/test-session";
+
+const SCENARIO_TITLE_KEYS: Record<string, MessageKey> = {
+  hotel: "rpHotel",
+  taxi: "rpTaxi",
+  restaurant: "rpRestaurant",
+  doctor: "rpDoctor",
+  travel: "rpTravel",
+  shopping: "rpShopping",
+  interview: "rpInterview",
+  emergency: "rpEmergency",
+  daily: "rpDaily",
+  philosophy: "rpPhilosophy",
+  ideology: "rpIdeology",
+  history: "rpHistory",
+  psychology: "rpPsychology",
+  power: "rpPower",
+  motivation: "rpMotivation",
+  engineering: "rpEngineering",
+  napoleon: "rpNapoleon",
+  custom: "customRoleplay",
+};
 
 type Scenario = {
   id: string;
@@ -172,7 +193,6 @@ function ScenarioIcon({ type }: { type: Scenario["icon"] }) {
 
 export function RoleplaySession({ cards }: { cards: PracticeCard[] }) {
   const { language, nativeLanguage, targetLanguage } = useLanguage();
-  const tr = language === "tr";
   const [scenario, setScenario] = useState<Scenario | null>(null);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
@@ -185,26 +205,10 @@ export function RoleplaySession({ cards }: { cards: PracticeCard[] }) {
   const scrollTickRef = useRef(0);
   const typingBusy = bubbles.some((b) => b.typing);
 
-  const scenarioTitles: Record<string, { tr: string; en: string }> = {
-    hotel: { tr: "Otel", en: "Hotel" },
-    taxi: { tr: "Taksi çağırma", en: "Ordering a taxi" },
-    restaurant: { tr: "Restoran", en: "Restaurant" },
-    doctor: { tr: "Doktor ziyareti", en: "Doctor's Visit" },
-    travel: { tr: "Seyahat acentesi", en: "Travel agency" },
-    shopping: { tr: "Alışveriş", en: "Shopping" },
-    interview: { tr: "İş görüşmesi", en: "Job interview" },
-    emergency: { tr: "Acil durum", en: "Emergency situation" },
-    daily: { tr: "Günlük konuşma", en: "Daily conversation" },
-    philosophy: { tr: "Felsefe", en: "Philosophy" },
-    ideology: { tr: "İdeoloji", en: "Ideology" },
-    history: { tr: "Tarih", en: "History" },
-    psychology: { tr: "Psikoloji", en: "Psychology" },
-    power: { tr: "Güç & iktidar", en: "Power & authority" },
-    motivation: { tr: "Başarı, azim, motivasyon", en: "Success & motivation" },
-    engineering: { tr: "Mühendislik & yazılım", en: "Engineering & coding" },
-    napoleon: { tr: "Napolyon", en: "Napoleon" },
-    custom: { tr: "Özel roleplay", en: "Custom roleplay" },
-  };
+  function localizedScenarioTitle(item: Scenario) {
+    const key = SCENARIO_TITLE_KEYS[item.id];
+    return key ? t(language, key) : item.title;
+  }
 
   useEffect(() => {
     if (scenario && !loading && !typingBusy) inputRef.current?.focus();
@@ -236,7 +240,7 @@ export function RoleplaySession({ cards }: { cards: PracticeCard[] }) {
         {
           id: `e-${Date.now()}`,
           role: "assistant",
-          text: error instanceof Error ? error.message : tr ? "Roleplay başlatılamadı." : "Could not start roleplay.",
+          text: error instanceof Error ? error.message : t(language, "roleplayStartFailed"),
           isError: true,
         },
       ]);
@@ -249,7 +253,7 @@ export function RoleplaySession({ cards }: { cards: PracticeCard[] }) {
     event.preventDefault();
     const brief = customBrief.trim();
     if (!brief) return;
-    const title = customTitle.trim() || (tr ? "Özel roleplay" : "Custom roleplay");
+    const title = customTitle.trim() || t(language, "customRoleplay");
     setCustomOpen(false);
     void start({
       id: "custom",
@@ -293,7 +297,7 @@ export function RoleplaySession({ cards }: { cards: PracticeCard[] }) {
         {
           id: `e-${Date.now()}`,
           role: "assistant",
-          text: error instanceof Error ? error.message : tr ? "AI yanıt vermedi." : "AI did not reply.",
+          text: error instanceof Error ? error.message : t(language, "aiNoReply"),
           isError: true,
         },
       ]);
@@ -336,7 +340,7 @@ export function RoleplaySession({ cards }: { cards: PracticeCard[] }) {
         {
           id: `e-${Date.now()}`,
           role: "assistant",
-          text: error instanceof Error ? error.message : tr ? "AI yanıt vermedi." : "AI did not reply.",
+          text: error instanceof Error ? error.message : t(language, "aiNoReply"),
           isError: true,
         },
       ]);
@@ -364,9 +368,7 @@ export function RoleplaySession({ cards }: { cards: PracticeCard[] }) {
           <ScenarioIcon type="plus" />
           <span className="text-[16px] font-bold text-[#333]">{t(language, "createRoleplay")}</span>
           <span className="max-w-xs text-center text-[12px] leading-4 text-[#8A9199]">
-            {tr
-              ? "Kimle konuşacağını yaz — Napolyon derinliği kadar detaylı olsun."
-              : "Describe who you'll talk to — as deep as Napoleon immersion."}
+            {t(language, "roleplayCustomHint")}
           </span>
         </button>
 
@@ -380,7 +382,7 @@ export function RoleplaySession({ cards }: { cards: PracticeCard[] }) {
             >
               <ScenarioIcon type={item.icon} />
               <span className="text-center text-[13px] font-semibold leading-4 text-[#444]">
-                {scenarioTitles[item.id]?.[language] || item.title}
+                {localizedScenarioTitle(item)}
               </span>
             </button>
           ))}
@@ -396,7 +398,7 @@ export function RoleplaySession({ cards }: { cards: PracticeCard[] }) {
                 <div className="flex items-center gap-2">
                   <Sparkles size={18} className="text-[#00AEEF]" />
                   <h2 className="text-[16px] font-bold text-[#2F343A]">
-                    {tr ? "Kendi roleplay’in" : "Your roleplay"}
+                    {t(language, "yourRoleplay")}
                   </h2>
                 </div>
                 <button type="button" onClick={() => setCustomOpen(false)} className="text-[#888]" aria-label="Close">
@@ -405,29 +407,25 @@ export function RoleplaySession({ cards }: { cards: PracticeCard[] }) {
               </div>
               <label className="mb-3 block">
                 <span className="mb-1 block text-[12px] font-semibold text-[#6B7280]">
-                  {tr ? "Başlık (isteğe bağlı)" : "Title (optional)"}
+                  {t(language, "titleOptional")}
                 </span>
                 <input
                   value={customTitle}
                   onChange={(e) => setCustomTitle(e.target.value)}
-                  placeholder={tr ? "ör. Cleopatra, Sherlock…" : "e.g. Cleopatra, Sherlock…"}
+                  placeholder={t(language, "roleplayTitlePlaceholder")}
                   className="h-11 w-full rounded-xl border border-[#E3E8EF] bg-[#F8FAFC] px-3 text-[14px] outline-none focus:border-[#00AEEF]"
                 />
               </label>
               <label className="mb-4 block">
                 <span className="mb-1 block text-[12px] font-semibold text-[#6B7280]">
-                  {tr ? "Kim / hangi sahne?" : "Who / what scene?"}
+                  {t(language, "whoWhatScene")}
                 </span>
                 <textarea
                   value={customBrief}
                   onChange={(e) => setCustomBrief(e.target.value)}
                   required
                   rows={4}
-                  placeholder={
-                    tr
-                      ? "ör. Sen Cleopatra’sın. İskenderiye’de, Roma siyaseti ve Nil ticareti hakkında derin konuş…"
-                      : "e.g. You are Cleopatra in Alexandria — deep talk on Rome, Nile trade, intrigue…"
-                  }
+                  placeholder={t(language, "roleplayBriefPlaceholder")}
                   className="w-full resize-none rounded-xl border border-[#E3E8EF] bg-[#F8FAFC] px-3 py-2.5 text-[14px] leading-5 outline-none focus:border-[#00AEEF]"
                 />
               </label>
@@ -436,7 +434,7 @@ export function RoleplaySession({ cards }: { cards: PracticeCard[] }) {
                 disabled={!customBrief.trim()}
                 className="duo-btn w-full disabled:opacity-50"
               >
-                {tr ? "Sahneyi başlat" : "Start scene"}
+                {t(language, "startScene")}
               </button>
             </form>
           </div>
@@ -447,7 +445,7 @@ export function RoleplaySession({ cards }: { cards: PracticeCard[] }) {
 
   const titleLabel = scenario.id === "custom"
     ? scenario.title
-    : scenarioTitles[scenario.id]?.[language] || scenario.title;
+    : localizedScenarioTitle(scenario);
 
   return (
     <PracticeChatShell
@@ -528,7 +526,7 @@ export function RoleplaySession({ cards }: { cards: PracticeCard[] }) {
                     onClick={() => void retryLast()}
                     className="mt-2 text-[12px] font-semibold text-[#00AEEF]"
                   >
-                    {tr ? "Tekrar dene" : "Retry"}
+                    {t(language, "retry")}
                   </button>
                 ) : !bubble.typing ? (
                   <div className="mt-2 flex gap-3 text-icon-blue">
@@ -576,7 +574,7 @@ export function RoleplaySession({ cards }: { cards: PracticeCard[] }) {
               </div>
               {bubble.showTranslation && !bubble.translating && !bubble.isError && (
                 <div className="border-t border-[#E3F2FD] bg-[#F5FAFF] px-3.5 py-2.5 text-[13px] leading-5 text-[#555]">
-                  {bubble.translation || (tr ? "Çeviri bulunamadı." : "No translation.")}
+                  {bubble.translation || t(language, "noTranslation")}
                 </div>
               )}
             </div>
@@ -589,7 +587,7 @@ export function RoleplaySession({ cards }: { cards: PracticeCard[] }) {
           <MammothAvatar />
           <div
             className="flex items-center gap-1.5 rounded-[18px] rounded-bl-md bg-white px-4 py-3.5 shadow-soft"
-            aria-label={tr ? "Yazıyor" : "Typing"}
+            aria-label={t(language, "typing")}
           >
             <span className="roleplay-typing-dot" />
             <span className="roleplay-typing-dot" />

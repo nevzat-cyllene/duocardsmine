@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { LoaderCircle, X } from "lucide-react";
 import { SpeakButton } from "@/components/speak-button";
 import { useLanguage } from "@/components/language-provider";
+import { t } from "@/lib/i18n";
 
 export type WordDetail = {
   target: string;
@@ -69,7 +70,7 @@ export function WordDetailModal({
   onEnriched?: (target: string, data: EnrichedPayload) => void;
 }) {
   const { language } = useLanguage();
-  const [defLang, setDefLang] = useState<DefLang>(language === "tr" ? "tr" : "en");
+  const [defLang, setDefLang] = useState<DefLang>(language === "en" ? "en" : "tr");
   const [enriched, setEnriched] = useState<EnrichedPayload | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -106,14 +107,14 @@ export function WordDetailModal({
         const data = (await response.json()) as EnrichedPayload & { error?: string };
         if (cancelled) return;
         if (!response.ok) {
-          setError(data.error || (language === "tr" ? "Sözlük yüklenemedi." : "Dictionary failed."));
+          setError(data.error || t(language, "dictionaryFailed"));
           return;
         }
         setEnriched(data);
         onEnriched?.(word.target, data);
       } catch {
         if (!cancelled) {
-          setError(language === "tr" ? "Bağlantı hatası. Tekrar dene." : "Network error. Try again.");
+          setError(t(language, "networkRetry"));
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -205,7 +206,7 @@ export function WordDetailModal({
             <div className="mt-10 flex flex-col items-center gap-3 text-[#9AA3AD]">
               <LoaderCircle size={28} strokeWidth={1.8} className="animate-spin text-[#64B5F6]" />
               <p className="text-[13px]">
-                {language === "tr" ? "Sözlük hazırlanıyor…" : "Preparing dictionary…"}
+                {t(language, "dictionaryPreparing")}
               </p>
             </div>
           ) : error && !showBody ? (
@@ -216,7 +217,7 @@ export function WordDetailModal({
                 onClick={() => setReloadToken((n) => n + 1)}
                 className="rounded-full bg-[#00AEEF] px-5 py-2 text-[13px] font-semibold text-white"
               >
-                {language === "tr" ? "Tekrar dene" : "Try again"}
+                {t(language, "tryAgain")}
               </button>
             </div>
           ) : showBody ? (
@@ -224,7 +225,7 @@ export function WordDetailModal({
               <div className="mt-4 space-y-3 text-[13px] leading-5 text-[#555]">
                 {pos ? (
                   <p>
-                    <span className="font-bold text-[#444]">{language === "tr" ? "Yapı:" : "Structure:"}</span>{" "}
+                    <span className="font-bold text-[#444]">{t(language, "structure")}</span>{" "}
                     {pos}
                   </p>
                 ) : null}
@@ -275,14 +276,14 @@ export function WordDetailModal({
           ) : (
             <div className="mt-8 space-y-3 text-center">
               <p className="text-[13px] text-[#9AA3AD]">
-                {language === "tr" ? "Tam sözlük girişi alınamadı." : "Full dictionary entry was not ready."}
+                {t(language, "dictionaryIncomplete")}
               </p>
               <button
                 type="button"
                 onClick={() => setReloadToken((n) => n + 1)}
                 className="rounded-full bg-[#00AEEF] px-5 py-2 text-[13px] font-semibold text-white"
               >
-                {language === "tr" ? "Tekrar dene" : "Try again"}
+                {t(language, "tryAgain")}
               </button>
             </div>
           )}

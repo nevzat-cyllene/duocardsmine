@@ -129,20 +129,18 @@ export function CardEditorLayout({
   }
 
   const titleWord = target.trim() || "…";
-  const tr = defLang === "tr";
-  const meaningTitle = tr
-    ? `"${titleWord}" Kelimesinin Anlamı ve Kullanımı`
-    : `Understanding "${titleWord}"`;
-  const meaningLabel = tr ? "Anlam:" : "Meaning:";
-  const synonymsLabel = tr ? "Eş anlamlar:" : "Synonyms:";
-  const howToUseTitle = tr ? `"${titleWord}" Nasıl Kullanılır` : `How to Use "${titleWord}"`;
-  const examplesTitle = tr ? "Kullanım Örnekleri" : "Examples of Usage";
-  const featuresTitle = tr ? "Özellikler" : "Features";
-  const typeLabel = tr ? "Tür:" : "Type:";
-  const usageLabel = tr ? "Yaygın Kullanım:" : "Common usage:";
-  const phoneticLabel = tr ? "Telaffuz:" : "Pronunciation:";
-  const meaningBody = tr ? (meaningTr || meaningEn) : (meaningEn || meaningTr);
-  const commonUse = tr ? (commonUseTr || commonUseEn) : (commonUseEn || commonUseTr);
+  const dictLang = defLang;
+  const meaningTitle = t(dictLang, "meaningOfWord").replaceAll("{w}", titleWord);
+  const meaningLabel = t(dictLang, "meaningColon");
+  const synonymsLabel = t(dictLang, "synonymsColon");
+  const howToUseTitle = t(dictLang, "howToUseWord").replaceAll("{w}", titleWord);
+  const examplesTitle = t(dictLang, "examplesOfUsage");
+  const featuresTitle = t(dictLang, "features");
+  const typeLabel = t(dictLang, "typeColon");
+  const usageLabel = t(dictLang, "commonUsageColon");
+  const phoneticLabel = t(dictLang, "pronunciationColon");
+  const meaningBody = dictLang === "tr" ? (meaningTr || meaningEn) : (meaningEn || meaningTr);
+  const commonUse = dictLang === "tr" ? (commonUseTr || commonUseEn) : (commonUseEn || commonUseTr);
   const visibleSynonyms = synonyms.filter(Boolean).slice(0, 8);
   const visibleExamples = dictionaryExamples.filter((item) => item.english).slice(0, 3);
   const disabled = Boolean(saving || !target.trim() || saveDisabled || duplicate);
@@ -354,7 +352,7 @@ export function CardEditorLayout({
                     <SpeakButton text={item.english} size={18} />
                     <div className="min-w-0 flex-1">
                       <p className="speak-prose-text example-dotted text-[13px] leading-5 text-[#555]">{item.english}</p>
-                      {tr && item.turkish ? (
+                      {dictLang === "tr" && item.turkish ? (
                         <p className="prose-sentence mt-1 text-[12px] leading-4 text-[#9AA3AD]">{item.turkish}</p>
                       ) : null}
                     </div>
@@ -371,7 +369,7 @@ export function CardEditorLayout({
           </ul>
 
           <p className="mt-5 text-center text-[11px] text-[#B0B8C1]">
-            {tr ? "AI destekli sözlük içeriği" : "AI generated dictionary details"}
+            {t(language, "aiDictionaryDetails")}
           </p>
         </section>
       )}

@@ -3,9 +3,10 @@
 import { useEffect, useMemo } from "react";
 import { X } from "lucide-react";
 import type { ActivityStats } from "@/lib/activity-stats";
+import { t, type UiLanguage } from "@/lib/i18n";
 
-function dayLabel(dayKey: string, isToday: boolean, language: "tr" | "en") {
-  if (isToday) return language === "tr" ? "Bugün" : "Today";
+function dayLabel(dayKey: string, isToday: boolean, language: UiLanguage) {
+  if (isToday) return t(language, "today");
   const [, month, day] = dayKey.split("-");
   return `${Number(month)}/${Number(day)}`;
 }
@@ -49,7 +50,7 @@ export function StatsPanel({
   open: boolean;
   onClose: () => void;
   stats: ActivityStats;
-  language: "tr" | "en";
+  language: UiLanguage;
 }) {
   useEffect(() => {
     if (!open) return;
@@ -71,8 +72,6 @@ export function StatsPanel({
 
   if (!open) return null;
 
-  const tr = language === "tr";
-
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center px-3 pt-[4.5rem]">
       <button
@@ -83,7 +82,7 @@ export function StatsPanel({
       />
       <div
         role="dialog"
-        aria-label={tr ? "İstatistikler" : "Statistics"}
+        aria-label={t(language, "statistics")}
         className="relative z-10 w-full max-w-sm overflow-hidden rounded-[18px] bg-white shadow-[0_16px_48px_rgba(38,50,56,0.22)]"
       >
         <button
@@ -125,7 +124,7 @@ export function StatsPanel({
 
             {/* Added row */}
             <p className="flex items-center text-[12px] font-semibold text-[#43A047]">
-              {tr ? "Eklenen:" : "Added:"}
+              {t(language, "addedLabel")}
             </p>
             {cols.map((day) => (
               <p
@@ -138,7 +137,7 @@ export function StatsPanel({
 
             {/* Checked row */}
             <p className="flex items-center text-[12px] font-semibold text-[#78909C]">
-              {tr ? "Kontrol:" : "Checked:"}
+              {t(language, "checkedLabel")}
             </p>
             {cols.map((day) => (
               <p
@@ -153,13 +152,13 @@ export function StatsPanel({
           <div className="mt-4 space-y-2.5 border-t border-[#EEF2F6] pt-3.5">
             <div className="flex items-center justify-between gap-3">
               <p className="text-[14px] text-[#555]">
-                {tr ? "Toplam XP:" : "Total XP:"}
+                {t(language, "totalXp")}
               </p>
               <FlameBadge value={stats.totalXp} />
             </div>
             <div className="flex items-center justify-between gap-3">
               <p className="text-[14px] text-[#555]">
-                {tr ? "Günlük seri:" : "Current daily streak:"}
+                {t(language, "currentDailyStreak")}
               </p>
               <StreakSun value={stats.streakDays} />
             </div>

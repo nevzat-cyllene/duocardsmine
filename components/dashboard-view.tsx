@@ -11,6 +11,8 @@ import { AppWordmark } from "@/components/app-logo";
 import { StatsPanel } from "@/components/stats-panel";
 import { useTheme } from "next-themes";
 import { t } from "@/lib/i18n";
+import { APP_LANGUAGE_LABELS, appLanguageLabel } from "@/lib/language-labels";
+import type { AppLanguage } from "@/components/language-provider";
 import type { ActivityStats } from "@/lib/activity-stats";
 import type { StreakStats } from "@/lib/streak";
 import { metricBucket } from "@/lib/progress-display";
@@ -29,14 +31,6 @@ export type DashboardCard = {
   state: string;
   review_box?: number | null;
   due_at?: string | null;
-};
-
-const LANG_LABELS: Record<string, { tr: string; en: string }> = {
-  en: { tr: "İngilizce", en: "English" },
-  tr: { tr: "Türkçe", en: "Turkish" },
-  de: { tr: "Almanca", en: "German" },
-  es: { tr: "İspanyolca", en: "Spanish" },
-  fr: { tr: "Fransızca", en: "French" },
 };
 
 export function DashboardView({
@@ -113,13 +107,9 @@ export function DashboardView({
   const toLearn = cards.filter((card) => metricBucket(card, now) === "toLearn").length;
   const practiced = cards.filter((card) => metricBucket(card, now) === "practiced").length;
   const learned = cards.filter((card) => metricBucket(card, now) === "learned").length;
-  const targetLabel = LANG_LABELS[targetLanguage]?.[language] || targetLanguage.toUpperCase();
-  const nativeLabel = LANG_LABELS[nativeLanguage]?.[language] || nativeLanguage.toUpperCase();
-  const heroMessage = streakStats.todayGoalMet
-    ? language === "tr"
-      ? "Bugünkü ateş hedefini tamamladın!"
-      : "You hit today's fire goal!"
-    : t(language, "heroTr");
+  const targetLabel = appLanguageLabel(targetLanguage as AppLanguage, language);
+  const nativeLabel = appLanguageLabel(nativeLanguage as AppLanguage, language);
+  const heroMessage = streakStats.todayGoalMet ? t(language, "heroGoalMet") : t(language, "heroTr");
 
   return (
     <div className="space-y-4">
@@ -143,8 +133,12 @@ export function DashboardView({
             className="flex items-center gap-1.5 text-[17px] font-medium text-foreground"
             aria-expanded={langOpen}
           >
-            <span className="text-lg leading-none">{targetLanguage === "en" ? "🇺🇸" : "🏳️"}</span>
-            <span className="text-lg leading-none">{nativeLanguage === "tr" ? "🇹🇷" : "🏳️"}</span>
+            <span className="text-lg leading-none">
+              {APP_LANGUAGE_LABELS[targetLanguage as AppLanguage]?.flag || "🏳️"}
+            </span>
+            <span className="text-lg leading-none">
+              {APP_LANGUAGE_LABELS[nativeLanguage as AppLanguage]?.flag || "🏳️"}
+            </span>
             <span className="ml-0.5">{targetLabel}</span>
             <ChevronDown size={16} className={`text-muted transition ${langOpen ? "rotate-180" : ""}`} />
           </button>
@@ -171,7 +165,7 @@ export function DashboardView({
 
         <button
           type="button"
-          aria-label={language === "tr" ? "İstatistikler" : "Statistics"}
+          aria-label={t(language, "statistics")}
           aria-pressed={statsOpen}
           onClick={() => setStatsOpen(true)}
           className={`rounded-full p-2 transition active:scale-90 ${

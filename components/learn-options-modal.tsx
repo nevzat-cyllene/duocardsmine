@@ -56,7 +56,6 @@ function StarBadge() {
 
 export function LearnOptionsModal({ open, onClose, canUndo, onUndo, onFilterChange }: LearnOptionsModalProps) {
   const { language } = useLanguage();
-  const tr = language === "tr";
   const [options, setOptions] = useState<LearnOptions>(readLearnOptions);
   const [accentOpen, setAccentOpen] = useState(false);
   const [voicesOpen, setVoicesOpen] = useState(false);
@@ -81,10 +80,10 @@ export function LearnOptionsModal({ open, onClose, canUndo, onUndo, onFilterChan
   if (!open) return null;
 
   const filters: Array<{ id: CardFilter; label: string }> = [
-    { id: "all", label: tr ? "Tümü" : "All" },
-    { id: "new", label: tr ? "Yeni" : "New" },
-    { id: "learning", label: tr ? "Öğreniliyor" : "Learning" },
-    { id: "learned", label: tr ? "Öğrenildi" : "Learned" },
+    { id: "all", label: t(language, "filterAll") },
+    { id: "new", label: t(language, "filterNew") },
+    { id: "learning", label: t(language, "filterLearning") },
+    { id: "learned", label: t(language, "filterLearned") },
   ];
 
   return (
@@ -94,7 +93,7 @@ export function LearnOptionsModal({ open, onClose, canUndo, onUndo, onFilterChan
         onClick={(event) => event.stopPropagation()}
       >
         <div className="relative px-5 pb-2 pt-5 text-center">
-          <h2 className="text-[20px] font-bold text-[#333]">{tr ? "Seçenekler" : "Options"}</h2>
+          <h2 className="text-[20px] font-bold text-[#333]">{t(language, "options")}</h2>
           <button
             type="button"
             aria-label={t(language, "back")}
@@ -113,7 +112,7 @@ export function LearnOptionsModal({ open, onClose, canUndo, onUndo, onFilterChan
           >
             <StarBadge />
             <Filter size={26} strokeWidth={1.6} />
-            <span className="text-[14px] font-medium">{tr ? "Filtre" : "Filter"}</span>
+            <span className="text-[14px] font-medium">{t(language, "filter")}</span>
           </button>
           <button
             type="button"
@@ -123,7 +122,7 @@ export function LearnOptionsModal({ open, onClose, canUndo, onUndo, onFilterChan
           >
             <StarBadge />
             <RotateCcw size={26} strokeWidth={1.6} />
-            <span className="text-[14px] font-medium">{tr ? "Geri al" : "Undo"}</span>
+            <span className="text-[14px] font-medium">{t(language, "undo")}</span>
           </button>
         </div>
 
@@ -147,7 +146,7 @@ export function LearnOptionsModal({ open, onClose, canUndo, onUndo, onFilterChan
         <div className="divide-y divide-[#EEF1F4] border-t border-[#EEF1F4]">
           <Row
             icon={<Volume2 size={22} strokeWidth={1.6} className="text-[#6B7280]" />}
-            label={tr ? "Ses" : "Sound"}
+            label={t(language, "sound")}
             right={<Toggle on={options.sound} onChange={(value) => patch({ sound: value })} />}
           />
 
@@ -160,7 +159,7 @@ export function LearnOptionsModal({ open, onClose, canUndo, onUndo, onFilterChan
               <span className="text-lg">🗣️</span>
               <StarBadge />
             </span>
-            <span className="flex-1 text-[16px] text-[#333]">{tr ? "Sesler" : "Voices"}</span>
+            <span className="flex-1 text-[16px] text-[#333]">{t(language, "voices")}</span>
           </button>
           {voicesOpen && (
             <div className="space-y-1 bg-[#FAFBFC] px-5 py-2">
@@ -178,16 +177,14 @@ export function LearnOptionsModal({ open, onClose, canUndo, onUndo, onFilterChan
               >
                 {options.accent === "UK" ? "Ryan (UK, neural)" : "Andrew (US, neural)"}
                 <span className="mt-0.5 block text-[11px] text-[#9AA3AD]">
-                  {tr ? "Dokun, önizle" : "Tap to preview"}
+                  {t(language, "tapToPreview")}
                 </span>
               </button>
               <p className="px-2 pb-1 text-[11px] leading-4 text-[#9AA3AD]">
-                {tr
-                  ? "Kart sesi Edge neural erkek sestir. Windows/OS sesleri kullanılmaz."
-                  : "Card audio uses Edge neural male voices. OS voices are not used."}
+                {t(language, "cardAudioNeuralHint")}
               </p>
               <label className="mt-2 flex items-center justify-between py-2 text-[13px] text-[#555]">
-                <span>{tr ? "Yavaş ses" : "Slow audio"}</span>
+                <span>{t(language, "slowAudio")}</span>
                 <Toggle on={options.slowAudio} onChange={(value) => patch({ slowAudio: value })} />
               </label>
             </div>
@@ -197,7 +194,7 @@ export function LearnOptionsModal({ open, onClose, canUndo, onUndo, onFilterChan
             <span className="flex h-8 w-8 items-center justify-center rounded bg-[#F3F5F7] text-[11px] font-bold tracking-wide text-[#6B7280]">IPA</span>
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
-                <span className="text-[16px] text-[#333]">{tr ? "Telaffuz" : "Pronunciation"}</span>
+                <span className="text-[16px] text-[#333]">{t(language, "pronunciation")}</span>
                 <div className="relative">
                   <button
                     type="button"
@@ -236,7 +233,7 @@ export function LearnOptionsModal({ open, onClose, canUndo, onUndo, onFilterChan
 
           <Row
             icon={<ImageIcon size={22} strokeWidth={1.6} className="text-[#6B7280]" />}
-            label={tr ? "Görseller" : "Images"}
+            label={t(language, "images")}
             right={<Toggle on={options.showImages} onChange={(value) => patch({ showImages: value })} />}
           />
 
@@ -246,7 +243,7 @@ export function LearnOptionsModal({ open, onClose, canUndo, onUndo, onFilterChan
             className="flex items-center gap-3 px-5 py-3.5 text-[#333]"
           >
             <LayoutGrid size={22} strokeWidth={1.6} className="text-[#6B7280]" />
-            <span className="text-[16px]">{tr ? "Alıştırmalar" : "Exercises"}</span>
+            <span className="text-[16px]">{t(language, "exercises")}</span>
           </Link>
 
           <button
@@ -255,13 +252,11 @@ export function LearnOptionsModal({ open, onClose, canUndo, onUndo, onFilterChan
             className="flex w-full items-center gap-3 px-5 py-3.5 text-left text-[#333]"
           >
             <HelpCircle size={22} strokeWidth={1.6} className="text-[#6B7280]" />
-            <span className="text-[16px]">{tr ? "Yardım" : "Help"}</span>
+            <span className="text-[16px]">{t(language, "help")}</span>
           </button>
           {helpOpen && (
             <div className="bg-[#FAFBFC] px-5 py-3 text-[13px] leading-5 text-[#666]">
-              {tr
-                ? "Sağa kaydır: öğrendim. Sola kaydır: tekrar et. Karta dokunarak çevir. Hoparlör ile dinle. Undo son kaydırmayı geri alır."
-                : "Swipe right: got it. Swipe left: study again. Tap card to flip. Use the speaker to listen. Undo reverses the last swipe."}
+              {t(language, "learnHelpSwipe")}
             </div>
           )}
         </div>

@@ -552,6 +552,7 @@ export function TestSession({ cards }: { cards: PracticeCard[] }) {
             ? feedbackLabel
             : `${feedbackLabel}. ${t(language, "correctIs")} ${item.correctAnswer}`;
           // Translate the feedback line itself (not the card word from the question).
+          // Secondary line: opposite of Turkish UI → EN; otherwise TR (readable bilingual cue).
           const otherLang = language === "tr" ? "en" : "tr";
           const feedbackLineTr = item.correct
             ? t(otherLang, "correct")
@@ -611,8 +612,8 @@ export function TestSession({ cards }: { cards: PracticeCard[] }) {
                   <div className="border-t border-[#E3F2FD] bg-[#F5FAFF] px-3.5 py-2.5 text-[14px] text-[#555]">
                     <p className="prose-sentence">
                       {translating && !activeTranslationText
-                        ? (language === "tr" ? "Çeviriliyor…" : "Translating…")
-                        : (activeTranslationText || (language === "tr" ? "Çeviri bulunamadı." : "No translation."))}
+                        ? t(language, "translating")
+                        : (activeTranslationText || t(language, "noTranslation"))}
                     </p>
                   </div>
                 )}

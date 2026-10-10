@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useLanguage } from "@/components/language-provider";
+import { t, tFill } from "@/lib/i18n";
 
 const FLAG = "wordnest-duo-import-v1";
 
@@ -31,11 +32,11 @@ export function AutoImportDuo() {
           return;
         }
         setStatus("done");
-        setDetail(
-          language === "tr"
-            ? `${data.inserted} kart eklendi${data.skipped ? ` (${data.skipped} zaten vardı)` : ""}.`
-            : `${data.inserted} cards added${data.skipped ? ` (${data.skipped} already there)` : ""}.`,
-        );
+        const skipped =
+          data.skipped
+            ? tFill(language, "cardsAlreadyThere", { n: data.skipped })
+            : "";
+        setDetail(`${tFill(language, "cardsImported", { n: data.inserted })}${skipped}.`);
         router.refresh();
       } catch (error) {
         started.current = false;
@@ -50,7 +51,7 @@ export function AutoImportDuo() {
   if (status === "running") {
     return (
       <div className="mb-3 rounded-[14px] bg-white px-4 py-3 text-center text-sm text-muted shadow-soft">
-        {language === "tr" ? "DuoCards listesi yükleniyor…" : "Importing DuoCards list…"}
+        {t(language, "importingDuo")}
       </div>
     );
   }
@@ -70,7 +71,7 @@ export function AutoImportDuo() {
             window.location.reload();
           }}
         >
-          {language === "tr" ? "Tekrar dene" : "Retry"}
+          {t(language, "retry")}
         </button>
       </div>
     );

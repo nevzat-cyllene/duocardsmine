@@ -395,6 +395,418 @@ const messages = {
     ku: "piştî {n} mehan vedigere",
   },
 
+  // Voice record
+  micAccessDenied: {
+    tr: "Mikrofona erişilemedi. Tarayıcı iznini kontrol et.",
+    en: "Could not access the microphone. Check browser permission.",
+    ku: "Gihîştina mîkrofonê nehat. Destûra gerokê kontrol bike.",
+  },
+  noSpeechDetected: {
+    tr: "Ses algılanamadı. Tekrar dene.",
+    en: "No speech detected. Try again.",
+    ku: "Axaftin nehat dîtin. Dîsa biceribîne.",
+  },
+  speechToTextFailed: {
+    tr: "Ses yazıya çevrilemedi. Tekrar dene.",
+    en: "Could not turn speech into text. Try again.",
+    ku: "Deng nehat guhestin nivîsê. Dîsa biceribîne.",
+  },
+
+  // Profile
+  profile: { tr: "Profil", en: "Profile", ku: "Profîl" },
+  loading: { tr: "Yükleniyor…", en: "Loading…", ku: "Tê barkirin…" },
+  planDot: { tr: "plan ·", en: "plan ·", ku: "plan ·" },
+  inProgress: { tr: "öğreniliyor", en: "in progress", ku: "tê fêrkirin" },
+  installFailed: {
+    tr: "Yükleme başlatılamadı.",
+    en: "Could not start install.",
+    ku: "Barkirin dest pê nekir.",
+  },
+  installApp: { tr: "Uygulamayı yükle", en: "Install app", ku: "Sepanê barkêş bike" },
+  privacyFirst: { tr: "Gizlilik öncelikli", en: "Privacy first", ku: "Nepenî pêşî" },
+  privacyCardsHint: {
+    tr: "Kartların yalnızca hesabına ait.",
+    en: "Your cards belong only to your account.",
+    ku: "Kartên te tenê yên hesabê te ne.",
+  },
+  learningSettings: { tr: "Öğrenme ayarları", en: "Learning settings", ku: "Mîhengên fêrbûnê" },
+  level: { tr: "Seviye", en: "Level", ku: "Ast" },
+
+  // Streak
+  dailyStreak: { tr: "Günlük streak", en: "Daily streak", ku: "Zincîra rojane" },
+  dayStreak: { tr: "günlük streak", en: "day streak", ku: "zincîra rojane" },
+  todaysFires: { tr: "Bugünkü ateş", en: "Today's fires", ku: "Agirên îro" },
+  freePlan: { tr: "Ücretsiz plan", en: "Free plan", ku: "Plana belaş" },
+  premiumUnlimited: {
+    tr: "Premium — sınırsız",
+    en: "Premium — unlimited",
+    ku: "Premium — bê sînor",
+  },
+  profilePremiumHint: {
+    tr: "Sınırsız kart · ateş streak’i açık",
+    en: "Unlimited cards · fire streak on",
+    ku: "Kartên bê sînor · zincîra agirê vekirî",
+  },
+  profileFreeHint: {
+    tr: "Ücretsiz: Öğren’de aynı anda max 20 — Pratik’e geçince yenisi eklenir",
+    en: "Free: max 20 in To Learn at once — add more after Practiced",
+    ku: "Belaş: di Fêr bibe de herî zêde 20 — piştî Pratîkê dîsa lêke",
+  },
+  installHintManual: {
+    tr: "Chrome menüsünden ‘Uygulamayı yükle / Install app’ seç. (iPhone: Paylaş → Ana Ekrana Ekle)",
+    en: "Use Chrome menu → Install app. (iPhone: Share → Add to Home Screen)",
+    ku: "Ji menuya Chrome ‘Install app’ hilbijêre. (iPhone: Share → Add to Home Screen)",
+  },
+  installShortcutReady: {
+    tr: "Ana ekrana kısayol — çevrimdışı hazır",
+    en: "Home-screen shortcut — offline ready",
+    ku: "Kurterêya serûpelê — offline amade",
+  },
+  installFromBrowser: {
+    tr: "Tarayıcıdan yükle / Ana Ekrana Ekle",
+    en: "Install from browser / Add to Home Screen",
+    ku: "Ji gerokê barkêş bike / Li serûpelê lêke",
+  },
+  streakGoalDone: {
+    tr: "Bugünkü hedefini tamamladın — streak güvende!",
+    en: "Daily goal done — streak is safe!",
+    ku: "Armanca îro qediya — zincîr ewle ye!",
+  },
+  streakReviewHint: {
+    tr: "Streak’i korumak için bugün {n} kart gözden geçir.",
+    en: "Review {n} cards today to keep your streak.",
+    ku: "Ji bo parastina zincîrê îro {n} kartan binêre.",
+  },
+  freePlanDetail: {
+    tr: 'Toplam kart sınırsız. Aynı anda “Öğren”de en fazla {limit} kart (şimdi {now}/{limit}). Pratik’e geçince yeniden ekleyebilirsin. Premium’da limit yok.',
+    en: "Unlimited total cards. At most {limit} in To Learn at once (now {now}/{limit}). Move them to Practiced to add more. Premium is unlimited.",
+    ku: 'Kartên giştî bê sînor. Di "Fêr bibe" de herî zêde {limit} kart (niha {now}/{limit}). Wan bikevin Pratîkê û dîsa lêke. Premium bê sînor e.',
+  },
+  premiumDetail: {
+    tr: "Kart limiti yok. Ateş ve streak aynı şekilde ilerler.",
+    en: "No card limits. Fires and streak still track your daily practice.",
+    ku: "Sînorê kartan tune. Agir û zincîr her wekî xwe diçin.",
+  },
+
+  // Stats panel
+  addedLabel: { tr: "Eklenen:", en: "Added:", ku: "Hat lêkirin:" },
+  checkedLabel: { tr: "Kontrol:", en: "Checked:", ku: "Kontrol:" },
+  totalXp: { tr: "Toplam XP:", en: "Total XP:", ku: "XP ya giştî:" },
+  currentDailyStreak: {
+    tr: "Günlük seri:",
+    en: "Current daily streak:",
+    ku: "Zincîra rojane ya niha:",
+  },
+
+  // Learn options
+  filterAll: { tr: "Tümü", en: "All", ku: "Hemû" },
+  filterNew: { tr: "Yeni", en: "New", ku: "Nû" },
+  filterLearning: { tr: "Öğreniliyor", en: "Learning", ku: "Tê fêrkirin" },
+  filterLearned: { tr: "Öğrenildi", en: "Learned", ku: "Hat fêrkirin" },
+  filter: { tr: "Filtre", en: "Filter", ku: "Parzûn" },
+  undo: { tr: "Geri al", en: "Undo", ku: "Vegerîne" },
+  sound: { tr: "Ses", en: "Sound", ku: "Deng" },
+  voices: { tr: "Sesler", en: "Voices", ku: "Deng" },
+  tapToPreview: { tr: "Dokun, önizle", en: "Tap to preview", ku: "Bitikîne, pêşdîtin" },
+  slowAudio: { tr: "Yavaş ses", en: "Slow audio", ku: "Dengê hêdî" },
+  pronunciation: { tr: "Telaffuz", en: "Pronunciation", ku: "Bilêvkirin" },
+  images: { tr: "Görseller", en: "Images", ku: "Wêne" },
+  exercises: { tr: "Alıştırmalar", en: "Exercises", ku: "Rahênan" },
+  help: { tr: "Yardım", en: "Help", ku: "Alîkarî" },
+  cardAudioNeuralHint: {
+    tr: "Kart sesi Edge neural erkek sestir. Windows/OS sesleri kullanılmaz.",
+    en: "Card audio uses Edge neural male voices. OS voices are not used.",
+    ku: "Dengê kartê dengê mêrê Edge neural e. Dengên OS nayên bikaranîn.",
+  },
+  learnHelpSwipe: {
+    tr: "Sağa kaydır: öğrendim. Sola kaydır: tekrar et. Karta dokunarak çevir. Hoparlör ile dinle. Undo son kaydırmayı geri alır.",
+    en: "Swipe right: got it. Swipe left: study again. Tap card to flip. Use the speaker to listen. Undo reverses the last swipe.",
+    ku: "Ber bi rastê bikişîne: fêr bûm. Ber bi çepê: dîsa bixwîne. Li kartê bitikîne û bizivirîne. Bi hoparlôrê guhê bike. Undo kişandina dawî vedigerîne.",
+  },
+
+  // Match extras
+  matchNewRoundHint: {
+    tr: "Yeni turda başka son çalışılan kelimeler gelir.",
+    en: "A new round pulls other recently studied words.",
+    ku: "Di dora nû de peyvên din ên nû xwendî tên.",
+  },
+  matchTapHint: {
+    tr: "Kelimeye dokun (seslenir), sonra anlamına.",
+    en: "Tap a word (it speaks), then its meaning.",
+    ku: "Li peyvê bitikîne (deng dide), paşê li wateya wê.",
+  },
+
+  // Learning / translate quota
+  translateQuota: {
+    tr: "Günlük ücretsiz çeviri kotası doldu. Sınırsız çeviri için Pro moda geç.",
+    en: "Daily free translation quota reached. Upgrade to Pro for unlimited translations.",
+    ku: "Kotaya wergera belaş a rojane qediya. Ji bo wergera bê sînor derbasî Pro bibe.",
+  },
+
+  // Card editor dictionary chrome
+  meaningColon: { tr: "Anlam:", en: "Meaning:", ku: "Wate:" },
+  synonymsColon: { tr: "Eş anlamlar:", en: "Synonyms:", ku: "Hevwate:" },
+  examplesOfUsage: {
+    tr: "Kullanım Örnekleri",
+    en: "Examples of Usage",
+    ku: "Mînakên bikaranînê",
+  },
+  features: { tr: "Özellikler", en: "Features", ku: "Taybetmendî" },
+  typeColon: { tr: "Tür:", en: "Type:", ku: "Cure:" },
+  commonUsageColon: {
+    tr: "Yaygın Kullanım:",
+    en: "Common usage:",
+    ku: "Bikaranîna gelemperî:",
+  },
+  pronunciationColon: {
+    tr: "Telaffuz:",
+    en: "Pronunciation:",
+    ku: "Bilêvkirin:",
+  },
+  aiDictionaryDetails: {
+    tr: "AI destekli sözlük içeriği",
+    en: "AI generated dictionary details",
+    ku: "Naveroka ferhengê ya AI",
+  },
+  meaningOfWord: {
+    tr: '"{w}" Kelimesinin Anlamı ve Kullanımı',
+    en: 'Understanding "{w}"',
+    ku: 'Wate û bikaranîna "{w}"',
+  },
+  howToUseWord: {
+    tr: '"{w}" Nasıl Kullanılır',
+    en: 'How to Use "{w}"',
+    ku: '"{w}" çawa tê bikaranîn',
+  },
+
+  // Import / duo
+  cardsImported: {
+    tr: "{n} kart eklendi",
+    en: "{n} cards added",
+    ku: "{n} kart hatin lêkirin",
+  },
+  cardsAlreadyThere: {
+    tr: " ({n} zaten vardı)",
+    en: " ({n} already there)",
+    ku: " ({n} jixwe hebûn)",
+  },
+  cardsSkipped: {
+    tr: " ({n} atlandı)",
+    en: " ({n} skipped)",
+    ku: " ({n} hatin derbaskirin)",
+  },
+
+  // Roleplay UI
+  roleplayStartFailed: {
+    tr: "Roleplay başlatılamadı.",
+    en: "Could not start roleplay.",
+    ku: "Roleplay dest pê nekir.",
+  },
+  customRoleplay: { tr: "Özel roleplay", en: "Custom roleplay", ku: "Roleplaya taybet" },
+  aiNoReply: {
+    tr: "AI yanıt vermedi.",
+    en: "AI did not reply.",
+    ku: "AI bersiv neda.",
+  },
+  yourRoleplay: { tr: "Kendi roleplay’in", en: "Your roleplay", ku: "Roleplaya te" },
+  titleOptional: {
+    tr: "Başlık (isteğe bağlı)",
+    en: "Title (optional)",
+    ku: "Sernav (bijarte)",
+  },
+  roleplayTitlePlaceholder: {
+    tr: "ör. Cleopatra, Sherlock…",
+    en: "e.g. Cleopatra, Sherlock…",
+    ku: "mînak Cleopatra, Sherlock…",
+  },
+  whoWhatScene: {
+    tr: "Kim / hangi sahne?",
+    en: "Who / what scene?",
+    ku: "Kî / kîjan dîmen?",
+  },
+  startScene: { tr: "Sahneyi başlat", en: "Start scene", ku: "Dîmenê dest pê bike" },
+  typing: { tr: "Yazıyor", en: "Typing", ku: "Dinivîse" },
+  roleplayCustomHint: {
+    tr: "Kimle konuşacağını yaz — Napolyon derinliği kadar detaylı olsun.",
+    en: "Describe who you'll talk to — as deep as Napoleon immersion.",
+    ku: "Binivîse tu dê bi kê re biaxivî — wek kûrbûna Napoleonê.",
+  },
+  roleplayBriefPlaceholder: {
+    tr: "ör. Sen Cleopatra’sın. İskenderiye’de, Roma siyaseti ve Nil ticareti hakkında derin konuş…",
+    en: "e.g. You are Cleopatra in Alexandria — deep talk on Rome, Nile trade, intrigue…",
+    ku: "mînak Tu Cleopatra yî li Îskenderiyê — li ser Romayê, bazirganiya Nîlê…",
+  },
+
+  // Library
+  videoNotFound: { tr: "Video bulunamadı.", en: "Video not found.", ku: "Vîdyo nehat dîtin." },
+  video: { tr: "Video", en: "Video", ku: "Vîdyo" },
+  articleNotFound: {
+    tr: "Makale bulunamadı.",
+    en: "Article not found.",
+    ku: "Gotar nehat dîtin.",
+  },
+  article: { tr: "Makale", en: "Article", ku: "Gotar" },
+  openArticle: { tr: "Makaleyi aç", en: "Open article", ku: "Gotarê veke" },
+  courseNotFound: {
+    tr: "Kurs bulunamadı.",
+    en: "Course not found.",
+    ku: "Kurs nehat dîtin.",
+  },
+  course: { tr: "Kurs", en: "Course", ku: "Kurs" },
+  videos: { tr: "Videolar", en: "Videos", ku: "Vîdyo" },
+  articles: { tr: "Makaleler", en: "Articles", ku: "Gotar" },
+  cardSet: { tr: "Kart seti", en: "Card set", ku: "Seta kartan" },
+  words: { tr: "kelime", en: "words", ku: "peyv" },
+  mySet: { tr: "Kart setim", en: "My set", ku: "Seta min" },
+  signInRequired: { tr: "Oturum gerekli.", en: "Sign in required.", ku: "Divê tu têkevî." },
+  setAlreadyInCards: {
+    tr: "Bu set zaten kartlarında.",
+    en: "This set is already in your cards.",
+    ku: "Ev set jixwe di kartên te de heye.",
+  },
+  setNotFound: { tr: "Set bulunamadı.", en: "Set not found.", ku: "Set nehat dîtin." },
+  importing: { tr: "Ekleniyor…", en: "Importing…", ku: "Tê lêkirin…" },
+  addToMyCards: { tr: "Kartlarıma ekle", en: "Add to my cards", ku: "Li kartên min lêke" },
+  invalidYoutube: {
+    tr: "Geçerli bir YouTube linki veya ID gir.",
+    en: "Enter a valid YouTube link or ID.",
+    ku: "Lînka an IDya YouTube ya derbasdar binivîse.",
+  },
+  myVideo: { tr: "Benim videom", en: "My video", ku: "Vîdyoya min" },
+  invalidArticleUrl: {
+    tr: "Geçerli bir makale linki gir.",
+    en: "Enter a valid article URL.",
+    ku: "Lînka gotarê ya derbasdar binivîse.",
+  },
+  httpOnly: {
+    tr: "Sadece http/https linkleri.",
+    en: "Only http/https links.",
+    ku: "Tenê lînkên http/https.",
+  },
+  createOrImport: {
+    tr: "Oluştur veya içe aktar",
+    en: "Create or import",
+    ku: "Biafirîne an têxe",
+  },
+  addWordCard: {
+    tr: "Kelime / kart ekle",
+    en: "Add a word / card",
+    ku: "Peyv / kart lêke",
+  },
+  manuallyOrAi: {
+    tr: "Elle veya AI destekli",
+    en: "Manually or with AI",
+    ku: "Bi destan an bi AI",
+  },
+  newCardSet: { tr: "Yeni kart seti", en: "New card set", ku: "Seta kartan a nû" },
+  createEmptyDeck: {
+    tr: "Boş bir deck oluştur",
+    en: "Create an empty deck",
+    ku: "Dekekî vala biafirîne",
+  },
+  addYoutubeVideo: {
+    tr: "YouTube videosu ekle",
+    en: "Add YouTube video",
+    ku: "Vîdyoya YouTube lêke",
+  },
+  freeYoutubeLink: {
+    tr: "Ücretsiz YouTube linki",
+    en: "Free YouTube link",
+    ku: "Lînka YouTube ya belaş",
+  },
+  addArticleLink: {
+    tr: "Makale linki ekle",
+    en: "Add article link",
+    ku: "Lînka gotarê lêke",
+  },
+  freeWebArticle: {
+    tr: "Ücretsiz web makalesi",
+    en: "Free web article",
+    ku: "Gotara webê ya belaş",
+  },
+  importDuoList: {
+    tr: "DuoCards listesini içe aktar",
+    en: "Import DuoCards list",
+    ku: "Lîsteya DuoCards têxe",
+  },
+  seedWordPack: {
+    tr: "Hazır kelime paketi",
+    en: "Seed word pack",
+    ku: "Pakêta peyvan a amade",
+  },
+  addVideo: { tr: "Video ekle", en: "Add video", ku: "Vîdyoyê lêke" },
+  addArticle: { tr: "Makale ekle", en: "Add article", ku: "Gotarê lêke" },
+  createSet: { tr: "Set oluştur", en: "Create set", ku: "Setê biafirîne" },
+  setName: { tr: "Set adı", en: "Set name", ku: "Navê setê" },
+  egTravel: { tr: "Örn. Seyahat", en: "e.g. Travel", ku: "mînak Ger" },
+  creating: { tr: "Oluşturuluyor…", en: "Creating…", ku: "Tê afirandin…" },
+  create: { tr: "Oluştur", en: "Create", ku: "Biafirîne" },
+  title: { tr: "Başlık", en: "Title", ku: "Sernav" },
+  optional: { tr: "İsteğe bağlı", en: "Optional", ku: "Bijarte" },
+  articleUrl: { tr: "Makale URL", en: "Article URL", ku: "URLya gotarê" },
+  courses: { tr: "Kurslar", en: "Courses", ku: "Kurs" },
+  setsOfCards: { tr: "Kart setleri", en: "Sets of cards", ku: "Setên kartan" },
+  librarySearchPlaceholder: {
+    tr: "Videolar, makaleler, setler…",
+    en: "Videos, articles, sets…",
+    ku: "Vîdyo, gotar, set…",
+  },
+  lastOpened: { tr: "Son açılanlar", en: "Last opened", ku: "Yên dawî vebûyî" },
+  addPlus: { tr: "+ Ekle", en: "+ Add", ku: "+ Lêke" },
+  cardsCount: { tr: "kart", en: "cards", ku: "kart" },
+  createOrImportAi: {
+    tr: "Elle, veya AI ile üret",
+    en: "Manually, or generate with",
+    ku: "Bi destan, an bi AI çêke",
+  },
+
+  // Practice mode blurbs
+  practiceAsk: {
+    tr: "Her şeyi eğitmene sor",
+    en: "Ask tutor about anything",
+    ku: "Her tiştî ji perwerdekarê bipirse",
+  },
+  practiceSpeak: {
+    tr: "Konuşma pratiği yap",
+    en: "Practice speaking without fear",
+    ku: "Pratîka axaftinê bike",
+  },
+  practiceListen: {
+    tr: "Kartlarını tekrar tekrar dinle",
+    en: "Hear your cards on repeat",
+    ku: "Kartên xwe dubare dubare guhê bike",
+  },
+  practiceTest: {
+    tr: "Boşlukları doldur",
+    en: "Fill in the blanks",
+    ku: "Cihên vala tijî bike",
+  },
+  practiceComprehension: {
+    tr: "Kartlarınla hikâyeler",
+    en: "Stories with your cards",
+    ku: "Çîrokên bi kartên te",
+  },
+  practiceRoleplay: {
+    tr: "Gerçek hayat senaryoları",
+    en: "Practice in real-life scenarios",
+    ku: "Senaryoyên jiyana rastîn",
+  },
+  practiceMatch: {
+    tr: "Kelimeleri anlamlarıyla eşleştir",
+    en: "Match words with meanings",
+    ku: "Peyvan bi wateyên wan hevber bike",
+  },
+  practiceMistakes: {
+    tr: "Zorlandığın kelimeleri tekrar et",
+    en: "Review your weak spots",
+    ku: "Peyvên dijwar dubare bike",
+  },
+  practiceSentenceBuilder: {
+    tr: "Doğal cümleler kur",
+    en: "Build natural sentences",
+    ku: "Hevokên xwezayî ava bike",
+  },
+
   // Roleplay scenario titles
   rpHotel: { tr: "Otel", en: "Hotel", ku: "Otel" },
   rpTaxi: { tr: "Taksi çağırma", en: "Ordering a taxi", ku: "Gazîkirina taksiyê" },

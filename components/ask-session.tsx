@@ -18,12 +18,8 @@ export function AskSession({ cards }: { cards: PracticeCard[] }) {
   const [bubbles, setBubbles] = useState<Bubble[]>([{
     id: "intro",
     role: "assistant",
-    text: language === "tr"
-      ? "Kartların hakkında her şeyi sor — anlam, örnek veya dilbilgisi."
-      : "Ask me anything about your cards — meanings, examples, or grammar.",
-    translation: language === "tr"
-      ? "Ask me anything about your cards — meanings, examples, or grammar."
-      : "Kartların hakkında her şeyi sor — anlam, örnek veya dilbilgisi.",
+    text: t(language, "askIntro"),
+    translation: t(language === "en" ? "tr" : "en", "askIntro"),
   }]);
 
   async function send(event?: FormEvent) {
@@ -44,7 +40,7 @@ export function AskSession({ cards }: { cards: PracticeCard[] }) {
       if (!response.ok) throw new Error(data.error);
       setBubbles((items) => [...items, { id: `a-${Date.now()}`, role: "assistant", text: data.answer }]);
     } catch (error) {
-      setBubbles((items) => [...items, { id: `e-${Date.now()}`, role: "assistant", text: error instanceof Error ? error.message : "AI yanıt vermedi." }]);
+      setBubbles((items) => [...items, { id: `e-${Date.now()}`, role: "assistant", text: error instanceof Error ? error.message : t(language, "aiNoReply") }]);
     } finally {
       setLoading(false);
     }

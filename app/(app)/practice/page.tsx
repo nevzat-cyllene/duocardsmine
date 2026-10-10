@@ -5,35 +5,23 @@ import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { BookOpen, Coffee, Headphones, ListChecks, MessageCircle, Mic, PenLine, RotateCcw, Shuffle } from "lucide-react";
 import { useLanguage } from "@/components/language-provider";
-import { t } from "@/lib/i18n";
+import { t, type MessageKey } from "@/lib/i18n";
 
-const modes = [
-  { title: "ASK", text: "Ask tutor about anything", icon: MessageCircle },
-  { title: "SPEAK", text: "Practice speaking without fear", icon: Mic },
-  { title: "LISTEN", text: "Hear your cards on repeat", icon: Headphones },
-  { title: "TEST", text: "Fill in the blanks", icon: ListChecks },
-  { title: "COMPREHENSION", text: "Stories with your cards", icon: BookOpen },
-  { title: "ROLEPLAY", text: "Practice in real-life scenarios", icon: Coffee },
-  { title: "MATCH", text: "Match words with meanings", icon: Shuffle },
-  { title: "MISTAKES", text: "Review your weak spots", icon: RotateCcw },
-  { title: "SENTENCE BUILDER", text: "Build natural sentences", icon: PenLine },
+const modes: Array<{ title: string; blurbKey: MessageKey; icon: typeof MessageCircle }> = [
+  { title: "ASK", blurbKey: "practiceAsk", icon: MessageCircle },
+  { title: "SPEAK", blurbKey: "practiceSpeak", icon: Mic },
+  { title: "LISTEN", blurbKey: "practiceListen", icon: Headphones },
+  { title: "TEST", blurbKey: "practiceTest", icon: ListChecks },
+  { title: "COMPREHENSION", blurbKey: "practiceComprehension", icon: BookOpen },
+  { title: "ROLEPLAY", blurbKey: "practiceRoleplay", icon: Coffee },
+  { title: "MATCH", blurbKey: "practiceMatch", icon: Shuffle },
+  { title: "MISTAKES", blurbKey: "practiceMistakes", icon: RotateCcw },
+  { title: "SENTENCE BUILDER", blurbKey: "practiceSentenceBuilder", icon: PenLine },
 ];
 
 export default function PracticePage() {
   const { language } = useLanguage();
   const router = useRouter();
-  const tr = language === "tr";
-  const localized: Record<string, string> = {
-    ASK: "Her şeyi eğitmene sor",
-    SPEAK: "Konuşma pratiği yap",
-    LISTEN: "Kartlarını tekrar tekrar dinle",
-    TEST: "Boşlukları doldur",
-    COMPREHENSION: "Kartlarınla hikâyeler",
-    ROLEPLAY: "Gerçek hayat senaryoları",
-    MATCH: "Kelimeleri anlamlarıyla eşleştir",
-    MISTAKES: "Zorlandığın kelimeleri tekrar et",
-    "SENTENCE BUILDER": "Doğal cümleler kur",
-  };
 
   useEffect(() => {
     router.prefetch("/practice/test");
@@ -51,7 +39,7 @@ export default function PracticePage() {
       </header>
 
       <div className="space-y-2.5">
-        {modes.map(({ title, text, icon: Icon }) => (
+        {modes.map(({ title, blurbKey, icon: Icon }) => (
           <Link
             href={`/practice/${title.toLowerCase().replaceAll(" ", "-")}`}
             key={title}
@@ -63,7 +51,7 @@ export default function PracticePage() {
             </div>
             <div className="min-w-0">
               <h2 className="text-[17px] font-bold uppercase tracking-wide text-[#333]">{title}</h2>
-              <p className="mt-0.5 text-[13px] leading-5 text-[#757575]">{tr ? localized[title] : text}</p>
+              <p className="mt-0.5 text-[13px] leading-5 text-[#757575]">{t(language, blurbKey)}</p>
             </div>
           </Link>
         ))}
