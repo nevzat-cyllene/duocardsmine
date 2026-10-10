@@ -192,12 +192,12 @@ function ExampleLine({
       />
       <div
         ref={rowRef}
-        className="mx-auto grid max-w-[22rem] grid-cols-[1.5em_minmax(0,1fr)] items-start gap-x-1.5 text-[14.5px]"
+        className="mx-auto grid max-w-[22rem] grid-cols-[auto_minmax(0,1fr)] items-start gap-x-1.5 text-[14.5px]"
       >
         <SpeakButton
           text={example}
           size={18}
-          className="h-[1lh] w-[1lh] justify-self-center self-start text-[#64B5F6]"
+          className="mt-[0.12em] justify-self-center self-start text-[#64B5F6]"
           label="Cümleyi dinle"
           rate={rate}
           lang={lang}
@@ -267,9 +267,9 @@ function DeckPeek({ depth }: { depth: 1 | 2 }) {
 }
 
 /**
- * Word/phrase is truly centered (same axis as TR above). Speaker sits just
- * left of the first letter. Side padding keeps the icon inside the card even
- * when the phrase is long and fills the line.
+ * Short words: truly centered, speaker glued just left of the first letter.
+ * Long phrases: grid with a normal gap so the speaker stays inside and close
+ * (absolute+padding made long lines look too far from the icon).
  */
 function CenteredWord({
   text,
@@ -285,13 +285,36 @@ function CenteredWord({
   lang: string;
   size?: number;
 }) {
-  return (
-    <div className="w-full px-[1.65rem]">
-      <p
-        className="relative mx-auto w-fit max-w-full break-words text-center font-medium leading-snug text-[#333]"
+  const trimmed = text.trim();
+  const isLong = trimmed.length > 18 || trimmed.split(/\s+/).filter(Boolean).length >= 3;
+
+  if (isLong) {
+    return (
+      <div
+        className="mx-auto grid w-full max-w-full grid-cols-[auto_minmax(0,1fr)] items-start gap-x-1.5 px-1"
         style={{ fontSize: size }}
       >
-        <span className="absolute top-0 right-full mr-2 inline-flex h-[1lh] w-[1.25em] shrink-0 items-center justify-center text-[#64B5F6]">
+        <SpeakButton
+          text={speakValue || text}
+          size={18}
+          rate={rate}
+          lang={lang}
+          className="mt-[0.12em] justify-self-center self-start text-[#64B5F6]"
+        />
+        <p className="min-w-0 break-words text-left font-medium leading-snug text-[#333]">
+          {text}
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="w-full px-7">
+      <p
+        className="relative mx-auto w-fit max-w-full text-center font-medium leading-snug text-[#333]"
+        style={{ fontSize: size }}
+      >
+        <span className="absolute top-0 right-full mr-1.5 inline-flex h-[1lh] shrink-0 items-center justify-center text-[#64B5F6]">
           <SpeakButton
             text={speakValue || text}
             size={18}

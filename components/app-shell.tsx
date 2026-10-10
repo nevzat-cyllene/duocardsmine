@@ -78,9 +78,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className={`min-h-screen bg-[#F5F7FA] ${hideNav ? "pb-4" : "pb-24"}`}>
-      {/* Home stays mounted — Practice → Learning is show/hide, not a cold remount. */}
+      {/* Home stays mounted — visibility toggle (not display:none) avoids expensive reflow. */}
       <div
-        className={`app-page mx-auto min-h-screen w-full max-w-lg overflow-x-hidden px-3 py-3 sm:px-4 ${isHome ? "" : "hidden"}`}
+        className="app-page mx-auto min-h-screen w-full max-w-lg overflow-x-hidden px-3 py-3 sm:px-4"
+        style={
+          isHome
+            ? undefined
+            : {
+                position: "fixed",
+                inset: 0,
+                opacity: 0,
+                pointerEvents: "none",
+                zIndex: -1,
+                visibility: "hidden",
+              }
+        }
         aria-hidden={!isHome}
       >
         <HomeEntry active={isHome} />

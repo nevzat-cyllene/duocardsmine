@@ -30,16 +30,17 @@ function seedCaches(payload: HomePayload) {
 
 /**
  * Stays mounted in AppShell so Practice → Learning is a CSS show, not a remount.
- * Soft-refreshes when the tab becomes active again.
+ * Fetches once while mounted — never re-hits /api/home on every tab focus (that lagged Learning).
  */
-export function HomeEntry({ active = true }: { active?: boolean }) {
+export function HomeEntry({ active: _active = true }: { active?: boolean }) {
   const [payload, setPayload] = useState<HomePayload | null>(() => readHomeCacheSync() || readHomeCache());
   const [settled, setSettled] = useState(Boolean(readHomeCacheSync() || readHomeCache()));
   const shownRef = useRef(Boolean(payload));
   const fetchedOnce = useRef(false);
 
   useEffect(() => {
-    if (!active && fetchedOnce.current) return;
+    if (fetchedOnce.current) return;
+    fetchedOnce.current = true;
 
     let cancelled = false;
     void (async () => {
@@ -51,7 +52,6 @@ export function HomeEntry({ active = true }: { active?: boolean }) {
         seedCaches(fresh);
         setPayload(fresh);
         shownRef.current = true;
-        fetchedOnce.current = true;
       } catch {
         if (!shownRef.current) setPayload(emptyHomePayload());
       } finally {
@@ -62,7 +62,7 @@ export function HomeEntry({ active = true }: { active?: boolean }) {
     return () => {
       cancelled = true;
     };
-  }, [active]);
+  }, []);
 
   if (!payload) {
     // Same canvas color as the app — never a white void while warming.
