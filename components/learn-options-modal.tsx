@@ -19,6 +19,7 @@ import {
   readLearnOptions,
   writeLearnOptions,
 } from "@/lib/learn-options";
+import { KU_SPEAKER_OPTIONS } from "@/lib/ku-voices";
 import { clearSpeechVoiceCache, speakText } from "@/lib/speech";
 import { t } from "@/lib/i18n";
 
@@ -55,7 +56,7 @@ function StarBadge() {
 }
 
 export function LearnOptionsModal({ open, onClose, canUndo, onUndo, onFilterChange }: LearnOptionsModalProps) {
-  const { language } = useLanguage();
+  const { language, targetLanguage } = useLanguage();
   const [options, setOptions] = useState<LearnOptions>(readLearnOptions);
   const [accentOpen, setAccentOpen] = useState(false);
   const [voicesOpen, setVoicesOpen] = useState(false);
@@ -163,26 +164,59 @@ export function LearnOptionsModal({ open, onClose, canUndo, onUndo, onFilterChan
           </button>
           {voicesOpen && (
             <div className="space-y-1 bg-[#FAFBFC] px-5 py-2">
-              <button
-                type="button"
-                onClick={() => {
-                  speakText(
-                    options.accent === "UK"
-                      ? "Hello, this is Ryan."
-                      : "Hello, this is Andrew.",
-                    { force: true },
-                  );
-                }}
-                className="block w-full rounded-lg px-2 py-2 text-left text-[13px] text-[#555] hover:bg-white"
-              >
-                {options.accent === "UK" ? "Ryan (UK, neural)" : "Andrew (US, neural)"}
-                <span className="mt-0.5 block text-[11px] text-[#9AA3AD]">
-                  {t(language, "tapToPreview")}
-                </span>
-              </button>
-              <p className="px-2 pb-1 text-[11px] leading-4 text-[#9AA3AD]">
-                {t(language, "cardAudioNeuralHint")}
-              </p>
+              {targetLanguage === "ku" ? (
+                <>
+                  <p className="px-2 pt-1 text-[12px] font-semibold text-[#333]">
+                    {t(language, "kuVoiceTitle")}
+                  </p>
+                  <p className="px-2 pb-1 text-[11px] leading-4 text-[#9AA3AD]">
+                    {t(language, "kuVoiceHint")}
+                  </p>
+                  {KU_SPEAKER_OPTIONS.map((voice) => (
+                    <button
+                      key={voice.id}
+                      type="button"
+                      onClick={() => {
+                        patch({ kuSpeaker: voice.id });
+                        speakText(voice.sample, { force: true, lang: "ku" });
+                      }}
+                      className={`block w-full rounded-lg px-2 py-2 text-left text-[13px] hover:bg-white ${
+                        options.kuSpeaker === voice.id
+                          ? "bg-white font-semibold text-[#0288D1] ring-1 ring-[#B3E5FC]"
+                          : "text-[#555]"
+                      }`}
+                    >
+                      {voice.label[language] || voice.label.en}
+                      <span className="mt-0.5 block text-[11px] font-normal text-[#9AA3AD]">
+                        {t(language, "tapToPreview")} · {voice.id}
+                      </span>
+                    </button>
+                  ))}
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      speakText(
+                        options.accent === "UK"
+                          ? "Hello, this is Ryan."
+                          : "Hello, this is Andrew.",
+                        { force: true },
+                      );
+                    }}
+                    className="block w-full rounded-lg px-2 py-2 text-left text-[13px] text-[#555] hover:bg-white"
+                  >
+                    {options.accent === "UK" ? "Ryan (UK, neural)" : "Andrew (US, neural)"}
+                    <span className="mt-0.5 block text-[11px] text-[#9AA3AD]">
+                      {t(language, "tapToPreview")}
+                    </span>
+                  </button>
+                  <p className="px-2 pb-1 text-[11px] leading-4 text-[#9AA3AD]">
+                    {t(language, "cardAudioNeuralHint")}
+                  </p>
+                </>
+              )}
               <label className="mt-2 flex items-center justify-between py-2 text-[13px] text-[#555]">
                 <span>{t(language, "slowAudio")}</span>
                 <Toggle on={options.slowAudio} onChange={(value) => patch({ slowAudio: value })} />

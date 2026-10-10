@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { LoaderCircle, X } from "lucide-react";
+import { Flag, LoaderCircle, X } from "lucide-react";
 import { SpeakButton } from "@/components/speak-button";
 import { LanguageFlag } from "@/components/language-flag";
+import { SupportSheet } from "@/components/support-sheet";
 import { useLanguage, type AppLanguage } from "@/components/language-provider";
 import {
   enrichFromWordDetail,
@@ -22,6 +23,12 @@ import { readLearnOptions } from "@/lib/learn-options";
 export type { EnrichedPayload, WordDetail };
 
 type DefPane = "native" | "study";
+
+const KU_MARK = /[êîûçşÊÎÛÇŞ]|\b(ez|tu|ew|em|hûn|di|ji|bi|û|ye|yê|ya)\b/i;
+
+function looksLikeKurmanji(text: string) {
+  return KU_MARK.test(text.trim());
+}
 
 function isRichEnrich(data: EnrichedPayload | null | undefined, headword = "") {
   if (!data) return false;
@@ -55,6 +62,31 @@ function pickBest(
   return null;
 }
 
+/** Native pane must never show study-language prose as a “fallback”. */
+function nativeMeaningText(
+  active: EnrichedPayload | null | undefined,
+  word: WordDetail,
+  nativeCode: AppLanguage,
+  studyCode: AppLanguage,
+) {
+  const gloss = (active?.translation || word.translation || "").trim();
+  const defNative = (active?.definitionTurkish || "").trim();
+  if (defNative) {
+    // Study=KU + Native=TR: reject Kurmanji leaking into the TR field.
+    if (studyCode === "ku" && nativeCode !== "ku" && looksLikeKurmanji(defNative)) {
+      return gloss || "—";
+    }
+    return defNative;
+  }
+  return gloss || "—";
+}
+
+function studyMeaningText(active: EnrichedPayload | null | undefined, word: WordDetail) {
+  const defStudy = (active?.definition || "").trim();
+  if (defStudy) return defStudy;
+  return (word.definition || "").trim() || "—";
+}
+
 export function WordDetailModal({
   open,
   onClose,
@@ -76,11 +108,16 @@ export function WordDetailModal({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [reloadToken, setReloadToken] = useState(0);
+  const [supportOpen, setSupportOpen] = useState(false);
 
   const fromCard = useMemo(
     () => (word ? enrichFromWordDetail(word) : null),
     [word],
   );
+
+  useEffect(() => {
+    if (!open) setSupportOpen(false);
+  }, [open]);
 
   useEffect(() => {
     if (!open || !word?.target) {
@@ -119,10 +156,17 @@ export function WordDetailModal({
             targetLanguage: study,
           }),
         });
-        const data = (await response.json()) as EnrichedPayload & { error?: string };
+        const data = (await response.json()) as EnrichedPayload & { error?: string; code?: string };
         if (cancelled) return;
         if (!response.ok) {
-          if (!instant) setError(data.error || t(language, "dictionaryFailed"));
+          if (!instant) {
+            if (data.code === "QUOTA_EXCEEDED" || response.status === 402) {
+              window.dispatchEvent(new CustomEvent("duocards:quota-exceeded"));
+              setError("");
+            } else {
+              setError(data.error || t(language, "dictionaryFailed"));
+            }
+          }
           return;
         }
         if (isUsableDictionary(data)) {
@@ -159,19 +203,28 @@ export function WordDetailModal({
 
   const usable = isUsableDictionary(enriched) || isUsableDictionary(fromCard);
   const active = enriched || fromCard;
-  const meaningTr = (active?.definitionTurkish || active?.translation || "").trim();
-  const meaningEn = (active?.definition || active?.translation || "").trim();
-  const meaning = pane === "native"
-    ? (meaningTr || meaningEn || word.translation || "—")
-    : (meaningEn || meaningTr || word.translation || "—");
+  const meaning =
+    pane === "native"
+      ? nativeMeaningText(active, word, nativeCode, studyCode)
+      : studyMeaningText(active, word);
   const pos = (active?.partOfSpeech || word.partOfSpeech || "").trim();
 
   const usage =
     pane === "native"
-      ? active?.usageNoteTurkish || active?.usageNote || word.usageNoteTurkish || word.usageNote || ""
-      : active?.usageNote || active?.usageNoteTurkish || word.usageNote || "";
+      ? (() => {
+          const note = (active?.usageNoteTurkish || word.usageNoteTurkish || "").trim();
+          if (note && !(studyCode === "ku" && nativeCode !== "ku" && looksLikeKurmanji(note))) {
+            return note;
+          }
+          return "";
+        })()
+      : (active?.usageNote || word.usageNote || "").trim();
 
-  const synonyms = (active?.synonyms || word.synonyms || []).map(String).filter(Boolean).slice(0, 8);
+  // Synonyms are always in the study language — only show on study pane.
+  const synonyms =
+    pane === "study"
+      ? (active?.synonyms || word.synonyms || []).map(String).filter(Boolean).slice(0, 8)
+      : [];
 
   const examples = (active?.examples || [])
     .map((item) => ({
@@ -182,6 +235,7 @@ export function WordDetailModal({
 
   const showBody = usable && !loading;
   const showSpinner = loading && !usable;
+  const reportDefinition = pane === "native" ? meaning : meaning;
 
   return (
     <div
@@ -264,31 +318,35 @@ export function WordDetailModal({
                   </p>
                 ) : null}
                 <p>
-                  <span className="font-bold text-[#444]">Meaning:</span>{" "}
+                  <span className="font-bold text-[#444]">{t(language, "meaningLabel")}</span>{" "}
                   {meaning}
                 </p>
-                <div>
-                  <p className="font-bold text-[#444]">Synonyms:</p>
-                  {synonyms.length > 0 ? (
-                    <ul className="mt-1 list-disc space-y-0.5 pl-5">
-                      {synonyms.map((item) => (
-                        <li key={item}>{item}</li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <p className="mt-1 text-[#B0B8C1]">—</p>
-                  )}
-                </div>
+                {pane === "study" ? (
+                  <div>
+                    <p className="font-bold text-[#444]">{t(language, "synonymsLabel")}</p>
+                    {synonyms.length > 0 ? (
+                      <ul className="mt-1 list-disc space-y-0.5 pl-5">
+                        {synonyms.map((item) => (
+                          <li key={item}>{item}</li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="mt-1 text-[#B0B8C1]">—</p>
+                    )}
+                  </div>
+                ) : null}
               </div>
 
               <h3 className="mt-5 text-[15px] font-medium leading-snug text-[#555]">
-                How to Use &quot;{word.target}&quot;
+                {t(language, "howToUseLabel")} &quot;{word.target}&quot;
               </h3>
               <p className="mt-2 text-[13px] leading-5 text-[#555]">
                 {usage || "—"}
               </p>
 
-              <h3 className="mt-5 text-[15px] font-medium leading-snug text-[#555]">Examples of Usage</h3>
+              <h3 className="mt-5 text-[15px] font-medium leading-snug text-[#555]">
+                {t(language, "examplesLabel")}
+              </h3>
               <div className="mt-2.5 space-y-3">
                 {examples.length > 0 ? (
                   examples.map((example) => (
@@ -306,6 +364,15 @@ export function WordDetailModal({
                   <p className="text-[13px] text-[#B0B8C1]">—</p>
                 )}
               </div>
+
+              <button
+                type="button"
+                onClick={() => setSupportOpen(true)}
+                className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-2xl border border-[#E8EDF2] bg-[#FAFBFC] px-4 py-3 text-[13px] font-medium text-[#4B5563] transition hover:bg-[#F3F5F7] active:scale-[0.99]"
+              >
+                <Flag size={15} strokeWidth={1.8} className="text-[#9AA3AD]" />
+                {t(language, "reportWord")}
+              </button>
             </>
           ) : (
             <div className="mt-8 space-y-3 text-center">
@@ -323,6 +390,14 @@ export function WordDetailModal({
           )}
         </div>
       </div>
+
+      <SupportSheet
+        open={supportOpen}
+        onClose={() => setSupportOpen(false)}
+        defaultKind="wrong_definition"
+        word={word.target}
+        definition={reportDefinition}
+      />
     </div>
   );
 }

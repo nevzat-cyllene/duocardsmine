@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Library, MessageSquare, UserRound } from "lucide-react";
 import { HomeEntry } from "@/components/home-entry";
+import { PremiumHost } from "@/components/premium-host";
 import { useLanguage } from "@/components/language-provider";
 import { readHomeCache, writeHomeCache } from "@/lib/home-cache";
 import type { HomePayload } from "@/lib/home-types";
@@ -152,6 +153,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {children}
         </main>
       ) : null}
+
+      <PremiumHost />
 
       {!hideNav && (
         <nav className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-white px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1.5">

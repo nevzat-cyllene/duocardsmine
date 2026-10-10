@@ -1229,6 +1229,7 @@ function defaultSafeOptions(): LearnOptions {
   return {
     sound: true,
     accent: "US",
+    kuSpeaker: "kurmanji_6",
     showPronunciation: true,
     showImages: true,
     slowAudio: false,

@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Download, Settings2, ShieldCheck } from "lucide-react";
+import { Download, MessageCircleHeart, Settings2, ShieldCheck } from "lucide-react";
 import { LogoutButton } from "@/components/logout-button";
 import { useLanguage } from "@/components/language-provider";
 import { AppLogo } from "@/components/app-logo";
+import { SupportSheet } from "@/components/support-sheet";
 import { useSaveToast } from "@/components/save-toast";
 import { createClient } from "@/lib/supabase/browser";
 import { resolvePlan } from "@/lib/premium";
@@ -34,6 +35,7 @@ export function ProfileView({ profile: initial = null }: { profile?: ProfileData
   const { flash } = useSaveToast();
   const [canInstall, setCanInstall] = useState(false);
   const [isApp, setIsApp] = useState(false);
+  const [supportOpen, setSupportOpen] = useState(false);
   const clientBuild = (
     process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA ||
     process.env.NEXT_PUBLIC_BUILD_ID ||
@@ -271,8 +273,20 @@ export function ProfileView({ profile: initial = null }: { profile?: ProfileData
             </p>
           </div>
         </div>
+        <button
+          type="button"
+          onClick={() => setSupportOpen(true)}
+          className="app-card flex w-full items-center gap-3 p-4 text-left transition active:scale-[0.99]"
+        >
+          <MessageCircleHeart className="text-[#1565C0]" size={20} />
+          <div>
+            <p className="font-medium">{t(language, "supportOpenFromProfile")}</p>
+            <p className="text-sm text-muted">{t(language, "supportOpenHint")}</p>
+          </div>
+        </button>
       </div>
       <LogoutButton />
+      <SupportSheet open={supportOpen} onClose={() => setSupportOpen(false)} />
     </div>
   );
 }

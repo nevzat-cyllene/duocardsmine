@@ -371,16 +371,24 @@ export async function POST(request: Request) {
       }
 
       if (targetLanguage === "ku") {
-        if (!result.definitionTurkish.trim() && result.translation.trim()) {
+        // Native gloss field must stay in the learner's native language (usually TR).
+        const defTr = result.definitionTurkish.trim();
+        const looksKuNative =
+          nativeLanguage !== "ku"
+          && (/[êîûçşÊÎÛÇŞ]/.test(defTr) || /\b(ez|tu|ew|di|ji|bi|û)\b/i.test(defTr));
+        if ((!defTr || looksKuNative) && result.translation.trim()) {
           result = {
             ...result,
-            definitionTurkish: `${result.translation} — peyveke Kurmancî.`,
+            definitionTurkish:
+              nativeLanguage === "en"
+                ? `${result.translation} — a Kurmanji word/phrase.`
+                : `${result.translation} — Kurmancî bir kelime / ifade.`,
           };
         }
         if (!result.definition.trim() && result.translation.trim()) {
           result = {
             ...result,
-            definition: `Kurmanji word meaning “${result.translation}”.`,
+            definition: `${target} peyveke / îfadeyeke Kurmancî ye; wateya wê "${result.translation}" e.`,
           };
         }
         result = polishKuExamples(ensureKuExamples(result, nativeLanguage));

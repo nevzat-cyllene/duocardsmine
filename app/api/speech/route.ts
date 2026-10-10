@@ -17,9 +17,23 @@ const VOICES = {
 
 type VoiceKey = keyof typeof VOICES;
 
-const KU_SPEAKER = process.env.KURDISHTTS_SPEAKER_ID || "kurmanji_6";
+const KU_SPEAKER_DEFAULT = process.env.KURDISHTTS_SPEAKER_ID || "kurmanji_6";
+const KU_ALLOWED = new Set(["kurmanji_6", "kurmanji_12"]);
 const KU_MODEL = "v3";
 const KU_TTS_URL = "https://www.kurdishtts.com/api/tts-proxy";
+
+class QuotaError extends Error {
+  constructor(message = "QUOTA_EXCEEDED") {
+    super(message);
+    this.name = "QuotaError";
+  }
+}
+
+function resolveKuSpeaker(raw: string | null) {
+  const value = (raw || "").trim();
+  if (KU_ALLOWED.has(value)) return value;
+  return KU_ALLOWED.has(KU_SPEAKER_DEFAULT) ? KU_SPEAKER_DEFAULT : "kurmanji_6";
+}
 
 const audioCache = new Map<string, { bytes: Buffer; at: number; contentType: string }>();
 const pending = new Map<string, Promise<{ bytes: Buffer; contentType: string }>>();
@@ -179,7 +193,11 @@ async function synthesize(text: string, voice: string, rate: string): Promise<Bu
 }
 
 /** Kurmanji Latin via kurdishtts.com (Edge has no ku voice). */
-async function synthesizeKurmanji(text: string, rateRaw: string | null): Promise<Buffer> {
+async function synthesizeKurmanji(
+  text: string,
+  rateRaw: string | null,
+  speakerId: string,
+): Promise<Buffer> {
   const apiKey = process.env.KURDISHTTS_TTS_KEY;
   if (!apiKey) throw new Error("KURDISHTTS_TTS_KEY is not configured.");
 
@@ -199,7 +217,7 @@ async function synthesizeKurmanji(text: string, rateRaw: string | null): Promise
       },
       body: JSON.stringify({
         text: text.slice(0, 500),
-        speaker_id: KU_SPEAKER,
+        speaker_id: speakerId,
         dialect: "kurmanji",
         model_version: KU_MODEL,
         format: "mp3",
@@ -210,6 +228,9 @@ async function synthesizeKurmanji(text: string, rateRaw: string | null): Promise
     "kurdishtts",
   );
 
+  if (response.status === 402 || response.status === 403) {
+    throw new QuotaError();
+  }
   if (!response.ok) {
     const detail = await response.text().catch(() => "");
     throw new Error(`Kurdish TTS failed (${response.status})${detail ? `: ${detail.slice(0, 120)}` : ""}`);
@@ -240,9 +261,10 @@ export async function GET(request: Request) {
     const voiceKey = resolveVoiceKey(searchParams);
     const rateParam = searchParams.get("rate");
     const rate = resolveEdgeRate(rateParam);
+    const kuSpeaker = resolveKuSpeaker(searchParams.get("speaker"));
     const cacheKey =
       voiceKey === "KU"
-        ? `KU|${KU_SPEAKER}|${rateParam || "default"}|${text}`
+        ? `KU|${kuSpeaker}|${rateParam || "default"}|${text}`
         : `${voiceKey}|48|${rate}|${text}`;
     const contentType = "audio/mpeg";
 
@@ -260,7 +282,7 @@ export async function GET(request: Request) {
     const work = (async () => {
       const bytes =
         voiceKey === "KU"
-          ? await synthesizeKurmanji(text, rateParam)
+          ? await synthesizeKurmanji(text, rateParam, kuSpeaker)
           : await synthesize(text, VOICES[voiceKey], rate);
       const payload = { bytes, contentType };
       remember(cacheKey, bytes, contentType);
@@ -271,6 +293,12 @@ export async function GET(request: Request) {
     const result = await work;
     return audioResponse(result.bytes, result.contentType, "miss");
   } catch (error) {
+    if (error instanceof QuotaError || (error instanceof Error && error.message === "QUOTA_EXCEEDED")) {
+      return NextResponse.json(
+        { error: "QUOTA_EXCEEDED", code: "QUOTA_EXCEEDED" },
+        { status: 402 },
+      );
+    }
     console.error("speech error", error);
     return NextResponse.json({ error: "Speech failed" }, { status: 500 });
   }

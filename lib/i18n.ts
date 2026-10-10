@@ -534,6 +534,143 @@ const messages = {
     en: "Card audio uses Edge neural male voices. OS voices are not used.",
     ku: "Dengê kartê dengê mêrê Edge neural e. Dengên OS nayên bikaranîn.",
   },
+  kuVoiceTitle: {
+    tr: "Kürtçe ses karakteri",
+    en: "Kurdish voice character",
+    ku: "Karaktera dengê Kurdî",
+  },
+  kuVoiceHint: {
+    tr: "Öğrenme dilin Kürtçe iken bu ses kullanılır. Dokunarak önizle.",
+    en: "Used when your study language is Kurdish. Tap to preview.",
+    ku: "Gava zimanê fêrbûnê Kurdî be ev deng tê bikaranîn. Bitikîne û bibihîze.",
+  },
+  meaningLabel: { tr: "Anlam:", en: "Meaning:", ku: "Wate:" },
+  synonymsLabel: { tr: "Eşanlamlılar:", en: "Synonyms:", ku: "Hevwate:" },
+  howToUseLabel: {
+    tr: "Nasıl kullanılır",
+    en: "How to use",
+    ku: "Çawa tê bikaranîn",
+  },
+  examplesLabel: {
+    tr: "Kullanım örnekleri",
+    en: "Examples of usage",
+    ku: "Mînakên bikaranînê",
+  },
+  reportWord: {
+    tr: "Bu maddeyi bildir",
+    en: "Report this entry",
+    ku: "Vê madeyê ragihîne",
+  },
+  premiumUpsellTitle: {
+    tr: "Ücretsiz hakkınız doldu",
+    en: "Your free allowance is used up",
+    ku: "Mafê te yê belaş qediya",
+  },
+  premiumQuotaBody: {
+    tr: "Sesli okuma kotası bu ay için tükendi. Premium üyelik ile kesintisiz Kurmanji sesi ve öncelikli destek açılır.",
+    en: "This month’s speech quota is used up. Premium unlocks uninterrupted Kurmanji audio and priority support.",
+    ku: "Kotaya dengê vê mehê qediya. Bi Premium dengê Kurmancî yê bê navber û piştgiriya pêşîn vedibe.",
+  },
+  premiumUpsellBody: {
+    tr: "Premium ile öğrenme deneyimini sınır olmadan sürdürebilirsin.",
+    en: "Keep learning without limits with Premium.",
+    ku: "Bi Premium fêrbûnê bê sînor bidomîne.",
+  },
+  premiumIncludes: {
+    tr: "Premium ile",
+    en: "With Premium",
+    ku: "Bi Premium",
+  },
+  premiumBulletVoice: {
+    tr: "Daha yüksek ses / API kotası",
+    en: "Higher speech / API allowance",
+    ku: "Kotaya deng / API ya bilindtir",
+  },
+  premiumBulletCards: {
+    tr: "Öğren kuyruğunda kart limiti yok",
+    en: "No To Learn card queue limit",
+    ku: "Di rêza Fêr bibe de sînorê kartan tune",
+  },
+  premiumBulletSupport: {
+    tr: "WhatsApp / e-posta ile öncelikli destek",
+    en: "Priority support via WhatsApp / email",
+    ku: "Piştgiriya pêşîn bi WhatsApp / e-nameyê",
+  },
+  premiumUpsellFootnote: {
+    tr: "WhatsApp veya e-posta ile Premium talebi bırak — aynı gün dönüş yapıyoruz.",
+    en: "Message us on WhatsApp or email for Premium — we reply the same day.",
+    ku: "Ji bo Premium bi WhatsApp an e-nameyê binivîse — em heman rojê bersiv didin.",
+  },
+  supportEyebrow: {
+    tr: "DESTEK",
+    en: "SUPPORT",
+    ku: "PIŞTGIRÎ",
+  },
+  supportTitle: {
+    tr: "Şikayet, öneri veya istek",
+    en: "Complaint, suggestion, or request",
+    ku: "Gazind, pêşniyar an daxwaz",
+  },
+  supportSubtitle: {
+    tr: "Yanlış tanım, eksik örnek veya bir isteğin varsa nazikçe yaz — doğrudan bize ulaşır.",
+    en: "Wrong definition, missing example, or a request — write carefully and it reaches us directly.",
+    ku: "Pênaseya şaş, mînaka kêm an daxwazek — bi rêkûpêk binivîse, rasterast digihê me.",
+  },
+  supportAboutWord: {
+    tr: "İlgili kelime",
+    en: "About this word",
+    ku: "Der barê vê peyvê",
+  },
+  supportKindWrong: {
+    tr: "Yanlış tanım",
+    en: "Wrong definition",
+    ku: "Pênaseya şaş",
+  },
+  supportKindComplaint: {
+    tr: "Şikayet",
+    en: "Complaint",
+    ku: "Gazind",
+  },
+  supportKindSuggestion: {
+    tr: "Öneri",
+    en: "Suggestion",
+    ku: "Pêşniyar",
+  },
+  supportKindRequest: {
+    tr: "İstek",
+    en: "Request",
+    ku: "Daxwaz",
+  },
+  supportMessage: {
+    tr: "Mesajın",
+    en: "Your message",
+    ku: "Peyama te",
+  },
+  supportPlaceholder: {
+    tr: "Ne yanlış / ne öneriyorsun? Kısa ve net yazman yeterli.",
+    en: "What’s wrong or what do you suggest? Short and clear is enough.",
+    ku: "Çi şaş e an tu çi pêşniyar dikî? Kurt û zelal bes e.",
+  },
+  supportEmptyFallback: {
+    tr: "(Mesaj boş bırakıldı)",
+    en: "(Empty message)",
+    ku: "(Peyam vala ma)",
+  },
+  supportFootnote: {
+    tr: "Önce WhatsApp; açılmazsa e-posta. Mesajın uygulamadan hazır metin olarak gider.",
+    en: "Prefer WhatsApp; if it won’t open, use email. Your note is prefilled from the app.",
+    ku: "Pêşî WhatsApp; venabe e-name. Nivîsa te ji sepanê amade diçe.",
+  },
+  supportOpenFromProfile: {
+    tr: "Şikayet / öneri / istek",
+    en: "Complaint / suggestion / request",
+    ku: "Gazind / pêşniyar / daxwaz",
+  },
+  supportOpenHint: {
+    tr: "WhatsApp veya e-posta ile bize yaz",
+    en: "Write to us on WhatsApp or email",
+    ku: "Bi WhatsApp an e-nameyê ji me re binivîse",
+  },
   learnHelpSwipe: {
     tr: "Sağa kaydır: öğrendim. Sola kaydır: tekrar et. Karta dokunarak çevir. Hoparlör ile dinle. Undo son kaydırmayı geri alır.",
     en: "Swipe right: got it. Swipe left: study again. Tap card to flip. Use the speaker to listen. Undo reverses the last swipe.",

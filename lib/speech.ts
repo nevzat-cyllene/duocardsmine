@@ -14,7 +14,7 @@ let audioUnlocked = false;
 const audioUrlCache = new Map<string, string>();
 const inflight = new Map<string, Promise<string | null>>();
 const MAX_AUDIO_CACHE = 80;
-const SPEECH_VERSION = "v17-ku-mp3";
+const SPEECH_VERSION = "v18-ku-speaker";
 const FETCH_TIMEOUT_MS = 18_000;
 const SILENT_WAV =
   "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
@@ -339,7 +339,8 @@ function resolveAccent(options?: { lang?: string }): Accent {
 }
 
 function cacheKeyFor(value: string, voiceKey: SpeechVoiceKey, rateKey: string) {
-  return `${SPEECH_VERSION}|${voiceKey}|${rateKey}|${value}`;
+  const ku = voiceKey === "KU" ? `|${readLearnOptions().kuSpeaker}` : "";
+  return `${SPEECH_VERSION}|${voiceKey}${ku}|${rateKey}|${value}`;
 }
 
 function speechUrl(value: string, voiceKey: SpeechVoiceKey, rateKey: string, lang?: string) {
@@ -350,6 +351,7 @@ function speechUrl(value: string, voiceKey: SpeechVoiceKey, rateKey: string, lan
     v: SPEECH_VERSION,
   });
   if (lang) params.set("lang", lang);
+  if (voiceKey === "KU") params.set("speaker", readLearnOptions().kuSpeaker);
   return `/api/speech?${params.toString()}`;
 }
 
@@ -388,6 +390,10 @@ async function fetchNeuralUrl(
         cache: "force-cache",
         signal: controller.signal,
       });
+      if (response.status === 402) {
+        window.dispatchEvent(new CustomEvent("duocards:quota-exceeded"));
+        return null;
+      }
       if (!response.ok) return null;
       const contentType = response.headers.get("content-type") || "";
       const blob = await response.blob();

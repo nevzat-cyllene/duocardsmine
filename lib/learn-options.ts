@@ -1,9 +1,14 @@
+import { DEFAULT_KU_SPEAKER, normalizeKuSpeaker, type KuSpeakerId } from "@/lib/ku-voices";
+
 export type Accent = "US" | "UK";
 export type CardFilter = "all" | "new" | "learning" | "learned";
+export type { KuSpeakerId };
 
 export type LearnOptions = {
   sound: boolean;
   accent: Accent;
+  /** Free-tier Kurmanji neural speaker id (kurdishtts.com). */
+  kuSpeaker: KuSpeakerId;
   showPronunciation: boolean;
   showImages: boolean;
   slowAudio: boolean;
@@ -15,6 +20,7 @@ const KEY = "wordnest-learn-options-v1";
 export const defaultLearnOptions: LearnOptions = {
   sound: true,
   accent: "US",
+  kuSpeaker: DEFAULT_KU_SPEAKER,
   showPronunciation: true,
   showImages: true,
   slowAudio: false,
@@ -31,6 +37,7 @@ export function readLearnOptions(): LearnOptions {
       ...defaultLearnOptions,
       ...parsed,
       accent: parsed.accent === "UK" ? "UK" : "US",
+      kuSpeaker: normalizeKuSpeaker(parsed.kuSpeaker),
       filter: ["all", "new", "learning", "learned"].includes(parsed.filter as string)
         ? (parsed.filter as CardFilter)
         : "all",
