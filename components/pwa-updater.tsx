@@ -10,6 +10,11 @@ const BUILD_ID =
 /** Query-busted SW registration (installable pattern). */
 const SW_URL = `/pwa-sw.js?v=${encodeURIComponent(BUILD_ID)}`;
 const FIRST_CLAIM_KEY = "pwa-first-claim-reload";
+const RELOAD_GUARD_KEY = "pwa-update-reload-at";
+
+function isTrackableBuild(id: string) {
+  return Boolean(id) && id !== "dev" && !id.startsWith("local-");
+}
 
 /**
  * Installable SW only — Chrome's own Install / Android install UI.
@@ -17,22 +22,63 @@ const FIRST_CLAIM_KEY = "pwa-first-claim-reload";
  *
  * First open: page is not controlled yet, so Chrome won't offer Install.
  * After the new SW claims, reload once so the tab is controlled and Install appears.
- * Later visits / updates: no reload.
+ *
+ * Later visits: poll /api/build + SW update checks; hard-reload when a new
+ * deploy is live so the installed phone app picks up master updates.
  */
 export function PwaUpdater() {
   useEffect(() => {
     if (typeof window === "undefined" || !("serviceWorker" in navigator)) return;
 
     const hadController = Boolean(navigator.serviceWorker.controller);
+    let refreshing = false;
 
-    function onControllerChange() {
-      // Only the cold first claim — never loop, never reload on normal updates.
-      if (hadController) return;
-      if (sessionStorage.getItem(FIRST_CLAIM_KEY) === "1") return;
-      sessionStorage.setItem(FIRST_CLAIM_KEY, "1");
+    function hardReload() {
+      if (refreshing) return;
+      try {
+        const last = Number(sessionStorage.getItem(RELOAD_GUARD_KEY) || "0");
+        if (last && Date.now() - last < 8_000) return;
+        sessionStorage.setItem(RELOAD_GUARD_KEY, String(Date.now()));
+      } catch {
+        /* ignore */
+      }
+      refreshing = true;
       window.location.reload();
     }
+
+    function onControllerChange() {
+      if (!hadController) {
+        // Cold first claim only — needed for Install to appear.
+        if (sessionStorage.getItem(FIRST_CLAIM_KEY) === "1") return;
+        sessionStorage.setItem(FIRST_CLAIM_KEY, "1");
+        hardReload();
+        return;
+      }
+      // Existing controller replaced by a newer SW → load fresh shell/assets.
+      hardReload();
+    }
     navigator.serviceWorker.addEventListener("controllerchange", onControllerChange);
+
+    async function checkServerBuild() {
+      try {
+        const response = await fetch(`/api/build?t=${Date.now()}`, {
+          cache: "no-store",
+          headers: { Accept: "application/json" },
+        });
+        if (!response.ok) return;
+        const data = (await response.json()) as { build?: string };
+        const serverBuild = String(data.build || "").trim();
+        if (
+          isTrackableBuild(serverBuild) &&
+          isTrackableBuild(BUILD_ID) &&
+          serverBuild !== BUILD_ID
+        ) {
+          hardReload();
+        }
+      } catch {
+        /* offline / flaky network */
+      }
+    }
 
     let cancelled = false;
 
@@ -56,26 +102,44 @@ export function PwaUpdater() {
           updateViaCache: "none",
         });
 
-        if (registration.waiting) {
-          registration.waiting.postMessage("SKIP_WAITING");
-        }
+        const nudgeWaiting = () => {
+          if (registration.waiting) {
+            registration.waiting.postMessage("SKIP_WAITING");
+          }
+        };
+        nudgeWaiting();
 
         registration.addEventListener("updatefound", () => {
           const installing = registration.installing;
           if (!installing) return;
           installing.addEventListener("statechange", () => {
-            if (installing.state === "installed" && registration.waiting) {
-              registration.waiting.postMessage("SKIP_WAITING");
+            if (installing.state === "installed") {
+              if (registration.waiting) registration.waiting.postMessage("SKIP_WAITING");
+              else installing.postMessage("SKIP_WAITING");
             }
           });
         });
 
         const softUpdate = () => {
-          void registration.update().catch(() => undefined);
+          void registration.update().then(() => nudgeWaiting()).catch(() => undefined);
+          void checkServerBuild();
         };
         softUpdate();
-        const interval = window.setInterval(softUpdate, 60_000);
-        return () => window.clearInterval(interval);
+        const interval = window.setInterval(softUpdate, 30_000);
+
+        const onVisible = () => {
+          if (document.visibilityState === "visible") softUpdate();
+        };
+        document.addEventListener("visibilitychange", onVisible);
+        window.addEventListener("focus", softUpdate);
+        window.addEventListener("online", softUpdate);
+
+        return () => {
+          window.clearInterval(interval);
+          document.removeEventListener("visibilitychange", onVisible);
+          window.removeEventListener("focus", softUpdate);
+          window.removeEventListener("online", softUpdate);
+        };
       } catch {
         return undefined;
       }

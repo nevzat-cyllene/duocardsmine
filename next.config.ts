@@ -30,7 +30,7 @@ const nextConfig: NextConfig = {
     ],
   },
   // Static public/pwa-sw.js is the installable worker (rewrites to /api broke some Android installs).
-  // App freshness still comes from /api/build polling in PwaUpdater.
+  // App freshness: PwaUpdater polls /api/build and reloads on SW controllerchange.
   async headers() {
     return [
       {

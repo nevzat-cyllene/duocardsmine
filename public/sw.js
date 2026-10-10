@@ -1,5 +1,5 @@
 /* Bump CACHE_NAME on every meaningful shell change so old caches are dropped. */
-const CACHE_NAME = "cyllenecards-shell-v23";
+const CACHE_NAME = "cyllenecards-shell-v24";
 
 // Only cache static assets that never redirect. Do NOT precache "/" —
 // authenticated apps redirect / → /login and that breaks SW install.
