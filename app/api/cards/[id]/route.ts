@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { isUnsafeExample, sanitizeExamplePair } from "@/lib/example-safety";
+import { sanitizeCardTextFields } from "@/lib/example-safety";
 import { createClient } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
@@ -9,27 +9,30 @@ async function currentUser() { const supabase = await createClient(); const { da
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params; const { supabase, user } = await currentUser(); if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const body = await request.json() as Record<string, unknown>;
-  let example = body.example;
-  let exampleTranslation = body.example_translation;
-  if (typeof example === "string" && isUnsafeExample(example)) {
-    const target = typeof body.target === "string" ? body.target : "";
-    const gloss = typeof body.translation === "string" ? body.translation : "";
-    const safe = sanitizeExamplePair(example, typeof exampleTranslation === "string" ? exampleTranslation : "", target, gloss);
-    example = safe.english;
-    exampleTranslation = safe.turkish;
-  }
+  const safe = sanitizeCardTextFields({
+    target: typeof body.target === "string" ? body.target : "",
+    translation: typeof body.translation === "string" ? body.translation : null,
+    definition: typeof body.definition === "string" ? body.definition : null,
+    example: typeof body.example === "string" ? body.example : null,
+    example_translation: typeof body.example_translation === "string" ? body.example_translation : null,
+  });
   const allowed = {
-    target: body.target,
-    translation: body.translation,
-    definition: body.definition,
-    example,
-    example_translation: exampleTranslation,
+    target: body.target !== undefined ? safe.target || body.target : undefined,
+    translation: body.translation !== undefined ? safe.translation : undefined,
+    definition: body.definition !== undefined ? safe.definition : undefined,
+    example: body.example !== undefined ? safe.example : undefined,
+    example_translation: body.example_translation !== undefined ? safe.example_translation : undefined,
     notes: body.notes,
     phonetic: body.phonetic,
     image_url: body.image_url,
     part_of_speech: body.part_of_speech,
     usage_note: body.usage_note,
   };
+  // If only example fields sent but target on card is unsafe, still allow example sanitize via safe.* when provided.
+  if (body.target === undefined && body.example !== undefined) {
+    allowed.example = safe.example;
+    allowed.example_translation = safe.example_translation;
+  }
   const cleaned = Object.fromEntries(Object.entries(allowed).filter(([, value]) => value !== undefined));
   const { error } = await supabase.from("cards").update(cleaned).eq("id", id).eq("user_id", user.id);
   if (error) return NextResponse.json({ error: "Card could not be updated." }, { status: 400 });

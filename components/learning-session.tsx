@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   PointerEvent,
-  type ReactNode,
   SyntheticEvent,
   useCallback,
   useEffect,
@@ -26,7 +25,7 @@ import {
   Plus,
   Settings,
 } from "lucide-react";
-import { SpeakButton } from "@/components/speak-button";
+import { CenteredSpeakText } from "@/components/centered-speak-text";
 import {
   WordDetailModal,
   type EnrichedPayload,
@@ -42,6 +41,7 @@ import { useSaveToast } from "@/components/save-toast";
 import { createClient } from "@/lib/supabase/browser";
 import { countToLearn, type PlanId } from "@/lib/plan-limits";
 import { resolvePlan } from "@/lib/premium";
+import { sanitizeCardTextFields } from "@/lib/example-safety";
 import {
   prefetchSpeech,
   speakText,
@@ -84,146 +84,6 @@ function matchesFilter(card: Card, filter: CardFilter) {
   if (filter === "learning") return state === "LEARNING";
   if (filter === "learned") return state === "LEARNED" || state === "KNOWN";
   return true;
-}
-
-/**
- * Shared centered line: text on card axis, speaker 2px left of first letter.
- * Used for target phrase AND example — keep markup identical.
- */
-function CenteredSpeakLine({
-  display,
-  speak,
-  rate,
-  lang,
-  size = 22,
-  textClassName = "font-medium leading-snug text-[#333]",
-  label,
-}: {
-  display: ReactNode;
-  speak: string;
-  rate: number;
-  lang: string;
-  size?: number;
-  textClassName?: string;
-  label?: string;
-}) {
-  return (
-    <div className="w-full px-7">
-      <p
-        className={`relative mx-auto w-fit max-w-full text-center ${textClassName}`}
-        style={{ fontSize: size }}
-      >
-        <span className="absolute top-0 right-full mr-[2px] inline-flex h-[1lh] shrink-0 items-center justify-center text-[#64B5F6]">
-          <SpeakButton text={speak} size={18} rate={rate} lang={lang} label={label} />
-        </span>
-        {display}
-      </p>
-    </div>
-  );
-}
-
-/**
- * First line: speaker + words as one centered flex unit (icon stays 2px left of
- * the first letter). Later lines stay centered on the card axis alone.
- */
-function ExampleLine({
-  example,
-  rate,
-  lang,
-  translation,
-}: {
-  example: string;
-  rate: number;
-  lang: string;
-  translation?: string | null;
-}) {
-  const rowRef = useRef<HTMLDivElement>(null);
-  const probeRef = useRef<HTMLSpanElement>(null);
-  const words0 = example.trim().split(/\s+/).filter(Boolean);
-  const [firstLine, setFirstLine] = useState(() => words0.slice(0, Math.min(5, words0.length)).join(" "));
-  const [restLine, setRestLine] = useState(() =>
-    words0.length > 5 ? words0.slice(5).join(" ") : "",
-  );
-
-  const splitExample = useCallback(() => {
-    const row = rowRef.current;
-    const probe = probeRef.current;
-    const full = example.trim();
-    if (!row || !probe || !full) {
-      setFirstLine(full);
-      setRestLine("");
-      return;
-    }
-
-    const words = full.split(/\s+/).filter(Boolean);
-    if (words.length <= 1) {
-      setFirstLine(full);
-      setRestLine("");
-      return;
-    }
-
-    const speakerReserve = 22;
-    const available = Math.max(40, row.clientWidth - speakerReserve);
-
-    let fit = 0;
-    for (let i = 1; i <= words.length; i += 1) {
-      probe.textContent = words.slice(0, i).join(" ");
-      if (probe.offsetWidth <= available) fit = i;
-      else break;
-    }
-
-    if (fit <= 0) fit = 1;
-    if (fit >= words.length) {
-      setFirstLine(full);
-      setRestLine("");
-      return;
-    }
-
-    setFirstLine(words.slice(0, fit).join(" "));
-    setRestLine(words.slice(fit).join(" "));
-  }, [example]);
-
-  useEffect(() => {
-    splitExample();
-    const row = rowRef.current;
-    if (!row || typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(() => splitExample());
-    ro.observe(row);
-    return () => ro.disconnect();
-  }, [splitExample]);
-
-  return (
-    <div className="w-full">
-      <span
-        ref={probeRef}
-        aria-hidden
-        className="pointer-events-none invisible absolute whitespace-nowrap text-[14.5px] font-medium tracking-[-0.01em]"
-      />
-      <div className="w-full px-7" aria-hidden>
-        <div ref={rowRef} className="mx-auto w-full max-w-[20rem]" />
-      </div>
-      {/* Text on card axis; speaker hangs 2px left. No text-center/max-w-full — those
-          pull the first letter inward when the line is too long and leave a gap. */}
-      <div className="w-full px-7">
-        <p className="relative mx-auto w-fit whitespace-nowrap text-[14.5px] font-medium leading-[1.5] tracking-[-0.01em] text-[#4A4A4A]">
-          <span className="absolute top-0 right-full mr-[2px] inline-flex h-[1lh] shrink-0 items-center justify-center text-[#64B5F6]">
-            <SpeakButton text={example} size={18} rate={rate} lang={lang} label="Cümleyi dinle" />
-          </span>
-          {firstLine}
-        </p>
-      </div>
-      {restLine ? (
-        <p className="mx-auto mt-0.5 max-w-[20rem] px-7 text-center text-[14.5px] font-medium leading-[1.5] tracking-[-0.01em] text-[#4A4A4A]">
-          {restLine}
-        </p>
-      ) : null}
-      {translation ? (
-        <p className="mx-auto mt-1.5 max-w-[20rem] px-7 text-center text-[13px] leading-5 text-[#8A8A8A]">
-          {translation}
-        </p>
-      ) : null}
-    </div>
-  );
 }
 
 function usePhonetic(word: string, stored: string | null, enabled: boolean) {
@@ -272,7 +132,7 @@ function DeckPeek({ depth }: { depth: 1 | 2 }) {
   );
 }
 
-/** Target phrase — same speaker shell as example (CenteredSpeakLine). */
+/** Target phrase — same standard speak shell as examples. */
 function CenteredWord({
   text,
   speakText: speakValue,
@@ -287,12 +147,14 @@ function CenteredWord({
   size?: number;
 }) {
   return (
-    <CenteredSpeakLine
-      display={text}
+    <CenteredSpeakText
+      text={text}
       speak={speakValue || text}
       rate={rate}
       lang={lang}
-      size={size}
+      fontSize={size}
+      preferSingleLine
+      textClassName="font-medium leading-snug text-[#333]"
     />
   );
 }
@@ -464,7 +326,10 @@ export function LearningSession({
   }
 
   const cards = useMemo(
-    () => allCards.filter((card) => matchesFilter(card, options.filter)),
+    () =>
+      allCards
+        .filter((card) => matchesFilter(card, options.filter))
+        .map((card) => ({ ...card, ...sanitizeCardTextFields(card) })),
     [allCards, options.filter]
   );
 
@@ -1055,12 +920,19 @@ export function LearningSession({
                 {/* Natural height — never a side scrollbar; overflow handled by safe-center above */}
                 <div className="w-full">
                   {card.example ? (
-                    <ExampleLine
-                      example={card.example}
+                    <CenteredSpeakText
+                      text={card.example}
                       rate={rate}
                       lang={speakLang}
-                      translation={
-                        showExampleTranslation ? exampleTranslation : null
+                      fontSize={14.5}
+                      textClassName="font-medium leading-[1.5] tracking-[-0.01em] text-[#4A4A4A]"
+                      label="Cümleyi dinle"
+                      footer={
+                        showExampleTranslation && exampleTranslation ? (
+                          <p className="mx-auto mt-1.5 max-w-[20rem] px-7 text-center text-[13px] leading-5 text-[#8A8A8A]">
+                            {exampleTranslation}
+                          </p>
+                        ) : null
                       }
                     />
                   ) : null}

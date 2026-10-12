@@ -1,10 +1,10 @@
 /**
- * Temporary trial: skip login UI and auto-sign-in until the product is ready.
- * Flip `isAuthBypass` to false when you want the sign-in screen back.
+ * Temporary trial: skip login UI and auto-sign-in.
+ * Keep false so /login is shown. Set true only for local demos.
  * Credentials live only in .env.local / Vercel env (never commit passwords).
  */
 export function isAuthBypass() {
-  return true;
+  return false;
 }
 
 export function bypassCredentials() {

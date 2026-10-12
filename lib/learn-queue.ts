@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { isUnsafeExample, sanitizeExamplePair } from "@/lib/example-safety";
+import { cardTextNeedsHeal, sanitizeCardTextFields } from "@/lib/example-safety";
 import { computeStreakStats, DAILY_FIRE_GOAL } from "@/lib/streak";
 import type { LearnCard, LearnProgress, LearnQueuePayload } from "@/lib/learn-types";
 import { fetchAllPages } from "@/lib/supabase/paginate";
@@ -26,18 +26,14 @@ export type RawCard = {
   created_at: string;
 };
 
-function safeCardExample(card: RawCard): Pick<RawCard, "example" | "example_translation"> {
-  const example = (card.example || "").trim();
-  if (!example || (!isUnsafeExample(example) && !isUnsafeExample(card.example_translation || ""))) {
-    return { example: card.example, example_translation: card.example_translation };
-  }
-  const safe = sanitizeExamplePair(
-    example,
-    card.example_translation || "",
-    card.target,
-    card.translation || "",
-  );
-  return { example: safe.english, example_translation: safe.turkish };
+function safeCardFields(card: RawCard) {
+  return sanitizeCardTextFields({
+    target: card.target,
+    translation: card.translation,
+    definition: card.definition,
+    example: card.example,
+    example_translation: card.example_translation,
+  });
 }
 
 export type RawProgress = {
@@ -93,14 +89,14 @@ export function buildLearnQueue(
       const cardProgress: LearnProgress = item
         ? { state: item.state, review_box: item.review_box || 0, due_at: item.due_at }
         : { state: "NEW", review_box: 0, due_at: null };
-      const safeExample = safeCardExample(card);
+      const safe = safeCardFields(card);
       return {
         id: card.id,
-        target: card.target,
-        translation: card.translation,
-        definition: card.definition,
-        example: safeExample.example,
-        example_translation: safeExample.example_translation,
+        target: safe.target,
+        translation: safe.translation,
+        definition: safe.definition ?? card.definition,
+        example: safe.example,
+        example_translation: safe.example_translation,
         phonetic: card.phonetic,
         image_url: card.image_url ?? null,
         synonyms: Array.isArray(card.synonyms) ? card.synonyms.map(String) : [],
@@ -203,20 +199,40 @@ export async function loadLearnQueue(
     resolveStudyLanguage(supabase, userId, preferredStudyLanguage),
   ]);
   const scoped = filterCardsByStudyLanguage(cards, studyLanguage);
-  // Persist classroom-safe rewrites so NSFW examples don't keep resurfacing.
+  // Persist classroom-safe rewrites (target / translation / examples).
   const heals = scoped
     .map((card) => {
-      const safe = safeCardExample(card);
-      if (safe.example === card.example) return null;
-      return { id: card.id, example: safe.example, example_translation: safe.example_translation };
+      const safe = safeCardFields(card);
+      if (!cardTextNeedsHeal(card, safe)) return null;
+      return {
+        id: card.id,
+        target: safe.target,
+        translation: safe.translation,
+        definition: safe.definition ?? card.definition,
+        example: safe.example,
+        example_translation: safe.example_translation,
+      };
     })
-    .filter(Boolean) as Array<{ id: string; example: string | null; example_translation: string | null }>;
+    .filter(Boolean) as Array<{
+    id: string;
+    target: string;
+    translation: string | null;
+    definition: string | null;
+    example: string | null;
+    example_translation: string | null;
+  }>;
   if (heals.length) {
     void Promise.all(
       heals.map((row) =>
         supabase
           .from("cards")
-          .update({ example: row.example, example_translation: row.example_translation })
+          .update({
+            target: row.target,
+            translation: row.translation,
+            definition: row.definition,
+            example: row.example,
+            example_translation: row.example_translation,
+          })
           .eq("id", row.id)
           .eq("user_id", userId),
       ),

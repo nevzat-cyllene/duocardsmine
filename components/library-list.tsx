@@ -46,7 +46,7 @@ export function LibraryList({ cards }: { cards: Card[] }) {
           </div>
           <div className="min-w-0 flex-1">
             <div className="grid grid-cols-[20px_minmax(0,1fr)] items-center gap-x-1">
-              <SpeakButton text={card.target} size={16} stopPropagation className="justify-self-center self-center" />
+              <SpeakButton text={card.target} size={18} stopPropagation className="justify-self-center self-center" />
               <p className="truncate text-[15px] font-bold leading-5 text-[#333]">{card.target}</p>
               <span aria-hidden className="h-0" />
               <p className="truncate text-[14px] font-medium leading-5 text-[#333]">{card.translation || "—"}</p>

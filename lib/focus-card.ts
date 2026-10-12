@@ -1,3 +1,4 @@
+import { sanitizeCardTextFields } from "@/lib/example-safety";
 import type { LearnCard } from "@/lib/learn-types";
 
 const KEY = "wordnest-focus-card";
@@ -6,7 +7,8 @@ const KEY = "wordnest-focus-card";
 export function writeFocusCard(card: LearnCard) {
   if (typeof window === "undefined") return;
   try {
-    window.sessionStorage.setItem(KEY, JSON.stringify(card));
+    const safe = { ...card, ...sanitizeCardTextFields(card) };
+    window.sessionStorage.setItem(KEY, JSON.stringify(safe));
   } catch {
     /* ignore */
   }
@@ -21,7 +23,7 @@ export function takeFocusCard(expectedId?: string | null): LearnCard | null {
     const card = JSON.parse(raw) as LearnCard;
     if (!card?.id || !card.target) return null;
     if (expectedId && card.id !== expectedId) return null;
-    return card;
+    return { ...card, ...sanitizeCardTextFields(card) };
   } catch {
     return null;
   }

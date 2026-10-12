@@ -574,7 +574,7 @@ export function TestSession({ cards }: { cards: PracticeCard[] }) {
                   </p>
                 )}
                 <div className="mt-2 flex gap-3 text-icon-blue">
-                  <SpeakButton text={feedbackSpeak} size={16} />
+                  <SpeakButton text={feedbackSpeak} size={18} />
                   <button type="button" aria-label="Translate" onClick={() => toggleChatTranslation(item.id)} className="transition active:scale-85">
                     <Languages size={16} />
                   </button>

@@ -214,13 +214,13 @@ export function MyCardsPanel({ initialCards, onCardsChange }: { initialCards: Ca
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="grid grid-cols-[20px_minmax(0,1fr)] items-start gap-x-1">
-                      <SpeakButton text={card.target} size={16} className="mt-[0.15em] justify-self-center self-start" />
+                      <SpeakButton text={card.target} size={18} className="mt-[0.15em] justify-self-center self-start" />
                       <p className="truncate text-[15px] font-bold leading-5 text-[#222]">{card.target}</p>
                       <span aria-hidden className="h-0" />
                       <p className="truncate text-[14px] font-medium leading-5 text-[#333]">{card.translation || "—"}</p>
                       {card.example ? (
                         <>
-                          <SpeakButton text={card.example} size={14} className="mt-[0.2em] justify-self-center self-start" label="Play example" />
+                          <SpeakButton text={card.example} size={18} className="mt-[0.2em] justify-self-center self-start" label="Play example" />
                           <p className="prose-sentence line-clamp-3 text-[14px] leading-[1.5] text-[#9E9E9E]">{card.example}</p>
                         </>
                       ) : null}

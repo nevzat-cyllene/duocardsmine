@@ -351,7 +351,7 @@ export function WordDetailModal({
                 {examples.length > 0 ? (
                   examples.map((example) => (
                     <div key={example.english} className="speak-prose">
-                      <SpeakButton text={example.english} size={16} />
+                      <SpeakButton text={example.english} size={18} />
                       <div className="min-w-0 flex-1">
                         <p className="speak-prose-text example-dotted text-[13px] leading-5 text-[#555]">{example.english}</p>
                         {pane === "native" && example.turkish ? (
