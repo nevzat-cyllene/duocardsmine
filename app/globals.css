@@ -198,13 +198,14 @@ button, input, textarea { font: inherit; }
     grid-column: 1;
     grid-row: 1;
     width: 1.5em;
-    height: 1.5em;
-    /* Nudge up so icon sits on the first-line cap height, not mid-leading. */
-    margin: -0.12em 0 0;
+    /* Center icon on the first line box (2nd-letter midline), not the full wrap. */
+    height: 1lh;
+    margin: 0;
     padding: 0;
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    align-self: start;
   }
   .speak-prose-text {
     grid-column: 2;

@@ -194,14 +194,16 @@ function ExampleLine({
         ref={rowRef}
         className="mx-auto grid max-w-[22rem] grid-cols-[auto_minmax(0,1fr)] items-start gap-x-1.5 text-[14.5px]"
       >
-        <SpeakButton
-          text={example}
-          size={18}
-          className="-mt-[0.1em] justify-self-center self-start text-[#64B5F6]"
-          label="Cümleyi dinle"
-          rate={rate}
-          lang={lang}
-        />
+        <span className="inline-flex h-[1lh] items-center justify-center justify-self-center self-start text-[#64B5F6]">
+          <SpeakButton
+            text={example}
+            size={18}
+            className="text-[#64B5F6]"
+            label="Cümleyi dinle"
+            rate={rate}
+            lang={lang}
+          />
+        </span>
         <p className="min-w-0 text-left text-[14.5px] font-medium leading-[1.5] tracking-[-0.01em] text-[#4A4A4A]">
           <HighlightedText text={firstLine} target={target} />
         </p>
@@ -294,13 +296,15 @@ function CenteredWord({
         className="mx-auto grid w-full max-w-full grid-cols-[auto_minmax(0,1fr)] items-start gap-x-1.5 px-1"
         style={{ fontSize: size }}
       >
-        <SpeakButton
-          text={speakValue || text}
-          size={18}
-          rate={rate}
-          lang={lang}
-          className="-mt-[0.1em] justify-self-center self-start text-[#64B5F6]"
-        />
+        <span className="inline-flex h-[1lh] items-center justify-center justify-self-center self-start text-[#64B5F6]">
+          <SpeakButton
+            text={speakValue || text}
+            size={18}
+            rate={rate}
+            lang={lang}
+            className="text-[#64B5F6]"
+          />
+        </span>
         <p className="min-w-0 break-words text-left font-medium leading-snug text-[#333]">
           {text}
         </p>
