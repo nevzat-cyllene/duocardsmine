@@ -23,7 +23,8 @@ import {
 import { prefetchSpeechQueue, speakText, unlockSpeech } from "@/lib/speech";
 import { appLangToSpeechLang } from "@/lib/speech-lang";
 
-const HOLD_MS = 520;
+/** Hold for in-place morph + reading time. Speak once only. */
+const REVEAL_MS = 3800;
 const WRONG_MS = 380;
 const HINTS_PER_WORD = 1;
 
@@ -191,9 +192,10 @@ export function FillSession({ cards }: { cards: PracticeCard[] }) {
     nextFillSlotIndex(initial[0]?.puzzle.slots ?? [], emptyPlacements(initial[0]?.puzzle.slots ?? [])),
   );
   const [hintsLeft, setHintsLeft] = useState(HINTS_PER_WORD);
-  const [status, setStatus] = useState<"play" | "correct" | "wrong">("play");
+  const [status, setStatus] = useState<"play" | "reveal" | "wrong">("play");
   const [locked, setLocked] = useState(false);
   const [solvedCount, setSolvedCount] = useState(0);
+  const revealTimers = useRef<number[]>([]);
 
   const total = round.length;
   const current = round[index];
@@ -205,8 +207,14 @@ export function FillSession({ cards }: { cards: PracticeCard[] }) {
     speakText(text, { lang: speechLang, force: true });
   }
 
+  function clearRevealTimers() {
+    for (const id of revealTimers.current) window.clearTimeout(id);
+    revealTimers.current = [];
+  }
+
   function loadItem(item: RoundItem | undefined) {
     if (!item) return;
+    clearRevealTimers();
     const { puzzle } = item;
     const nextPlacements = emptyPlacements(puzzle.slots);
     setSlots(puzzle.slots);
@@ -232,6 +240,7 @@ export function FillSession({ cards }: { cards: PracticeCard[] }) {
   useEffect(() => {
     const texts = initial.map((r) => r.card.target).filter(Boolean);
     if (texts.length) void prefetchSpeechQueue(texts, { lang: speechLang });
+    return () => clearRevealTimers();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -289,19 +298,22 @@ export function FillSession({ cards }: { cards: PracticeCard[] }) {
     setLocked(true);
     if (ok) {
       playCorrect();
-      setStatus("correct");
+      setStatus("reveal");
       speakWord(current.card.target);
-      window.setTimeout(() => {
-        const nextSolved = solvedCount + 1;
-        setSolvedCount(nextSolved);
-        if (nextSolved >= total) {
-          setLocked(false);
-          return;
-        }
-        const nextIndex = index + 1;
-        setIndex(nextIndex);
-        loadItem(round[nextIndex]);
-      }, HOLD_MS);
+      clearRevealTimers();
+      revealTimers.current.push(
+        window.setTimeout(() => {
+          const nextSolved = solvedCount + 1;
+          setSolvedCount(nextSolved);
+          if (nextSolved >= total) {
+            setLocked(false);
+            return;
+          }
+          const nextIndex = index + 1;
+          setIndex(nextIndex);
+          loadItem(round[nextIndex]);
+        }, REVEAL_MS),
+      );
       return;
     }
     playWrong();
@@ -348,8 +360,8 @@ export function FillSession({ cards }: { cards: PracticeCard[] }) {
   if (!total) {
     return (
       <div className="space-y-5 text-center">
-        <Link href="/practice" className="flex items-center gap-2 text-left text-sm text-muted">
-          <ArrowLeft size={18} /> {t(language, "practice")}
+        <Link href="/games" className="flex items-center gap-2 text-left text-sm text-muted">
+          <ArrowLeft size={18} /> {t(language, "games")}
         </Link>
         <div className="rounded-[16px] bg-white px-6 py-12 shadow-soft">
           <h1 className="text-2xl font-bold">FILL</h1>
@@ -364,14 +376,26 @@ export function FillSession({ cards }: { cards: PracticeCard[] }) {
 
   const progress = Math.min(1, solvedCount / total);
   const clue = (current?.card.translation || "").trim();
+  const revealing = status === "reveal";
 
   return (
     <div
-      className="mx-auto flex h-[calc(100dvh-5.5rem)] max-h-[calc(100dvh-5.5rem)] max-w-md flex-col overflow-hidden"
+      className="relative mx-auto flex h-[calc(100dvh-5.5rem)] max-h-[calc(100dvh-5.5rem)] max-w-md flex-col overflow-hidden"
       style={{ background: UI.bg }}
     >
-      <header className="-mx-3 mb-1.5 flex shrink-0 items-center justify-between bg-white px-3 py-2.5 shadow-sm">
-        <Link href="/practice" aria-label={t(language, "back")} className="text-[#555]">
+      {revealing ? (
+        <div
+          className="fill-reveal-wash pointer-events-none absolute inset-0 z-0"
+          style={{
+            background:
+              "radial-gradient(ellipse 80% 55% at 50% 38%, rgba(16, 185, 129, 0.14), transparent 70%), radial-gradient(ellipse 70% 50% at 50% 58%, rgba(8, 145, 178, 0.1), transparent 65%)",
+          }}
+          aria-hidden
+        />
+      ) : null}
+
+      <header className="relative z-[1] -mx-3 mb-1.5 flex shrink-0 items-center justify-between bg-white px-3 py-2.5 shadow-sm">
+        <Link href="/games" aria-label={t(language, "back")} className="text-[#555]">
           <ArrowLeft size={22} />
         </Link>
         <div className="flex items-center gap-2">
@@ -385,13 +409,13 @@ export function FillSession({ cards }: { cards: PracticeCard[] }) {
         </button>
       </header>
 
-      <div className="mb-2 flex shrink-0 items-center justify-between gap-3 px-1">
+      <div className="relative z-[1] mb-2 flex shrink-0 items-center justify-between gap-3 px-1">
         <div className="min-w-0 flex-1">
           <div className="mb-1 flex items-center justify-between text-[12px] text-muted">
             <span>
               {t(language, "fill")} · {solvedCount}/{total}
             </span>
-            <button type="button" onClick={restart} className="font-medium text-accent">
+            <button type="button" onClick={restart} className="font-medium text-accent" disabled={revealing}>
               {t(language, "newRound")}
             </button>
           </div>
@@ -408,7 +432,7 @@ export function FillSession({ cards }: { cards: PracticeCard[] }) {
       </div>
 
       {done ? (
-        <div className="flex flex-1 flex-col items-center justify-center text-center">
+        <div className="relative z-[1] flex flex-1 flex-col items-center justify-center text-center">
           <div className="rounded-[20px] bg-white px-8 py-10 shadow-[0_10px_40px_rgba(15,23,42,0.08)]">
             <p className="text-[22px] font-bold text-[#333]">{t(language, "fillAllDone")}</p>
             <p className="mt-2 text-sm text-muted">{t(language, "fillNewRoundHint")}</p>
@@ -416,38 +440,70 @@ export function FillSession({ cards }: { cards: PracticeCard[] }) {
               {t(language, "playAgain")}
             </button>
           </div>
-          <Link href="/practice" className="mt-5 text-sm font-medium text-muted">
-            {t(language, "practice")}
+          <Link href="/games" className="mt-5 text-sm font-medium text-muted">
+            {t(language, "games")}
           </Link>
         </div>
       ) : (
-        <div className="flex min-h-0 flex-1 flex-col">
-          {/* Clue */}
-          <div className="shrink-0 rounded-[18px] bg-white px-5 py-5 shadow-[0_4px_18px_rgba(15,23,42,0.06)]">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#94A3B8]">
-              {t(language, "fillMeaning")}
-            </p>
-            <p className="mt-2 text-[22px] font-semibold leading-snug tracking-[-0.02em] text-[#1E293B]">
-              {clue}
-            </p>
-          </div>
-
-          {/* Slots */}
+        <div className="relative z-[1] flex min-h-0 flex-1 flex-col">
+          {/* Clue → evolves into learned meta (same box, no remount of letters) */}
           <div
             className={[
-              "mt-5 flex min-h-[72px] flex-wrap content-center items-center justify-center gap-1.5 px-1 transition-colors",
+              "shrink-0 rounded-[18px] bg-white px-5 shadow-[0_4px_18px_rgba(15,23,42,0.06)] transition-all duration-500",
+              revealing ? "border border-[rgba(16,185,129,0.28)] py-4 text-center" : "py-5",
+            ].join(" ")}
+          >
+            {revealing ? (
+              <div className="fill-reveal-meta">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#10B981]">
+                  {t(language, "fillLearned")}
+                </p>
+                {clue ? (
+                  <p className="mt-2 text-[15px] font-medium leading-snug text-[#64748B]">{clue}</p>
+                ) : null}
+              </div>
+            ) : (
+              <>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#94A3B8]">
+                  {t(language, "fillMeaning")}
+                </p>
+                <p className="mt-2 text-[22px] font-semibold leading-snug tracking-[-0.02em] text-[#1E293B]">
+                  {clue}
+                </p>
+              </>
+            )}
+          </div>
+
+          {/* Same slot nodes — morph into the final word look */}
+          <div
+            className={[
+              "mt-5 flex min-h-[72px] flex-wrap content-center items-center justify-center px-1",
+              revealing ? "fill-slots-reveal gap-0.5" : "gap-1.5",
               status === "wrong" ? "animate-[shake_0.28s_ease-in-out]" : "",
             ].join(" ")}
+            aria-live={revealing ? "polite" : undefined}
           >
             {slots.map((slot, i) => {
               if (slot.kind === "space") {
-                return <span key={`sp-${i}`} className="w-3" aria-hidden />;
+                return (
+                  <span
+                    key={`sp-${i}`}
+                    className={revealing ? "inline-block w-[0.35em]" : "w-3"}
+                    aria-hidden
+                  />
+                );
               }
               if (slot.kind === "punct") {
                 return (
                   <span
                     key={`pu-${i}`}
-                    className="flex h-11 w-6 items-end justify-center pb-2 text-[18px] font-semibold text-[#64748B]"
+                    className={[
+                      "fill-slot-tile flex items-end justify-center font-semibold text-[#64748B]",
+                      revealing
+                        ? "h-11 pb-1 text-[36px] text-[#0F172A] sm:text-[40px]"
+                        : "h-11 w-6 pb-2 text-[18px]",
+                    ].join(" ")}
+                    style={revealing ? { transitionDelay: `${i * 28}ms` } : undefined}
                   >
                     {slot.char}
                   </span>
@@ -465,10 +521,11 @@ export function FillSession({ cards }: { cards: PracticeCard[] }) {
               let color = UI.ink;
               let shadow = "none";
 
-              if (status === "correct") {
-                bg = UI.correctBg;
-                border = UI.correctBorder;
-                color = UI.correctText;
+              if (revealing) {
+                bg = "transparent";
+                border = "transparent";
+                color = "#0F172A";
+                shadow = "none";
               } else if (status === "wrong" && !isRevealed) {
                 bg = UI.wrongBg;
                 border = UI.wrongBorder;
@@ -491,9 +548,20 @@ export function FillSession({ cards }: { cards: PracticeCard[] }) {
                   key={`sl-${i}`}
                   type="button"
                   onClick={() => clearSlot(i)}
-                  disabled={locked || isRevealed}
-                  className="flex h-11 w-9 items-center justify-center rounded-[12px] border text-[18px] font-bold transition-[transform,box-shadow,background-color,border-color] duration-150 active:scale-[.96] disabled:cursor-default sm:w-10"
-                  style={{ background: bg, borderColor: border, color, boxShadow: shadow }}
+                  disabled={locked || isRevealed || revealing}
+                  className={[
+                    "fill-slot-tile flex items-center justify-center border font-bold disabled:cursor-default",
+                    revealing
+                      ? ""
+                      : "h-11 w-9 rounded-[12px] text-[18px] active:scale-[.96] sm:w-10",
+                  ].join(" ")}
+                  style={{
+                    background: bg,
+                    borderColor: border,
+                    color,
+                    boxShadow: shadow,
+                    transitionDelay: revealing ? `${i * 28}ms` : undefined,
+                  }}
                   aria-label={shown || t(language, "fillEmptySlot")}
                 >
                   <span className={shown ? "" : "opacity-25"}>{shown || "·"}</span>
@@ -502,19 +570,20 @@ export function FillSession({ cards }: { cards: PracticeCard[] }) {
             })}
           </div>
 
-          {status === "correct" && (
-            <p className="mt-3 text-center text-[13px] font-semibold text-[#059669]">
-              {t(language, "fillCorrect")}
-            </p>
-          )}
           {status === "wrong" && (
             <p className="mt-3 text-center text-[13px] font-semibold text-[#DC2626]">
               {t(language, "fillWrong")}
             </p>
           )}
 
-          {/* Letter bank */}
-          <div className="mt-auto flex flex-col gap-3 pb-2 pt-6">
+          {/* Letter bank — fades away on reveal, no remount of word */}
+          <div
+            className={[
+              "mt-auto flex flex-col gap-3 pb-2 pt-6 transition-all duration-500",
+              revealing ? "pointer-events-none translate-y-2 opacity-0" : "opacity-100",
+            ].join(" ")}
+            aria-hidden={revealing}
+          >
             <div className="flex flex-wrap justify-center gap-2">
               {tiles.map((tile) => (
                 <button

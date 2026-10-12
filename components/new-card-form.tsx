@@ -16,6 +16,7 @@ import { t } from "@/lib/i18n";
 import { appLanguageLabel } from "@/lib/language-labels";
 import type { EnrichedWord } from "@/lib/ai/schemas";
 import type { AppLanguage } from "@/components/language-provider";
+import { sanitizeExamplePair } from "@/lib/example-safety";
 
 /** Empty [] brackets are ignored; text inside brackets makes the card unique ("bank [river]"). */
 export function normalizeTarget(value: string) {
@@ -278,7 +279,11 @@ export function NewCardForm() {
         throw new Error(t(language, "wordAlreadyInCards"));
       }
       const match = enriched?.examples.find((item) => item.english === sentence.trim());
-      const exampleTranslation = match?.turkish || null;
+      const rawExample = sentence.trim();
+      const rawExampleTr = match?.turkish || "";
+      const safeExample = rawExample
+        ? sanitizeExamplePair(rawExample, rawExampleTr, trimmed, translation.trim())
+        : { english: "", turkish: "" };
       let imageUrl: string | null = null;
       if (trimmed && !isLongPhrase(trimmed) && enriched?.imageScene) {
         imageUrl = await resolveCardImage(trimmed, enriched.imageScene, enriched.definition);
@@ -292,8 +297,8 @@ export function NewCardForm() {
         study_language: studyLanguage,
         translation: translation.trim() || null,
         definition: enriched?.definition || null,
-        example: sentence.trim() || null,
-        example_translation: exampleTranslation,
+        example: safeExample.english || null,
+        example_translation: safeExample.turkish || null,
         part_of_speech: enriched?.partOfSpeech || null,
         phonetic: enriched?.phonetic || null,
         synonyms: enriched?.synonyms || [],

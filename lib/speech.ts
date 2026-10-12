@@ -14,8 +14,8 @@ let audioUnlocked = false;
 const audioUrlCache = new Map<string, string>();
 const inflight = new Map<string, Promise<string | null>>();
 const MAX_AUDIO_CACHE = 80;
-const SPEECH_VERSION = "v20-edge-vercel";
-const FETCH_TIMEOUT_MS = 28_000;
+const SPEECH_VERSION = "v22-python-oneshot";
+const FETCH_TIMEOUT_MS = 14_000;
 const SILENT_WAV =
   "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
 

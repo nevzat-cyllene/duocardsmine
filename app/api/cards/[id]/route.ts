@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isUnsafeExample, sanitizeExamplePair } from "@/lib/example-safety";
 import { createClient } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
@@ -8,12 +9,21 @@ async function currentUser() { const supabase = await createClient(); const { da
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params; const { supabase, user } = await currentUser(); if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const body = await request.json() as Record<string, unknown>;
+  let example = body.example;
+  let exampleTranslation = body.example_translation;
+  if (typeof example === "string" && isUnsafeExample(example)) {
+    const target = typeof body.target === "string" ? body.target : "";
+    const gloss = typeof body.translation === "string" ? body.translation : "";
+    const safe = sanitizeExamplePair(example, typeof exampleTranslation === "string" ? exampleTranslation : "", target, gloss);
+    example = safe.english;
+    exampleTranslation = safe.turkish;
+  }
   const allowed = {
     target: body.target,
     translation: body.translation,
     definition: body.definition,
-    example: body.example,
-    example_translation: body.example_translation,
+    example,
+    example_translation: exampleTranslation,
     notes: body.notes,
     phonetic: body.phonetic,
     image_url: body.image_url,

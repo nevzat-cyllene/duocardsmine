@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { BookOpen, Coffee, Headphones, ListChecks, MessageCircle, Mic, PenLine, RotateCcw, Shuffle, Type } from "lucide-react";
+import { BookOpen, Coffee, Headphones, ListChecks, MessageCircle, Mic, PenLine, RotateCcw } from "lucide-react";
 import { useLanguage } from "@/components/language-provider";
 import { t, type MessageKey } from "@/lib/i18n";
 
@@ -14,8 +14,6 @@ const modes: Array<{ title: string; blurbKey: MessageKey; icon: typeof MessageCi
   { title: "TEST", blurbKey: "practiceTest", icon: ListChecks },
   { title: "COMPREHENSION", blurbKey: "practiceComprehension", icon: BookOpen },
   { title: "ROLEPLAY", blurbKey: "practiceRoleplay", icon: Coffee },
-  { title: "MATCH", blurbKey: "practiceMatch", icon: Shuffle },
-  { title: "FILL", blurbKey: "practiceFill", icon: Type },
   { title: "MISTAKES", blurbKey: "practiceMistakes", icon: RotateCcw },
   { title: "SENTENCE BUILDER", blurbKey: "practiceSentenceBuilder", icon: PenLine },
 ];
@@ -26,8 +24,6 @@ export default function PracticePage() {
 
   useEffect(() => {
     router.prefetch("/practice/test");
-    router.prefetch("/practice/match");
-    router.prefetch("/practice/fill");
     router.prefetch("/practice/ask");
     router.prefetch("/practice/listen");
     router.prefetch("/practice/speak");

@@ -1,5 +1,6 @@
+import { ChildProcessWithoutNullStreams, spawn } from "child_process";
+import path from "path";
 import { NextResponse } from "next/server";
-import { Communicate } from "edge-tts-universal";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -35,16 +36,50 @@ function resolveKuSpeaker(raw: string | null) {
   return KU_ALLOWED.has(KU_SPEAKER_DEFAULT) ? KU_SPEAKER_DEFAULT : "kurmanji_6";
 }
 
-const audioCache = new Map<string, { bytes: Buffer; at: number; contentType: string }>();
-const pending = new Map<string, Promise<{ bytes: Buffer; contentType: string }>>();
-/** One in-flight Edge stream per voice — concurrent streams can corrupt audio. */
-const voiceQueues = new Map<string, Promise<unknown>>();
+type WorkerState = {
+  child: ChildProcessWithoutNullStreams;
+  ready: boolean;
+  busy: boolean;
+  buffer: Buffer;
+  waitLen: number | null;
+  pending: {
+    resolve: (bytes: Buffer) => void;
+    reject: (error: Error) => void;
+    timer: ReturnType<typeof setTimeout>;
+  } | null;
+  readyWaiters: Array<() => void>;
+};
+
+type SpeechGlobals = {
+  __duocardsAudioCache?: Map<string, { bytes: Buffer; at: number; contentType: string }>;
+  __duocardsSpeechPending?: Map<
+    string,
+    Promise<{ bytes: Buffer; contentType: string; engine?: string; ms?: number }>
+  >;
+  __duocardsEdgeWorker?: WorkerState | null;
+  __duocardsEdgeWorkerChain?: Promise<unknown>;
+  __duocardsEdgeWarmed?: boolean;
+};
+
+const g = globalThis as typeof globalThis & SpeechGlobals;
+const audioCache = g.__duocardsAudioCache ?? (g.__duocardsAudioCache = new Map());
+const pending = g.__duocardsSpeechPending ?? (g.__duocardsSpeechPending = new Map());
+if (!g.__duocardsEdgeWorkerChain) g.__duocardsEdgeWorkerChain = Promise.resolve();
+
 const CACHE_TTL_MS = 1000 * 60 * 60 * 6;
 const MAX_ENTRIES = 80;
-/** Prefer partial audio over stacked retries — long queues were ~25s/clip. */
-const SYNTH_TIMEOUT_MS = 8_000;
+const SYNTH_TIMEOUT_MS = 10_000;
 const KU_SYNTH_TIMEOUT_MS = 18_000;
 const MIN_AUDIO_BYTES = 600;
+const PYTHON_WORKER = path.join(process.cwd(), "scripts", "edge-tts-worker.py");
+const PYTHON_ONESHOT = path.join(process.cwd(), "scripts", "edge-tts-synth.py");
+
+function pythonCommand(): { cmd: string; prefix: string[] } {
+  const override = (process.env.EDGE_TTS_PYTHON || process.env.PYTHON || "").trim();
+  if (override) return { cmd: override, prefix: [] };
+  if (process.platform === "win32") return { cmd: "py", prefix: ["-3"] };
+  return { cmd: "python3", prefix: [] };
+}
 
 function withTimeout<T>(work: Promise<T>, ms: number, label: string): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -71,20 +106,6 @@ function remember(key: string, bytes: Buffer, contentType: string) {
   }
 }
 
-function enqueueVoice<T>(voice: string, work: () => Promise<T>): Promise<T> {
-  const prev = voiceQueues.get(voice) ?? Promise.resolve();
-  const run = prev.then(work, work);
-  voiceQueues.set(
-    voice,
-    run.then(
-      () => undefined,
-      () => undefined,
-    ),
-  );
-  return run;
-}
-
-/** Map client playback intent into Edge SSML rate (avoid HTMLAudio playbackRate stretch). */
 function resolveEdgeRate(raw: string | null): string {
   const value = (raw || "").trim();
   if (!value) return "-8%";
@@ -110,36 +131,188 @@ function resolveVoiceKey(searchParams: URLSearchParams): VoiceKey | "KU" {
   return "US";
 }
 
-/** Stream Andrew/Ahmet — if Microsoft stalls on close, keep audio already received. */
-async function synthesizeOnce(text: string, voice: string, rate: string): Promise<Buffer> {
-  const communicate = new Communicate(text, { voice, rate });
-  const chunks: Buffer[] = [];
-  const streamWork = (async () => {
-    for await (const chunk of communicate.stream()) {
-      if (chunk.type === "audio" && chunk.data) {
-        chunks.push(Buffer.from(chunk.data));
-      }
-    }
-  })();
-
+function killWorker(reason?: string) {
+  const state = g.__duocardsEdgeWorker ?? null;
+  g.__duocardsEdgeWorker = null;
+  g.__duocardsEdgeWarmed = false;
+  if (!state) return;
+  for (const wake of state.readyWaiters.splice(0)) wake();
+  if (state.pending) {
+    clearTimeout(state.pending.timer);
+    state.pending.reject(new Error(reason || "TTS worker died"));
+    state.pending = null;
+  }
   try {
-    await withTimeout(streamWork, SYNTH_TIMEOUT_MS, "TTS");
-  } catch (error) {
-    const partial = Buffer.concat(chunks);
-    if (partial.length >= MIN_AUDIO_BYTES) return partial;
-    throw error;
+    state.child.kill("SIGKILL");
+  } catch {
+    /* ignore */
+  }
+}
+
+function ensureWorker(): WorkerState {
+  const existing = g.__duocardsEdgeWorker;
+  if (existing && existing.child.exitCode === null && !existing.child.killed) {
+    return existing;
   }
 
-  const audio = Buffer.concat(chunks);
-  if (audio.length < MIN_AUDIO_BYTES) throw new Error("Empty/short audio");
-  return audio;
+  const { cmd, prefix } = pythonCommand();
+  const child = spawn(cmd, [...prefix, "-u", PYTHON_WORKER], {
+    windowsHide: true,
+    stdio: ["pipe", "pipe", "pipe"],
+    env: { ...process.env, PYTHONUNBUFFERED: "1" },
+  });
+
+  const state: WorkerState = {
+    child,
+    ready: false,
+    busy: false,
+    buffer: Buffer.alloc(0),
+    waitLen: null,
+    pending: null,
+    readyWaiters: [],
+  };
+
+  const markReady = () => {
+    if (state.ready) return;
+    state.ready = true;
+    for (const wake of state.readyWaiters.splice(0)) wake();
+  };
+
+  child.stdout.on("data", (chunk: Buffer) => {
+    state.buffer = Buffer.concat([state.buffer, Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)]);
+    while (true) {
+      if (state.waitLen === null) {
+        if (state.buffer.length < 4) return;
+        state.waitLen = state.buffer.readUInt32BE(0);
+        state.buffer = state.buffer.subarray(4);
+      }
+      if (state.buffer.length < state.waitLen) return;
+      const audio = state.buffer.subarray(0, state.waitLen);
+      state.buffer = state.buffer.subarray(state.waitLen);
+      state.waitLen = null;
+      const req = state.pending;
+      state.pending = null;
+      state.busy = false;
+      if (!req) continue;
+      clearTimeout(req.timer);
+      if (audio.length >= MIN_AUDIO_BYTES) req.resolve(audio);
+      else req.reject(new Error("TTS worker empty audio"));
+    }
+  });
+
+  child.stderr.on("data", (chunk: Buffer) => {
+    const msg = (Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)).toString("utf8");
+    if (msg.trim()) console.error("[edge-tts-worker]", msg.trim().slice(0, 180));
+    if (/\bREADY\b/.test(msg)) markReady();
+  });
+
+  child.on("error", (error) => killWorker(error.message));
+  child.on("close", () => {
+    if (g.__duocardsEdgeWorker === state) killWorker("TTS worker closed");
+  });
+
+  g.__duocardsEdgeWorker = state;
+  return state;
 }
 
-async function synthesize(text: string, voice: string, rate: string): Promise<Buffer> {
-  return enqueueVoice(voice, async () => synthesizeOnce(text, voice, rate));
+function waitReady(state: WorkerState, ms = 15_000): Promise<void> {
+  if (state.ready) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("TTS worker not ready")), ms);
+    state.readyWaiters.push(() => {
+      clearTimeout(timer);
+      resolve();
+    });
+  });
 }
 
-/** Kurmanji Latin via kurdishtts.com (Edge has no ku voice). */
+function synthesizeViaWorker(text: string, voice: string, rate: string): Promise<Buffer> {
+  const run = async () => {
+    const state = ensureWorker();
+    await waitReady(state);
+    if (state.busy || state.pending) throw new Error("TTS worker busy");
+    return new Promise<Buffer>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        killWorker("TTS worker timeout");
+        reject(new Error("TTS worker timeout"));
+      }, SYNTH_TIMEOUT_MS);
+      state.busy = true;
+      state.pending = { resolve, reject, timer };
+      state.buffer = Buffer.alloc(0);
+      state.waitLen = null;
+      try {
+        state.child.stdin.write(`${JSON.stringify({ text, voice, rate })}\n`);
+      } catch (error) {
+        clearTimeout(timer);
+        state.pending = null;
+        state.busy = false;
+        killWorker("TTS worker write failed");
+        reject(error instanceof Error ? error : new Error(String(error)));
+      }
+    });
+  };
+
+  const job = (g.__duocardsEdgeWorkerChain ?? Promise.resolve()).then(run, run);
+  g.__duocardsEdgeWorkerChain = job.then(
+    () => undefined,
+    () => undefined,
+  );
+  return job;
+}
+
+function synthesizeViaOneshot(text: string, voice: string, rate: string): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const { cmd, prefix } = pythonCommand();
+    const child = spawn(cmd, [...prefix, "-u", PYTHON_ONESHOT, text, voice, rate], {
+      windowsHide: true,
+      stdio: ["ignore", "pipe", "pipe"],
+      env: { ...process.env, PYTHONUNBUFFERED: "1" },
+    });
+    const chunks: Buffer[] = [];
+    const errChunks: Buffer[] = [];
+    const timer = setTimeout(() => {
+      child.kill("SIGKILL");
+      reject(new Error("TTS python timeout"));
+    }, SYNTH_TIMEOUT_MS);
+
+    child.stdout.on("data", (chunk: Buffer) => {
+      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+    });
+    child.stderr.on("data", (chunk: Buffer) => {
+      errChunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+    });
+    child.on("error", (error) => {
+      clearTimeout(timer);
+      reject(error);
+    });
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      const audio = Buffer.concat(chunks);
+      if (code === 0 && audio.length >= MIN_AUDIO_BYTES) {
+        resolve(audio);
+        return;
+      }
+      const detail = Buffer.concat(errChunks).toString("utf8").trim().slice(0, 160);
+      reject(new Error(detail || `TTS python exit ${code ?? "?"}`));
+    });
+  });
+}
+
+async function synthesize(
+  text: string,
+  voice: string,
+  rate: string,
+): Promise<{ bytes: Buffer; engine: string }> {
+  try {
+    const bytes = await synthesizeViaWorker(text, voice, rate);
+    return { bytes, engine: "worker" };
+  } catch (error) {
+    console.error("[speech] worker failed, oneshot", error);
+    const bytes = await synthesizeViaOneshot(text, voice, rate);
+    return { bytes, engine: "oneshot" };
+  }
+}
+
 async function synthesizeKurmanji(
   text: string,
   rateRaw: string | null,
@@ -186,7 +359,12 @@ async function synthesizeKurmanji(
   return audio;
 }
 
-function audioResponse(bytes: Buffer, contentType: string, cacheState: "hit" | "miss" | "shared") {
+function audioResponse(
+  bytes: Buffer,
+  contentType: string,
+  cacheState: "hit" | "miss" | "shared",
+  meta?: { engine?: string; ms?: number },
+) {
   return new NextResponse(new Uint8Array(bytes), {
     status: 200,
     headers: {
@@ -194,9 +372,21 @@ function audioResponse(bytes: Buffer, contentType: string, cacheState: "hit" | "
       "Content-Length": String(bytes.length),
       "Cache-Control": "public, max-age=2592000, immutable",
       "X-Speech-Cache": cacheState,
+      ...(meta?.engine ? { "X-Speech-Engine": meta.engine } : {}),
+      ...(typeof meta?.ms === "number" ? { "X-Speech-Ms": String(meta.ms) } : {}),
     },
   });
 }
+
+function warmWorker() {
+  if (g.__duocardsEdgeWarmed) return;
+  g.__duocardsEdgeWarmed = true;
+  void synthesizeViaWorker("hi", VOICES.US, "-8%").catch(() => {
+    g.__duocardsEdgeWarmed = false;
+  });
+}
+
+warmWorker();
 
 export async function GET(request: Request) {
   try {
@@ -216,28 +406,40 @@ export async function GET(request: Request) {
 
     const cached = audioCache.get(cacheKey);
     if (cached && Date.now() - cached.at < CACHE_TTL_MS) {
-      return audioResponse(cached.bytes, cached.contentType, "hit");
+      return audioResponse(cached.bytes, cached.contentType, "hit", { engine: "cache" });
     }
 
     const existing = pending.get(cacheKey);
     if (existing) {
       const shared = await existing;
-      return audioResponse(shared.bytes, shared.contentType, "shared");
+      return audioResponse(shared.bytes, shared.contentType, "shared", {
+        engine: shared.engine,
+        ms: shared.ms,
+      });
     }
 
     const work = (async () => {
-      const bytes =
-        voiceKey === "KU"
-          ? await synthesizeKurmanji(text, rateParam, kuSpeaker)
-          : await synthesize(text, VOICES[voiceKey], rate);
-      const payload = { bytes, contentType };
+      const started = Date.now();
+      let bytes: Buffer;
+      let engine = "ku";
+      if (voiceKey === "KU") {
+        bytes = await synthesizeKurmanji(text, rateParam, kuSpeaker);
+      } else {
+        const synth = await synthesize(text, VOICES[voiceKey], rate);
+        bytes = synth.bytes;
+        engine = synth.engine;
+      }
+      const payload = { bytes, contentType, engine, ms: Date.now() - started };
       remember(cacheKey, bytes, contentType);
       return payload;
     })().finally(() => pending.delete(cacheKey));
 
     pending.set(cacheKey, work);
     const result = await work;
-    return audioResponse(result.bytes, result.contentType, "miss");
+    return audioResponse(result.bytes, result.contentType, "miss", {
+      engine: result.engine,
+      ms: result.ms,
+    });
   } catch (error) {
     if (error instanceof QuotaError || (error instanceof Error && error.message === "QUOTA_EXCEEDED")) {
       return NextResponse.json(

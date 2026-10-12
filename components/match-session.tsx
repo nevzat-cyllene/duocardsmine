@@ -349,8 +349,8 @@ export function MatchSession({ cards }: { cards: PracticeCard[] }) {
   if (!total) {
     return (
       <div className="space-y-5 text-center">
-        <Link href="/practice" className="flex items-center gap-2 text-left text-sm text-muted">
-          <ArrowLeft size={18} /> {t(language, "practice")}
+        <Link href="/games" className="flex items-center gap-2 text-left text-sm text-muted">
+          <ArrowLeft size={18} /> {t(language, "games")}
         </Link>
         <div className="rounded-[16px] bg-white px-6 py-12 shadow-soft">
           <h1 className="text-2xl font-bold">MATCH</h1>
@@ -364,7 +364,7 @@ export function MatchSession({ cards }: { cards: PracticeCard[] }) {
   return (
     <div className="mx-auto flex h-[calc(100dvh-5.5rem)] max-h-[calc(100dvh-5.5rem)] max-w-md flex-col overflow-hidden">
       <header className="-mx-3 mb-1.5 flex shrink-0 items-center justify-between bg-white px-3 py-2.5 shadow-sm">
-        <Link href="/practice" aria-label={t(language, "back")} className="text-[#555]">
+        <Link href="/games" aria-label={t(language, "back")} className="text-[#555]">
           <ArrowLeft size={22} />
         </Link>
         <div className="flex items-center gap-2">
@@ -400,8 +400,8 @@ export function MatchSession({ cards }: { cards: PracticeCard[] }) {
               {t(language, "playAgain")}
             </button>
           </div>
-          <Link href="/practice" className="mt-5 text-sm font-medium text-muted">
-            {t(language, "practice")}
+          <Link href="/games" className="mt-5 text-sm font-medium text-muted">
+            {t(language, "games")}
           </Link>
         </div>
       ) : (

@@ -38,6 +38,7 @@ const messages = {
   },
   learning: { tr: "ÖĞRENME", en: "LEARNING", ku: "FÊRBÛN" },
   practice: { tr: "PRATİK", en: "PRACTICE", ku: "PRATÎK" },
+  games: { tr: "OYUNLAR", en: "GAMES", ku: "LÎSTIK" },
   library: { tr: "KÜTÜPHANE", en: "LIBRARY", ku: "PIRTÛKXANE" },
   account: { tr: "HESAP", en: "ACCOUNT", ku: "HESAB" },
   addWord: { tr: "KELİME EKLE", en: "ADD WORD", ku: "PEYVÊ LEKE" },
@@ -305,6 +306,7 @@ const messages = {
   fillCorrect: { tr: "Doğru!", en: "Correct!", ku: "Rast e!" },
   fillWrong: { tr: "Tekrar dene", en: "Try again", ku: "Dîsa biceribîne" },
   fillAllDone: { tr: "Hepsi tamam!", en: "All done!", ku: "Hemû temam!" },
+  fillLearned: { tr: "Öğrendin", en: "Learned", ku: "Fêr bûyî" },
   fillNewRoundHint: {
     tr: "Yeni turda başka son çalışılan kelimeler gelir.",
     en: "A new round pulls other recently studied words.",

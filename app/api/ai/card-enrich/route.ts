@@ -222,6 +222,7 @@ function buildSystem(nativeLanguage: string, targetLanguage: string, level: stri
     "examples: REQUIRED exactly 3 objects { english, turkish }.",
     `  - "english" = one complete example SENTENCE IN ${study} containing the headword.`,
     `  - "turkish" = accurate translation into ${native}.`,
+    "CONTENT SAFETY: examples must be classroom-safe / family-friendly. NEVER write sexual, erotic, pornographic, violent-graphic, or crude examples (no turn-ons, intimacy, body-part innuendo, etc.). Prefer school, work, travel, hobbies, daily life.",
     `synonyms: 3-6 near-synonyms in ${study}.`,
     `usageNote: short tip in ${study}. usageNoteTurkish: same tip in ${native}.`,
     'phonetic: "". iconKey: PascalCase Lucide metaphor. imageScene: optional.',
@@ -284,6 +285,7 @@ async function enrichKuExamplesOnly(target: string, nativeLanguage: string, glos
     "Prefer one well-known saying/proverb/fixed phrase when it naturally fits; otherwise concrete daily conversation.",
     `turkish = FULL ${native} translation. Use "${meaning}" for the headword meaning — NEVER leave "${target}" untranslated in turkish.`,
     "Never write English in english. No stub sentences.",
+    "Classroom-safe only: no sexual / erotic / crude content.",
   ].join(" ");
   const user = `Headword: "${target}" (means "${meaning}" in ${native}). Three longer natural Kurmanji example sentences with accurate ${native} glosses.`;
   const raw = await groqJson<{ examples?: unknown }>(system, user, {

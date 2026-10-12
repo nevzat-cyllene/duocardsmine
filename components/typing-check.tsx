@@ -12,7 +12,6 @@ import {
   X,
 } from "lucide-react";
 import { CardFaceIcon } from "@/components/card-face-icon";
-import { highlightTarget } from "@/lib/highlight";
 import { normalizeSpeech, textSimilarity } from "@/lib/pronunciation";
 import { t, type UiLanguage } from "@/lib/i18n";
 import { speakText, unlockSpeech } from "@/lib/speech";
@@ -213,15 +212,7 @@ export function TypingCheck({
                         <Volume2 size={16} strokeWidth={2.1} />
                       </button>
                       <p className="text-left text-[14.5px] font-medium leading-[1.45] text-[#4A4A4A]">
-                        {highlightTarget(example, target).map((part, i) =>
-                          part.highlight ? (
-                            <span key={i} className="text-[#FF9800]">
-                              {part.text}
-                            </span>
-                          ) : (
-                            <span key={i}>{part.text}</span>
-                          ),
-                        )}
+                        {example}
                       </p>
                     </div>
                   ) : (

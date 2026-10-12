@@ -1,4 +1,5 @@
 import { resolveIconKey } from "@/lib/card-icon";
+import { sanitizeExamplePair } from "@/lib/example-safety";
 
 export type EnrichedWord = {
   target: string;
@@ -46,7 +47,7 @@ export function normalizeEnrichedWord(value: unknown, target: string): EnrichedW
       const row = example as Record<string, unknown>;
       // "english" = sentence in the study/target language (historical field name).
       // "turkish" = gloss in the learner's native language.
-      return {
+      const raw = {
         english: String(
           row.english
             || row.sentence
@@ -69,6 +70,12 @@ export function normalizeEnrichedWord(value: unknown, target: string): EnrichedW
             || "",
         ).trim(),
       };
+      return sanitizeExamplePair(
+        raw.english,
+        raw.turkish,
+        target,
+        pickString(item, ["translation", "translationTurkish", "turkish", "meaningTurkish"]),
+      );
     }).filter((example) => example.english),
     synonyms: synonyms.map(String).filter(Boolean).slice(0, 8),
     collocations: Array.isArray(item.collocations) ? item.collocations.map(String).slice(0, 8) : [],

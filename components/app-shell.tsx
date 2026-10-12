@@ -3,7 +3,7 @@
 import { useEffect, useTransition } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Library, MessageSquare, UserRound } from "lucide-react";
+import { Gamepad2, Library, MessageSquare, UserRound } from "lucide-react";
 import { HomeEntry } from "@/components/home-entry";
 import { PremiumHost } from "@/components/premium-host";
 import { useLanguage } from "@/components/language-provider";
@@ -25,6 +25,7 @@ function CardsIcon({ active }: { active: boolean }) {
 const items = [
   { href: "/", key: "learning" as const, Icon: CardsIcon },
   { href: "/practice", key: "practice" as const, lucide: MessageSquare },
+  { href: "/games", key: "games" as const, lucide: Gamepad2 },
   { href: "/library", key: "library" as const, lucide: Library },
   { href: "/profile", key: "account" as const, lucide: UserRound },
 ];
@@ -53,11 +54,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const hideNav =
     pathname.startsWith("/learn") ||
     pathname.startsWith("/practice/") ||
+    pathname.startsWith("/games/") ||
     /^\/cards\/[^/]+$/.test(pathname);
 
   const labels = {
     learning: t(language, "learning"),
     practice: t(language, "practice"),
+    games: t(language, "games"),
     library: t(language, "library"),
     account: t(language, "account"),
   };
@@ -65,6 +68,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     router.prefetch("/");
     router.prefetch("/practice");
+    router.prefetch("/games");
     router.prefetch("/library");
     router.prefetch("/profile");
     router.prefetch("/learn");
@@ -137,7 +141,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       router.push(item.href);
                     });
                   }}
-                  className={`relative flex min-w-[4.5rem] flex-col items-center gap-0.5 px-2 py-1 text-[10px] font-medium tracking-wide ${active ? "text-nav-active" : "text-muted"}`}
+                  className={`relative flex min-w-0 flex-1 flex-col items-center gap-0.5 px-1 py-1 text-[10px] font-medium tracking-wide ${active ? "text-nav-active" : "text-muted"}`}
                 >
                   {item.key === "learning" && (
                     <span className="absolute right-3 top-0 h-1.5 w-1.5 rounded-full bg-[#00AEEF]" />

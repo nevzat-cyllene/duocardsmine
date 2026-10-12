@@ -45,10 +45,8 @@ import { resolvePlan } from "@/lib/premium";
 import {
   prefetchSpeech,
   speakText,
-  spokenText,
   unlockSpeech,
 } from "@/lib/speech";
-import { highlightTarget } from "@/lib/highlight";
 import {
   type CardFilter,
   type LearnOptions,
@@ -88,30 +86,6 @@ function matchesFilter(card: Card, filter: CardFilter) {
   return true;
 }
 
-function HighlightedText({
-  text,
-  target,
-  className = "",
-}: {
-  text: string;
-  target: string;
-  className?: string;
-}) {
-  const parts = highlightTarget(text, spokenText(target));
-  return (
-    <span className={className}>
-      {parts.map((part, index) => (
-        <span
-          key={`${part.text}-${index}`}
-          className={part.highlight ? "font-bold text-[#E08A3C]" : undefined}
-        >
-          {part.text}
-        </span>
-      ))}
-    </span>
-  );
-}
-
 /**
  * Shared centered line: text on card axis, speaker 2px left of first letter.
  * Used for target phrase AND example — keep markup identical.
@@ -149,26 +123,27 @@ function CenteredSpeakLine({
 }
 
 /**
- * First line packs as many words as fit (with speaker).
- * Wrapped lines are fully centered — not left-ragged under the first line.
+ * First line: speaker + words as one centered flex unit (icon stays 2px left of
+ * the first letter). Later lines stay centered on the card axis alone.
  */
 function ExampleLine({
   example,
-  target,
   rate,
   lang,
   translation,
 }: {
   example: string;
-  target: string;
   rate: number;
   lang: string;
   translation?: string | null;
 }) {
   const rowRef = useRef<HTMLDivElement>(null);
   const probeRef = useRef<HTMLSpanElement>(null);
-  const [firstLine, setFirstLine] = useState(example.trim());
-  const [restLine, setRestLine] = useState("");
+  const words0 = example.trim().split(/\s+/).filter(Boolean);
+  const [firstLine, setFirstLine] = useState(() => words0.slice(0, Math.min(5, words0.length)).join(" "));
+  const [restLine, setRestLine] = useState(() =>
+    words0.length > 5 ? words0.slice(5).join(" ") : "",
+  );
 
   const splitExample = useCallback(() => {
     const row = rowRef.current;
@@ -187,7 +162,8 @@ function ExampleLine({
       return;
     }
 
-    const available = Math.max(40, row.clientWidth);
+    const speakerReserve = 22;
+    const available = Math.max(40, row.clientWidth - speakerReserve);
 
     let fit = 0;
     for (let i = 1; i <= words.length; i += 1) {
@@ -223,19 +199,22 @@ function ExampleLine({
         aria-hidden
         className="pointer-events-none invisible absolute whitespace-nowrap text-[14.5px] font-medium tracking-[-0.01em]"
       />
-      <div ref={rowRef} className="mx-auto w-full max-w-[20rem]" aria-hidden />
-      <CenteredSpeakLine
-        speak={example}
-        rate={rate}
-        lang={lang}
-        size={14.5}
-        textClassName="font-medium leading-[1.5] tracking-[-0.01em] text-[#4A4A4A]"
-        label="Cümleyi dinle"
-        display={<HighlightedText text={firstLine} target={target} />}
-      />
+      <div className="w-full px-7" aria-hidden>
+        <div ref={rowRef} className="mx-auto w-full max-w-[20rem]" />
+      </div>
+      {/* Text on card axis; speaker hangs 2px left. No text-center/max-w-full — those
+          pull the first letter inward when the line is too long and leave a gap. */}
+      <div className="w-full px-7">
+        <p className="relative mx-auto w-fit whitespace-nowrap text-[14.5px] font-medium leading-[1.5] tracking-[-0.01em] text-[#4A4A4A]">
+          <span className="absolute top-0 right-full mr-[2px] inline-flex h-[1lh] shrink-0 items-center justify-center text-[#64B5F6]">
+            <SpeakButton text={example} size={18} rate={rate} lang={lang} label="Cümleyi dinle" />
+          </span>
+          {firstLine}
+        </p>
+      </div>
       {restLine ? (
         <p className="mx-auto mt-0.5 max-w-[20rem] px-7 text-center text-[14.5px] font-medium leading-[1.5] tracking-[-0.01em] text-[#4A4A4A]">
-          <HighlightedText text={restLine} target={target} />
+          {restLine}
         </p>
       ) : null}
       {translation ? (
@@ -499,17 +478,23 @@ export function LearningSession({
   );
   const enriched = card ? dictByTarget[card.target] : undefined;
 
-  // Only warm the open card — a long prefetch queue was blocking Andrew (~25s each).
+  // Warm current first (shares in-flight with autoplay), then example + next card.
   useEffect(() => {
     if (!cards.length) return;
     const current = cards[index];
     if (!current) return;
     const opts = { lang: speakLang, rate };
-    void prefetchSpeech(current.target, opts);
-    const t = window.setTimeout(() => {
+    let cancelled = false;
+    void (async () => {
+      await prefetchSpeech(current.target, opts);
+      if (cancelled) return;
       if (current.example) void prefetchSpeech(current.example, opts);
-    }, 300);
-    return () => window.clearTimeout(t);
+      const next = cards[index + 1];
+      if (next?.target) void prefetchSpeech(next.target, opts);
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, [cards, index, speakLang, rate]);
 
   useEffect(() => {
@@ -1072,7 +1057,6 @@ export function LearningSession({
                   {card.example ? (
                     <ExampleLine
                       example={card.example}
-                      target={card.target}
                       rate={rate}
                       lang={speakLang}
                       translation={
