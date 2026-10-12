@@ -190,19 +190,22 @@ function ExampleLine({
       />
       {/* Measure width with the same centered max as the visible line. */}
       <div ref={rowRef} className="mx-auto max-w-[22rem]" aria-hidden />
-      <p className="relative mx-auto w-fit max-w-[22rem] px-7 text-center text-[14.5px] font-medium leading-[1.5] tracking-[-0.01em] text-[#4A4A4A]">
-        <span className="absolute top-0 right-full mr-[2px] inline-flex h-[1lh] shrink-0 items-center justify-center text-[#64B5F6]">
-          <SpeakButton
-            text={example}
-            size={18}
-            className="text-[#64B5F6]"
-            label="Cümleyi dinle"
-            rate={rate}
-            lang={lang}
-          />
-        </span>
-        <HighlightedText text={firstLine} target={target} />
-      </p>
+      {/* Same shell as CenteredWord: outer px-7, speaker 2px from first letter — center axis untouched. */}
+      <div className="mx-auto w-full max-w-[22rem] px-7">
+        <p className="relative mx-auto w-fit max-w-full text-center text-[14.5px] font-medium leading-[1.5] tracking-[-0.01em] text-[#4A4A4A]">
+          <span className="absolute top-0 right-full mr-[2px] inline-flex h-[1lh] shrink-0 items-center justify-center text-[#64B5F6]">
+            <SpeakButton
+              text={example}
+              size={18}
+              className="text-[#64B5F6]"
+              label="Cümleyi dinle"
+              rate={rate}
+              lang={lang}
+            />
+          </span>
+          <HighlightedText text={firstLine} target={target} />
+        </p>
+      </div>
       {restLine ? (
         <p className="mx-auto mt-0.5 max-w-[22rem] text-center text-[14.5px] font-medium leading-[1.5] tracking-[-0.01em] text-[#4A4A4A]">
           <HighlightedText text={restLine} target={target} />
@@ -511,12 +514,8 @@ export function LearningSession({
     if (!card) return;
     if (!force && spokenFor.current === card.id) return;
     spokenFor.current = card.id;
-    const word = card.target;
-    const opts = { rate, lang: speakLang, auto: !force, force };
-    // Hit warm cache when ready; otherwise speakText still fetches.
-    void prefetchSpeech(word, { rate, lang: speakLang }).then(() => {
-      if (spokenFor.current === card.id) speakText(word, opts);
-    });
+    // Play immediately (shares in-flight fetch with prefetch) — don't wait on prefetch first.
+    speakText(card.target, { rate, lang: speakLang, auto: !force, force });
   }
 
   function closeTypingCheck() {

@@ -387,8 +387,8 @@ async function fetchNeuralUrl(
     const timer = window.setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
     try {
       const response = await fetch(speechUrl(value, voiceKey, rateKey, options?.lang), {
-        // Avoid serving a stale failed response as "audio"; successes still cache via Cache-Control.
-        cache: "no-store",
+        // HTTP cache keeps warm Andrew clips; SPEECH_VERSION busts stale failures.
+        cache: "force-cache",
         signal: controller.signal,
       });
       if (response.status === 402) {
