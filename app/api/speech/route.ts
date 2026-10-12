@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { Communicate, EdgeTTS } from "edge-tts-universal";
+import { Communicate } from "edge-tts-universal";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -41,8 +41,8 @@ const pending = new Map<string, Promise<{ bytes: Buffer; contentType: string }>>
 const voiceQueues = new Map<string, Promise<unknown>>();
 const CACHE_TTL_MS = 1000 * 60 * 60 * 6;
 const MAX_ENTRIES = 80;
-/** Vercel → Microsoft WS is slower than local; keep under maxDuration. */
-const SYNTH_TIMEOUT_MS = 22_000;
+/** Vercel → Microsoft WS can stall on close; prefer partial audio over hard fail. */
+const SYNTH_TIMEOUT_MS = 14_000;
 const KU_SYNTH_TIMEOUT_MS = 18_000;
 const MIN_AUDIO_BYTES = 600;
 
@@ -110,16 +110,8 @@ function resolveVoiceKey(searchParams: URLSearchParams): VoiceKey | "KU" {
   return "US";
 }
 
-async function synthesizeViaEdgeTTS(text: string, voice: string, rate: string): Promise<Buffer> {
-  const tts = new EdgeTTS(text, voice, { rate });
-  const result = await withTimeout(tts.synthesize(), SYNTH_TIMEOUT_MS, "TTS");
-  const audio = Buffer.from(await result.audio.arrayBuffer());
-  if (audio.length < MIN_AUDIO_BYTES) throw new Error("Empty/short audio");
-  return audio;
-}
-
-/** Stream path — if Microsoft stalls on close, keep any audio already received. */
-async function synthesizeViaStream(text: string, voice: string, rate: string): Promise<Buffer> {
+/** Stream Andrew/Ahmet — if Microsoft stalls on close, keep audio already received. */
+async function synthesizeOnce(text: string, voice: string, rate: string): Promise<Buffer> {
   const communicate = new Communicate(text, { voice, rate });
   const chunks: Buffer[] = [];
   const streamWork = (async () => {
@@ -143,21 +135,13 @@ async function synthesizeViaStream(text: string, voice: string, rate: string): P
   return audio;
 }
 
-async function synthesizeOnce(text: string, voice: string, rate: string): Promise<Buffer> {
-  try {
-    return await synthesizeViaEdgeTTS(text, voice, rate);
-  } catch {
-    return await synthesizeViaStream(text, voice, rate);
-  }
-}
-
 async function synthesize(text: string, voice: string, rate: string): Promise<Buffer> {
   return enqueueVoice(voice, async () => {
     try {
       return await synthesizeOnce(text, voice, rate);
     } catch (first) {
       try {
-        return await synthesizeViaStream(text, voice, rate);
+        return await synthesizeOnce(text, voice, rate);
       } catch {
         throw first;
       }
