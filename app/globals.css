@@ -199,7 +199,8 @@ button, input, textarea { font: inherit; }
     grid-row: 1;
     width: 1.5em;
     height: 1.5em;
-    margin: 0;
+    /* Nudge up so icon sits on the first-line cap height, not mid-leading. */
+    margin: -0.12em 0 0;
     padding: 0;
     display: inline-flex;
     align-items: center;
