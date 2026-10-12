@@ -239,36 +239,51 @@ export function WordDetailModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-[#0B1220]/48 px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-[max(1.5rem,env(safe-area-inset-top))] sm:items-center sm:px-6 sm:py-10"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
-      aria-label={`Understanding ${word.target}`}
+      aria-label={`${t(language, "dictionaryEyebrow")} ${word.target}`}
     >
       <div
-        className="relative flex h-[min(78vh,620px)] w-full max-w-md flex-col overflow-hidden rounded-[14px] bg-white shadow-2xl"
+        className="relative flex max-h-[min(86vh,720px)] w-full max-w-[420px] flex-col overflow-hidden rounded-[28px] bg-[#F5F7FA] shadow-[0_28px_80px_rgba(11,18,32,0.28)] ring-1 ring-black/5"
         onClick={(event) => event.stopPropagation()}
         onPointerDown={(event) => event.stopPropagation()}
       >
-        <button
-          type="button"
-          aria-label="Close"
-          onClick={onClose}
-          className="absolute right-2.5 top-2.5 z-10 rounded-full p-1.5 text-[#9AA3AD] transition hover:bg-slate-100 hover:text-slate-600 active:scale-90"
-        >
-          <X size={20} strokeWidth={1.8} />
-        </button>
+        {/* Header */}
+        <div className="relative shrink-0 border-b border-[#E6EBF0] bg-white/90 px-6 pb-5 pt-6 backdrop-blur-sm sm:px-8 sm:pb-6 sm:pt-7">
+          <button
+            type="button"
+            aria-label="Close"
+            onClick={onClose}
+            className="absolute right-4 top-4 rounded-full bg-[#F3F5F7] p-2 text-[#7B8490] transition hover:bg-[#E8ECF0] hover:text-[#1A2332] active:scale-95 sm:right-5 sm:top-5"
+          >
+            <X size={18} strokeWidth={1.8} />
+          </button>
 
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-6 pt-5">
-          <div className="flex items-start justify-between gap-2 pr-8">
-            <h2 className="text-[16px] font-medium leading-snug text-[#555]">
-              Understanding &quot;{word.target}&quot;
-            </h2>
-            <div className="flex shrink-0 gap-1.5 pt-0.5">
+          <p className="pr-12 text-[11px] font-semibold tracking-[0.18em] text-[#1565C0]">
+            {t(language, "dictionaryEyebrow")}
+          </p>
+          <div className="mt-3 flex items-start justify-between gap-4 pr-10">
+            <div className="min-w-0">
+              <h2 className="text-[26px] font-semibold tracking-tight text-[#1A2332] sm:text-[28px]">
+                {word.target}
+              </h2>
+              {pos ? (
+                <p className="mt-1.5 text-[13px] font-medium capitalize text-[#8A929C]">
+                  {pos}
+                </p>
+              ) : null}
+            </div>
+            <div className="flex shrink-0 gap-1.5 rounded-full bg-[#F0F3F7] p-1">
               <button
                 type="button"
                 onClick={() => setPane("native")}
-                className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[12px] font-bold leading-none transition ${pane === "native" ? "bg-[#E3F2FD] ring-2 ring-[#00AEEF]/40" : "opacity-55"}`}
+                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[11px] font-bold leading-none transition ${
+                  pane === "native"
+                    ? "bg-white text-[#1A2332] shadow-sm ring-1 ring-[#DCE3EA]"
+                    : "text-[#8A929C]"
+                }`}
               >
                 <LanguageFlag
                   flag={APP_LANGUAGE_LABELS[nativeCode]?.flag || "🏳️"}
@@ -280,7 +295,11 @@ export function WordDetailModal({
               <button
                 type="button"
                 onClick={() => setPane("study")}
-                className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[12px] font-bold leading-none transition ${pane === "study" ? "bg-[#E3F2FD] ring-2 ring-[#00AEEF]/40" : "opacity-55"}`}
+                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[11px] font-bold leading-none transition ${
+                  pane === "study"
+                    ? "bg-white text-[#1A2332] shadow-sm ring-1 ring-[#DCE3EA]"
+                    : "text-[#8A929C]"
+                }`}
               >
                 <LanguageFlag
                   flag={APP_LANGUAGE_LABELS[studyCode]?.flag || "🏳️"}
@@ -291,98 +310,113 @@ export function WordDetailModal({
               </button>
             </div>
           </div>
+        </div>
 
+        {/* Body */}
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 py-6 sm:px-8 sm:py-7">
           {showSpinner ? (
-            <div className="mt-10 flex flex-col items-center gap-3 text-[#9AA3AD]">
+            <div className="flex min-h-[220px] flex-col items-center justify-center gap-3 text-[#9AA3AD]">
               <LoaderCircle size={28} strokeWidth={1.8} className="animate-spin text-[#64B5F6]" />
               <p className="text-[13px]">{t(language, "dictionaryPreparing")}</p>
             </div>
           ) : error && !showBody ? (
-            <div className="mt-8 space-y-3 text-center">
-              <p className="text-[13px] text-[#D4656A]">{error}</p>
+            <div className="flex min-h-[220px] flex-col items-center justify-center gap-4 text-center">
+              <p className="max-w-xs text-[14px] leading-6 text-[#D4656A]">{error}</p>
               <button
                 type="button"
                 onClick={() => setReloadToken((n) => n + 1)}
-                className="rounded-full bg-[#00AEEF] px-5 py-2 text-[13px] font-semibold text-white"
+                className="rounded-full bg-[#1A2332] px-6 py-2.5 text-[13px] font-semibold text-white"
               >
                 {t(language, "tryAgain")}
               </button>
             </div>
           ) : showBody ? (
-            <>
-              <div className="mt-4 space-y-3 text-[13px] leading-5 text-[#555]">
-                {pos ? (
-                  <p>
-                    <span className="font-bold text-[#444]">{t(language, "structure")}</span>{" "}
-                    {pos}
-                  </p>
-                ) : null}
-                <p>
-                  <span className="font-bold text-[#444]">{t(language, "meaningLabel")}</span>{" "}
-                  {meaning}
+            <div className="space-y-5">
+              <section className="rounded-[22px] bg-white px-5 py-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] ring-1 ring-[#E8EDF2] sm:px-6 sm:py-6">
+                <p className="text-[11px] font-semibold tracking-[0.14em] text-[#9AA3AD]">
+                  {t(language, "meaningLabel")}
                 </p>
+                <p className="mt-2.5 text-[15px] leading-7 text-[#2A3340]">{meaning}</p>
                 {pane === "study" ? (
-                  <div>
-                    <p className="font-bold text-[#444]">{t(language, "synonymsLabel")}</p>
+                  <div className="mt-5 border-t border-[#EEF1F4] pt-4">
+                    <p className="text-[11px] font-semibold tracking-[0.14em] text-[#9AA3AD]">
+                      {t(language, "synonymsLabel")}
+                    </p>
                     {synonyms.length > 0 ? (
-                      <ul className="mt-1 list-disc space-y-0.5 pl-5">
+                      <div className="mt-2.5 flex flex-wrap gap-2">
                         {synonyms.map((item) => (
-                          <li key={item}>{item}</li>
+                          <span
+                            key={item}
+                            className="rounded-full bg-[#F5F7FA] px-3 py-1 text-[12px] font-medium text-[#4B5563]"
+                          >
+                            {item}
+                          </span>
                         ))}
-                      </ul>
+                      </div>
                     ) : (
-                      <p className="mt-1 text-[#B0B8C1]">—</p>
+                      <p className="mt-2 text-[13px] text-[#B0B8C1]">—</p>
                     )}
                   </div>
                 ) : null}
-              </div>
+              </section>
 
-              <h3 className="mt-5 text-[15px] font-medium leading-snug text-[#555]">
-                {t(language, "howToUseLabel")} &quot;{word.target}&quot;
-              </h3>
-              <p className="mt-2 text-[13px] leading-5 text-[#555]">
-                {usage || "—"}
-              </p>
+              <section className="rounded-[22px] bg-white px-5 py-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] ring-1 ring-[#E8EDF2] sm:px-6 sm:py-6">
+                <p className="text-[11px] font-semibold tracking-[0.14em] text-[#9AA3AD]">
+                  {t(language, "howToUseLabel")}
+                </p>
+                <p className="mt-2.5 text-[14px] leading-7 text-[#2A3340]">
+                  {usage || "—"}
+                </p>
+              </section>
 
-              <h3 className="mt-5 text-[15px] font-medium leading-snug text-[#555]">
-                {t(language, "examplesLabel")}
-              </h3>
-              <div className="mt-2.5 space-y-3">
-                {examples.length > 0 ? (
-                  examples.map((example) => (
-                    <div key={example.english} className="speak-prose">
-                      <SpeakButton text={example.english} size={16} />
-                      <div className="min-w-0 flex-1">
-                        <p className="speak-prose-text example-dotted text-[13px] leading-5 text-[#555]">{example.english}</p>
-                        {pane === "native" && example.turkish ? (
-                          <p className="prose-sentence mt-1 text-[12px] leading-4 text-[#9AA3AD]">{example.turkish}</p>
-                        ) : null}
+              <section className="rounded-[22px] bg-white px-5 py-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] ring-1 ring-[#E8EDF2] sm:px-6 sm:py-6">
+                <p className="text-[11px] font-semibold tracking-[0.14em] text-[#9AA3AD]">
+                  {t(language, "examplesLabel")}
+                </p>
+                <div className="mt-4 space-y-4">
+                  {examples.length > 0 ? (
+                    examples.map((example) => (
+                      <div
+                        key={example.english}
+                        className="speak-prose rounded-[16px] bg-[#F8FAFC] px-3.5 py-3.5"
+                      >
+                        <SpeakButton text={example.english} size={16} />
+                        <div className="min-w-0 flex-1">
+                          <p className="speak-prose-text text-[14px] leading-6 text-[#2A3340]">
+                            {example.english}
+                          </p>
+                          {pane === "native" && example.turkish ? (
+                            <p className="prose-sentence mt-1.5 text-[12.5px] leading-5 text-[#8A929C]">
+                              {example.turkish}
+                            </p>
+                          ) : null}
+                        </div>
                       </div>
-                    </div>
-                  ))
-                ) : (
-                  <p className="text-[13px] text-[#B0B8C1]">—</p>
-                )}
-              </div>
+                    ))
+                  ) : (
+                    <p className="text-[13px] text-[#B0B8C1]">—</p>
+                  )}
+                </div>
+              </section>
 
               <button
                 type="button"
                 onClick={() => setSupportOpen(true)}
-                className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-2xl border border-[#E8EDF2] bg-[#FAFBFC] px-4 py-3 text-[13px] font-medium text-[#4B5563] transition hover:bg-[#F3F5F7] active:scale-[0.99]"
+                className="inline-flex w-full items-center justify-center gap-2 rounded-[18px] border border-[#E2E8F0] bg-white/80 px-4 py-3.5 text-[13px] font-medium text-[#5C6570] transition hover:bg-white active:scale-[0.99]"
               >
                 <Flag size={15} strokeWidth={1.8} className="text-[#9AA3AD]" />
                 {t(language, "reportWord")}
               </button>
-            </>
+            </div>
           ) : (
-            <div className="mt-8 space-y-3 text-center">
-              <p className="text-[13px] text-[#9AA3AD]">
+            <div className="flex min-h-[220px] flex-col items-center justify-center gap-4 text-center">
+              <p className="max-w-xs text-[14px] leading-6 text-[#9AA3AD]">
                 {t(language, "dictionaryIncomplete")}
               </p>
               <button
                 type="button"
                 onClick={() => setReloadToken((n) => n + 1)}
-                className="rounded-full bg-[#00AEEF] px-5 py-2 text-[13px] font-semibold text-white"
+                className="rounded-full bg-[#1A2332] px-6 py-2.5 text-[13px] font-semibold text-white"
               >
                 {t(language, "tryAgain")}
               </button>
