@@ -12,12 +12,13 @@ import type { LearnCard, LearnQueuePayload } from "@/lib/learn-types";
 const emptyStreak = { streakDays: 0, todayFires: 0, dailyGoal: DAILY_FIRE_GOAL, todayGoalMet: false };
 
 function LearnSkeleton() {
+  // Mirror LearningSession chrome so the swap after mount doesn't jump.
   return (
-    <div className="mx-auto flex h-[calc(100dvh-1.5rem)] max-w-[420px] flex-col bg-[#F5F7FA] -mx-3 px-3 sm:-mx-4 sm:px-4">
-      <div className="flex items-center justify-between px-1 pb-1 pt-2">
+    <div className="mx-auto flex h-[calc(100dvh-1.5rem)] max-h-[calc(100dvh-1.5rem)] w-full max-w-[420px] flex-col overflow-hidden bg-[#F5F7FA] px-3 sm:px-4">
+      <header className="flex items-center justify-between px-1 pb-1 pt-2">
         <div className="h-10 w-10" />
         <div className="h-9 w-8 animate-pulse rounded-b-[18px] rounded-t-[10px] bg-[#E8ECF0]" />
-      </div>
+      </header>
       <div className="relative min-h-0 flex-1 px-1 pt-2">
         <div className="absolute inset-x-5 top-3 bottom-1 rotate-[2.2deg] rounded-[18px] bg-white shadow-[0_1px_4px_rgba(0,0,0,0.06)]" />
         <div className="absolute inset-x-3 top-2 bottom-0 -rotate-[1.6deg] rounded-[18px] bg-white shadow-[0_1px_6px_rgba(0,0,0,0.07)]" />
@@ -44,37 +45,34 @@ function withFocus(queue: LearnCard[], focusId: string | null, focusCard: LearnC
 }
 
 /**
- * Renders the session from the client cache immediately (filled by the home page),
+ * Renders the session from the client cache after mount (filled by the home page),
  * then refreshes from the API for the active study language.
+ *
+ * First paint must match SSR: never read localStorage / focus storage in useState init.
  */
 export function LearningSessionEntry() {
   const searchParams = useSearchParams();
   const { targetLanguage } = useLanguage();
   const study = (targetLanguage || "en").toLowerCase();
   const focusId = searchParams.get("card");
-  const [focusCard] = useState<LearnCard | null>(() =>
-    focusId ? takeFocusCard(focusId) : null,
-  );
 
-  const [payload, setPayload] = useState<LearnQueuePayload | null>(() => {
-    const cached = readLearnCacheSync(study) || null;
-    if (!cached) return null;
-    return {
-      ...cached,
-      queue: withFocus(cached.queue, focusId, focusCard),
-    };
-  });
+  const [focusCard, setFocusCard] = useState<LearnCard | null>(null);
+  const [payload, setPayload] = useState<LearnQueuePayload | null>(null);
   const [settled, setSettled] = useState(false);
   const interacted = useRef(false);
 
   useEffect(() => {
     interacted.current = false;
+    const focused = focusId ? takeFocusCard(focusId) : null;
+    setFocusCard(focused);
+
     const stored = readLearnCacheSync(study) || readLearnCache(study);
     if (stored) {
       setPayload({
         ...stored,
-        queue: withFocus(stored.queue, focusId, focusCard),
+        queue: withFocus(stored.queue, focusId, focused),
       });
+      setSettled(true);
     } else {
       setPayload(null);
       setSettled(false);
@@ -90,7 +88,7 @@ export function LearningSessionEntry() {
         if (!response.ok) throw new Error("queue");
         const fresh = (await response.json()) as LearnQueuePayload;
         if (cancelled) return;
-        const queued = withFocus(fresh.queue, focusId, focusCard);
+        const queued = withFocus(fresh.queue, focusId, focused);
         writeLearnCache({ ...fresh, queue: queued, studyLanguage: study });
         if (!interacted.current) setPayload({ ...fresh, queue: queued, studyLanguage: study });
       } catch {
@@ -102,7 +100,7 @@ export function LearningSessionEntry() {
     return () => {
       cancelled = true;
     };
-  }, [focusId, focusCard, study]);
+  }, [focusId, study]);
 
   const cards = useMemo(() => payload?.queue || [], [payload]);
   const startedEmpty = !payload || cards.length === 0;
