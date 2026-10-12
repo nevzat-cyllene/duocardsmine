@@ -197,7 +197,7 @@ function ExampleLine({
         <SpeakButton
           text={example}
           size={18}
-          className="mt-[0.12em] justify-self-center self-start text-[#64B5F6]"
+          className="-mt-[0.1em] justify-self-center self-start text-[#64B5F6]"
           label="Cümleyi dinle"
           rate={rate}
           lang={lang}
@@ -299,7 +299,7 @@ function CenteredWord({
           size={18}
           rate={rate}
           lang={lang}
-          className="mt-[0.12em] justify-self-center self-start text-[#64B5F6]"
+          className="-mt-[0.1em] justify-self-center self-start text-[#64B5F6]"
         />
         <p className="min-w-0 break-words text-left font-medium leading-snug text-[#333]">
           {text}
