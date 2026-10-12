@@ -150,11 +150,8 @@ function ExampleLine({
       return;
     }
 
-    const styles = window.getComputedStyle(row);
-    const gap = Number.parseFloat(styles.columnGap || styles.gap || "8") || 8;
-    const speaker = row.querySelector(".speak-btn") as HTMLElement | null;
-    const speakerW = speaker?.offsetWidth || 22;
-    const available = Math.max(40, row.clientWidth - speakerW - gap);
+    // Speaker is absolute (outside the text box) — first line can use the full measure width.
+    const available = Math.max(40, row.clientWidth);
 
     let fit = 0;
     for (let i = 1; i <= words.length; i += 1) {
@@ -190,11 +187,10 @@ function ExampleLine({
         aria-hidden
         className="pointer-events-none invisible absolute whitespace-nowrap text-[14.5px] font-medium tracking-[-0.01em]"
       />
-      <div
-        ref={rowRef}
-        className="mx-auto grid max-w-[22rem] grid-cols-[auto_minmax(0,1fr)] items-start gap-x-1.5 text-[14.5px]"
-      >
-        <span className="inline-flex h-[1lh] items-center justify-center justify-self-center self-start text-[#64B5F6]">
+      {/* Measure width with the same centered max as the visible line. */}
+      <div ref={rowRef} className="mx-auto max-w-[22rem]" aria-hidden />
+      <p className="relative mx-auto w-fit max-w-[22rem] px-7 text-center text-[14.5px] font-medium leading-[1.5] tracking-[-0.01em] text-[#4A4A4A]">
+        <span className="absolute top-0 right-full mr-1.5 inline-flex h-[1lh] shrink-0 items-center justify-center text-[#64B5F6]">
           <SpeakButton
             text={example}
             size={18}
@@ -204,10 +200,8 @@ function ExampleLine({
             lang={lang}
           />
         </span>
-        <p className="min-w-0 text-left text-[14.5px] font-medium leading-[1.5] tracking-[-0.01em] text-[#4A4A4A]">
-          <HighlightedText text={firstLine} target={target} />
-        </p>
-      </div>
+        <HighlightedText text={firstLine} target={target} />
+      </p>
       {restLine ? (
         <p className="mx-auto mt-0.5 max-w-[22rem] text-center text-[14.5px] font-medium leading-[1.5] tracking-[-0.01em] text-[#4A4A4A]">
           <HighlightedText text={restLine} target={target} />
@@ -269,9 +263,8 @@ function DeckPeek({ depth }: { depth: 1 | 2 }) {
 }
 
 /**
- * Short words: truly centered, speaker glued just left of the first letter.
- * Long phrases: grid with a normal gap so the speaker stays inside and close
- * (absolute+padding made long lines look too far from the icon).
+ * Text stays on the card's center X (same axis as the native gloss).
+ * Speaker hangs left via absolute — it must not shift the text block.
  */
 function CenteredWord({
   text,
@@ -287,31 +280,6 @@ function CenteredWord({
   lang: string;
   size?: number;
 }) {
-  const trimmed = text.trim();
-  const isLong = trimmed.length > 18 || trimmed.split(/\s+/).filter(Boolean).length >= 3;
-
-  if (isLong) {
-    return (
-      <div
-        className="mx-auto grid w-full max-w-full grid-cols-[auto_minmax(0,1fr)] items-start gap-x-1.5 px-1"
-        style={{ fontSize: size }}
-      >
-        <span className="inline-flex h-[1lh] items-center justify-center justify-self-center self-start text-[#64B5F6]">
-          <SpeakButton
-            text={speakValue || text}
-            size={18}
-            rate={rate}
-            lang={lang}
-            className="text-[#64B5F6]"
-          />
-        </span>
-        <p className="min-w-0 break-words text-left font-medium leading-snug text-[#333]">
-          {text}
-        </p>
-      </div>
-    );
-  }
-
   return (
     <div className="w-full px-7">
       <p
