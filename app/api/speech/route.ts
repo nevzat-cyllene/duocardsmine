@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { MsEdgeTTS, OUTPUT_FORMAT } from "msedge-tts";
+import { Communicate } from "edge-tts-universal";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -37,35 +37,13 @@ function resolveKuSpeaker(raw: string | null) {
 
 const audioCache = new Map<string, { bytes: Buffer; at: number; contentType: string }>();
 const pending = new Map<string, Promise<{ bytes: Buffer; contentType: string }>>();
-/** One in-flight Edge stream per voice — concurrent toStream corrupts audio (choppy/stutter). */
+/** One in-flight Edge stream per voice — concurrent streams can corrupt audio. */
 const voiceQueues = new Map<string, Promise<unknown>>();
 const CACHE_TTL_MS = 1000 * 60 * 60 * 6;
 const MAX_ENTRIES = 80;
 const SYNTH_TIMEOUT_MS = 12_000;
 const KU_SYNTH_TIMEOUT_MS = 18_000;
 const MIN_AUDIO_BYTES = 600;
-
-/** Keep one live Edge socket per voice — setMetadata alone is ~5s cold. */
-const clients = new Map<string, MsEdgeTTS>();
-const clientReady = new Map<string, Promise<MsEdgeTTS>>();
-
-function streamToBuffer(stream: NodeJS.ReadableStream): Promise<Buffer> {
-  return new Promise((resolve, reject) => {
-    const chunks: Buffer[] = [];
-    let settled = false;
-    const finish = (err?: Error) => {
-      if (settled) return;
-      settled = true;
-      if (err) reject(err);
-      else resolve(Buffer.concat(chunks));
-    };
-    stream.on("data", (chunk) => {
-      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
-    });
-    stream.on("end", () => finish());
-    stream.on("error", (err) => finish(err instanceof Error ? err : new Error(String(err))));
-  });
-}
 
 function withTimeout<T>(work: Promise<T>, ms: number, label: string): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -105,43 +83,6 @@ function enqueueVoice<T>(voice: string, work: () => Promise<T>): Promise<T> {
   return run;
 }
 
-async function getClient(voice: string): Promise<MsEdgeTTS> {
-  const existing = clients.get(voice);
-  if (existing) return existing;
-
-  const warming = clientReady.get(voice);
-  if (warming) return warming;
-
-  const work = (async () => {
-    const tts = new MsEdgeTTS();
-    await withTimeout(
-      tts.setMetadata(voice, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3),
-      SYNTH_TIMEOUT_MS,
-      "setMetadata",
-    );
-    clients.set(voice, tts);
-    return tts;
-  })().finally(() => {
-    clientReady.delete(voice);
-  });
-
-  clientReady.set(voice, work);
-  return work;
-}
-
-async function resetClient(voice: string) {
-  const current = clients.get(voice);
-  clients.delete(voice);
-  clientReady.delete(voice);
-  if (current) {
-    try {
-      current.close();
-    } catch {
-      /* ignore */
-    }
-  }
-}
-
 /** Map client playback intent into Edge SSML rate (avoid HTMLAudio playbackRate stretch). */
 function resolveEdgeRate(raw: string | null): string {
   const value = (raw || "").trim();
@@ -169,9 +110,21 @@ function resolveVoiceKey(searchParams: URLSearchParams): VoiceKey | "KU" {
 }
 
 async function synthesizeOnce(text: string, voice: string, rate: string): Promise<Buffer> {
-  const tts = await getClient(voice);
-  const { audioStream } = tts.toStream(text, { rate, pitch: "default" });
-  const audio = await withTimeout(streamToBuffer(audioStream), SYNTH_TIMEOUT_MS, "TTS");
+  // edge-tts-universal (MUID + current DRM) — msedge-tts now gets 403 from Microsoft.
+  const communicate = new Communicate(text, { voice, rate });
+  const chunks: Buffer[] = [];
+  await withTimeout(
+    (async () => {
+      for await (const chunk of communicate.stream()) {
+        if (chunk.type === "audio" && chunk.data) {
+          chunks.push(Buffer.from(chunk.data));
+        }
+      }
+    })(),
+    SYNTH_TIMEOUT_MS,
+    "TTS",
+  );
+  const audio = Buffer.concat(chunks);
   if (audio.length < MIN_AUDIO_BYTES) throw new Error("Empty/short audio");
   return audio;
 }
@@ -181,17 +134,14 @@ async function synthesize(text: string, voice: string, rate: string): Promise<Bu
     try {
       return await synthesizeOnce(text, voice, rate);
     } catch (first) {
-      await resetClient(voice);
       try {
         return await synthesizeOnce(text, voice, rate);
       } catch {
-        await resetClient(voice);
         throw first;
       }
     }
   });
 }
-
 /** Kurmanji Latin via kurdishtts.com (Edge has no ku voice). */
 async function synthesizeKurmanji(
   text: string,

@@ -331,7 +331,7 @@ export function FillSession({ cards }: { cards: PracticeCard[] }) {
     playSelect();
     // Clear any user letter in that slot back to bank first
     let nextTiles = tiles;
-    let nextPlacements = [...placements];
+    const nextPlacements = [...placements];
     if (nextPlacements[slotIndex]) {
       const pushed = softPushTile(nextTiles, nextPlacements[slotIndex]!);
       nextTiles = pushed;
