@@ -71,7 +71,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       .then((r) => (r.ok ? r.json() : null))
       .then((data: { build?: string } | null) => {
         if (cancelled || !data?.build) return;
-        setServerBuild(String(data.build).slice(0, 7));
+        const srv = String(data.build).slice(0, 7);
+        setServerBuild(srv);
+        if (
+          CLIENT_BUILD !== "dev" &&
+          !CLIENT_BUILD.startsWith("local-") &&
+          srv &&
+          srv !== CLIENT_BUILD
+        ) {
+          try {
+            const url = new URL(window.location.href);
+            url.searchParams.set("_cc", String(Date.now()));
+            window.location.replace(url.toString());
+          } catch {
+            window.location.reload();
+          }
+          return;
+        }
         // #region agent log
         fetch("/api/debug-pwa", {
           method: "POST",
@@ -159,7 +175,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {!hideNav && (
         <nav className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-white px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1.5">
           <p className="mx-auto mb-0.5 max-w-lg text-center font-mono text-[10px] text-[#90A4AE]">
-            app {CLIENT_BUILD} · srv {serverBuild} · t2
+            app {CLIENT_BUILD} · srv {serverBuild}
           </p>
           <div className="mx-auto flex max-w-lg items-center justify-between">
             {items.map((item) => {

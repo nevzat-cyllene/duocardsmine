@@ -344,7 +344,7 @@ export function PwaUpdater() {
           void checkServerBuild();
         };
         softUpdate();
-        const interval = window.setInterval(softUpdate, 8_000);
+        const interval = window.setInterval(softUpdate, 4_000);
 
         const onVisible = () => {
           if (document.visibilityState === "visible") softUpdate();
