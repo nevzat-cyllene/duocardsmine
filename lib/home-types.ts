@@ -22,4 +22,6 @@ export type HomePayload = {
   learn: LearnQueuePayload;
   practiceCards: PracticeCard[];
   fetchedAt: number;
+  /** Study language used to build learn + practice slices. */
+  studyLanguage?: string;
 };

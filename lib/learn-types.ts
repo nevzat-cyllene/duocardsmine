@@ -20,4 +20,6 @@ export type LearnQueuePayload = {
   queue: LearnCard[];
   streakStats: StreakStats;
   fetchedAt: number;
+  /** Active study language this queue was built for (ku/tr/en/…). */
+  studyLanguage?: string;
 };

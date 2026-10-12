@@ -7,18 +7,22 @@ import {
   filterCardsByStudyLanguage,
 } from "@/lib/learn-queue";
 import { DAILY_FIRE_GOAL } from "@/lib/streak";
+import { resolveStudyLanguage } from "@/lib/study-language";
 
 export async function loadHomePayload(
   supabase: SupabaseClient,
   userId: string,
+  preferredStudyLanguage?: string | null,
 ): Promise<HomePayload> {
-  const [{ cards, progress, reviewTimestamps, reviewStamps }, profileRes] = await Promise.all([
+  const [{ cards, progress, reviewTimestamps, reviewStamps }, studyLanguage] = await Promise.all([
     fetchLearnSources(supabase, userId),
-    supabase.from("profiles").select("target_language").eq("id", userId).maybeSingle(),
+    resolveStudyLanguage(supabase, userId, preferredStudyLanguage),
   ]);
-  const studyLanguage = String(profileRes.data?.target_language || "en").toLowerCase() || "en";
   const studyCards = filterCardsByStudyLanguage(cards, studyLanguage);
-  const learn = buildLearnQueue(studyCards, progress, reviewTimestamps);
+  const learn = {
+    ...buildLearnQueue(studyCards, progress, reviewTimestamps),
+    studyLanguage,
+  };
   const progressById = new Map(progress.map((item) => [item.card_id, item]));
 
   const totalXp = progress.reduce((sum, row) => {
@@ -76,6 +80,7 @@ export async function loadHomePayload(
     learn,
     practiceCards,
     fetchedAt: Date.now(),
+    studyLanguage,
   };
 }
 

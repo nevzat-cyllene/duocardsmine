@@ -332,10 +332,13 @@ export function LearningSession({
   initialCards,
   initialStreak,
   onInteract,
+  queueStartedEmpty = false,
 }: {
   initialCards: Card[];
   initialStreak: StreakStats;
   onInteract?: () => void;
+  /** True when this session opened with zero due/new cards (not “finished the pile”). */
+  queueStartedEmpty?: boolean;
 }) {
   const { language, nativeLanguage, targetLanguage } = useLanguage();
   const { flash } = useSaveToast();
@@ -859,24 +862,41 @@ export function LearningSession({
   }
 
   if (!card) {
+    const emptyDeck = queueStartedEmpty && allCards.length === 0;
     return (
-      <div className="flex min-h-[70vh] flex-col items-center justify-center text-center">
-        <div className="flex h-20 w-20 items-center justify-center rounded-3xl bg-accent/10 text-accent">
-          <Check size={38} />
+      <div className="flex min-h-[70vh] flex-col items-center justify-center px-6 text-center">
+        <div
+          className={`flex h-20 w-20 items-center justify-center rounded-3xl ${
+            emptyDeck ? "bg-[#EEF2F6] text-[#6B7280]" : "bg-accent/10 text-accent"
+          }`}
+        >
+          {emptyDeck ? <BookOpen size={36} strokeWidth={1.7} /> : <Check size={38} />}
         </div>
-        <h1 className="mt-6 text-2xl font-bold">{t(language, "dailyDone")}</h1>
+        <h1 className="mt-6 text-2xl font-bold text-[#1A2332]">
+          {emptyDeck ? t(language, "learnQueueEmptyTitle") : t(language, "dailyDone")}
+        </h1>
         <p className="mt-2 max-w-xs text-muted">
-          {t(language, "dailyDoneHint")}
+          {emptyDeck ? t(language, "learnQueueEmptyHint") : t(language, "dailyDoneHint")}
         </p>
-        <div className="mt-6 flex gap-3">
-          <button
-            type="button"
-            onClick={() => setOptionsOpen(true)}
-            className="rounded-full border border-border bg-white px-5 py-2.5 text-sm font-medium text-[#555]"
-          >
-            <Settings size={18} className="mr-2 inline" />
-            {t(language, "options")}
-          </button>
+        <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+          {emptyDeck ? (
+            <button
+              type="button"
+              onClick={() => startTransition(() => router.push("/cards/new"))}
+              className="duo-btn !mt-0 w-44"
+            >
+              {t(language, "addWordsCta")}
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setOptionsOpen(true)}
+              className="rounded-full border border-border bg-white px-5 py-2.5 text-sm font-medium text-[#555]"
+            >
+              <Settings size={18} className="mr-2 inline" />
+              {t(language, "options")}
+            </button>
+          )}
           <button type="button" onClick={goHome} className="duo-btn !mt-0 w-40">
             {t(language, "home")}
           </button>

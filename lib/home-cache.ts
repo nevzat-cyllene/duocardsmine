@@ -1,14 +1,25 @@
 import type { HomePayload } from "@/lib/home-types";
+import { normalizeStudyLanguage } from "@/lib/study-language";
 
-const KEY = "wordnest-home-v1";
+const KEY = "wordnest-home-v2";
 let memory: HomePayload | null = null;
 
-export function readHomeCacheSync(): HomePayload | null {
-  return memory;
+function matchesStudy(payload: HomePayload, studyLanguage?: string | null) {
+  const want = normalizeStudyLanguage(studyLanguage);
+  if (!want) return true;
+  const got = normalizeStudyLanguage(payload.studyLanguage);
+  if (!got) return false;
+  return got === want;
 }
 
-export function readHomeCache(): HomePayload | null {
-  if (memory) return memory;
+export function readHomeCacheSync(studyLanguage?: string | null): HomePayload | null {
+  if (!memory) return null;
+  return matchesStudy(memory, studyLanguage) ? memory : null;
+}
+
+export function readHomeCache(studyLanguage?: string | null): HomePayload | null {
+  const sync = readHomeCacheSync(studyLanguage);
+  if (sync) return sync;
   if (typeof window === "undefined") return null;
   try {
     const raw = window.sessionStorage.getItem(KEY);
@@ -17,6 +28,7 @@ export function readHomeCache(): HomePayload | null {
     if (!parsed || !Array.isArray(parsed.cards) || !parsed.streakStats || !parsed.activityStats) {
       return null;
     }
+    if (!matchesStudy(parsed, studyLanguage)) return null;
     memory = parsed;
     return parsed;
   } catch {
@@ -39,6 +51,7 @@ export function clearHomeCache() {
   if (typeof window === "undefined") return;
   try {
     window.sessionStorage.removeItem(KEY);
+    window.sessionStorage.removeItem("wordnest-home-v1");
   } catch {
     /* ignore */
   }

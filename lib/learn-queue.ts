@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { computeStreakStats, DAILY_FIRE_GOAL } from "@/lib/streak";
 import type { LearnCard, LearnProgress, LearnQueuePayload } from "@/lib/learn-types";
 import { fetchAllPages } from "@/lib/supabase/paginate";
+import { normalizeStudyLanguage, resolveStudyLanguage } from "@/lib/study-language";
 
 export const LEARN_QUEUE_SIZE = 20;
 export const LEARN_CARD_FIELDS =
@@ -164,25 +165,31 @@ export async function fetchLearnSources(supabase: SupabaseClient, userId: string
 }
 
 function cardStudyLang(card: RawCard) {
-  const code = String(card.study_language || "en").trim().toLowerCase();
-  return code || "en";
+  return normalizeStudyLanguage(card.study_language) || "en";
 }
 
-/** Learn/practice only the cards entered for the user's current target language. */
+/**
+ * Learn/practice only cards for the active study language.
+ * Legacy rows without a usable study_language are treated as "en" (migration default).
+ */
 export function filterCardsByStudyLanguage(cards: RawCard[], studyLanguage: string) {
-  const want = (studyLanguage || "en").trim().toLowerCase() || "en";
+  const want = normalizeStudyLanguage(studyLanguage) || "en";
   return cards.filter((card) => cardStudyLang(card) === want);
 }
 
-export async function loadLearnQueue(supabase: SupabaseClient, userId: string): Promise<LearnQueuePayload> {
-  const [{ cards, progress, reviewTimestamps }, profileRes] = await Promise.all([
+export async function loadLearnQueue(
+  supabase: SupabaseClient,
+  userId: string,
+  preferredStudyLanguage?: string | null,
+): Promise<LearnQueuePayload> {
+  const [{ cards, progress, reviewTimestamps }, studyLanguage] = await Promise.all([
     fetchLearnSources(supabase, userId),
-    supabase.from("profiles").select("target_language").eq("id", userId).maybeSingle(),
+    resolveStudyLanguage(supabase, userId, preferredStudyLanguage),
   ]);
-  const studyLanguage = String(profileRes.data?.target_language || "en").toLowerCase() || "en";
-  return buildLearnQueue(
+  const payload = buildLearnQueue(
     filterCardsByStudyLanguage(cards, studyLanguage),
     progress,
     reviewTimestamps,
   );
+  return { ...payload, studyLanguage };
 }

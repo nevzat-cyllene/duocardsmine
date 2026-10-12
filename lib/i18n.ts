@@ -93,6 +93,21 @@ const messages = {
     en: "New or due cards will show up here.",
     ku: "Gava kartên nû an dubareyên dema wan hatibin, li vir xuya dibin.",
   },
+  learnQueueEmptyTitle: {
+    tr: "Bu dilde çalışacak kart yok",
+    en: "No cards to study in this language",
+    ku: "Di vî zimanî de kartên xwendinê tune",
+  },
+  learnQueueEmptyHint: {
+    tr: "Hedef dildeki kelimelerini ekle — sonra Öğrenmeye Başla ile devam et.",
+    en: "Add words for your target language, then tap Start Learning again.",
+    ku: "Peyvên zimanê armancê lêke — paşê dîsa Dest bi Fêrbûnê bike.",
+  },
+  addWordsCta: {
+    tr: "Kelime ekle",
+    en: "Add words",
+    ku: "Peyvan lêke",
+  },
   home: { tr: "Ana sayfa", en: "Home", ku: "Serûpel" },
   deleteConfirm: { tr: "Bu kart silinsin mi?", en: "Delete this card?", ku: "Ev kart were jêbirin?" },
   prev: { tr: "Önceki", en: "Prev", ku: "Berê" },

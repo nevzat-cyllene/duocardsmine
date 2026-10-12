@@ -25,6 +25,9 @@ import {
   type LanguageBoot,
   type UiLanguage,
 } from "@/lib/language-boot";
+import { clearHomeCache } from "@/lib/home-cache";
+import { clearLearnCache } from "@/lib/learn-cache";
+import { clearPracticeCache } from "@/lib/practice-cache";
 
 export type { AppLanguage, UiLanguage };
 
@@ -168,6 +171,10 @@ export function LanguageProvider({
     setTargetLanguageState(value);
     window.localStorage.setItem(TARGET_KEY, value);
     writeLangCookie(COOKIE_TARGET, value);
+    // Study queues are language-scoped — drop stale EN/KU caches immediately.
+    clearLearnCache();
+    clearHomeCache();
+    clearPracticeCache();
   }, []);
 
   const toggleLanguage = useCallback(() => {
@@ -186,6 +193,9 @@ export function LanguageProvider({
       if (next.uiLanguage) setUiLanguage(next.uiLanguage);
       if (next.nativeLanguage) setNativeLanguage(next.nativeLanguage);
       if (next.targetLanguage) setTargetLanguage(next.targetLanguage);
+      clearLearnCache();
+      clearHomeCache();
+      clearPracticeCache();
       void fetch("/api/profile", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },

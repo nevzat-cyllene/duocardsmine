@@ -1,10 +1,13 @@
 import { NextResponse } from "next/server";
+import { cookies } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
+import { COOKIE_TARGET } from "@/lib/language-boot";
 import { fetchAllPages } from "@/lib/supabase/paginate";
+import { resolveStudyLanguage } from "@/lib/study-language";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(request: Request) {
   const supabase = await createClient();
   const {
     data: { user },
@@ -12,6 +15,14 @@ export async function GET() {
   if (!user) return NextResponse.json({ cards: [] });
 
   try {
+    const url = new URL(request.url);
+    const jar = await cookies();
+    const preferred =
+      url.searchParams.get("lang")
+      || url.searchParams.get("study")
+      || jar.get(COOKIE_TARGET)?.value
+      || null;
+    const studyLanguage = await resolveStudyLanguage(supabase, user.id, preferred);
     type CardRow = {
       id: string;
       target: string;
@@ -30,13 +41,6 @@ export async function GET() {
       incorrect_reviews: number | null;
       total_reviews: number | null;
     };
-
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("target_language")
-      .eq("id", user.id)
-      .maybeSingle();
-    const studyLanguage = String(profile?.target_language || "en").toLowerCase() || "en";
 
     const [cards, progress] = await Promise.all([
       fetchAllPages<CardRow>(async (from, to) => {

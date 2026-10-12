@@ -24,25 +24,36 @@ function HomeBrandedFallback() {
 
 /**
  * Stays mounted in AppShell so Practice → Learning is a CSS show, not a remount.
- * Fetches once while mounted — never re-hits /api/home on every tab focus (that lagged Learning).
+ * Refetches when the study language changes so KU/TR queues never cross-contaminate.
  */
 export function HomeEntry({ active: _active = true }: { active?: boolean }) {
-  const [payload, setPayload] = useState<HomePayload | null>(() => readHomeCacheSync() || readHomeCache());
-  const [settled, setSettled] = useState(Boolean(readHomeCacheSync() || readHomeCache()));
+  const { targetLanguage } = useLanguage();
+  const study = (targetLanguage || "en").toLowerCase();
+  const [payload, setPayload] = useState<HomePayload | null>(() =>
+    readHomeCacheSync(study) || readHomeCache(study),
+  );
+  const [settled, setSettled] = useState(Boolean(readHomeCacheSync(study) || readHomeCache(study)));
   const shownRef = useRef(Boolean(payload));
-  const fetchedOnce = useRef(false);
+  const lastStudy = useRef(study);
 
   useEffect(() => {
-    if (fetchedOnce.current) return;
-    fetchedOnce.current = true;
-
     let cancelled = false;
+    const studyChanged = lastStudy.current !== study;
+    lastStudy.current = study;
+
+    if (studyChanged) {
+      const cached = readHomeCacheSync(study) || readHomeCache(study);
+      setPayload(cached);
+      shownRef.current = Boolean(cached);
+      setSettled(Boolean(cached));
+    }
+
     void (async () => {
       try {
-        const ok = await warmHomeFromApi();
+        const ok = await warmHomeFromApi(study);
         if (cancelled) return;
         if (ok) {
-          const fresh = readHomeCacheSync() || readHomeCache();
+          const fresh = readHomeCacheSync(study) || readHomeCache(study);
           if (fresh) {
             setPayload(fresh);
             shownRef.current = true;
@@ -60,7 +71,7 @@ export function HomeEntry({ active: _active = true }: { active?: boolean }) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [study]);
 
   if (!payload) {
     if (!settled) return <HomeBrandedFallback />;
