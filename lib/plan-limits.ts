@@ -38,5 +38,6 @@ export function canAddCard(plan: PlanId, toLearnCount: number) {
 }
 
 export function freeLimitMessage(lang: UiLanguage, limit = FREE_TO_LEARN_LIMIT) {
-  return tFill(lang, "freeToLearnLimitLong", { limit });
+  // Short — only shown when the free To Learn cap is actually hit.
+  return tFill(lang, "freeToLearnLimitShort", { limit });
 }

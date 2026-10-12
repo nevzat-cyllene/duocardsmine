@@ -10,6 +10,7 @@ export async function middleware(request: NextRequest) {
   const publicPath =
     pathname === "/login" ||
     pathname === "/register" ||
+    pathname === "/auth/callback" ||
     pathname === "/api/config/supabase" ||
     pathname === "/api/speech" ||
     pathname === "/api/card-image" ||
@@ -70,11 +71,9 @@ export async function middleware(request: NextRequest) {
     return response;
   }
 
+  // Any authenticated user may enter. Plan (FREE/PREMIUM) is enforced in app + API,
+  // not by locking the whole product to a single email.
   if (!user) return NextResponse.redirect(new URL("/login", request.url));
-  const allowed = process.env.APP_ALLOWED_EMAIL;
-  if (allowed && user.email?.toLowerCase() !== allowed.toLowerCase()) {
-    return NextResponse.redirect(new URL("/login", request.url));
-  }
   return response;
 }
 

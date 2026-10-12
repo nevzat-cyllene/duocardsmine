@@ -17,6 +17,9 @@ import { appLanguageLabel } from "@/lib/language-labels";
 import type { EnrichedWord } from "@/lib/ai/schemas";
 import type { AppLanguage } from "@/components/language-provider";
 import { isUnsafeLearnerText, sanitizeCardTextFields, sanitizeExamplePair } from "@/lib/example-safety";
+import { prefetchSpeech, prefetchSpeechQueue } from "@/lib/speech";
+import { appLangToSpeechLang } from "@/lib/speech-lang";
+import { readLearnOptions } from "@/lib/learn-options";
 
 /** Empty [] brackets are ignored; text inside brackets makes the card unique ("bank [river]"). */
 export function normalizeTarget(value: string) {
@@ -171,6 +174,14 @@ export function NewCardForm() {
         if (!translationEdited.current && data.translation) setTranslation(data.translation);
         if (!Array.isArray(data.examples) || data.examples.length === 0) {
           setError(t(language, "examplesRetry"));
+        } else {
+          const studyLang = appLangToSpeechLang(targetLanguage || "en", readLearnOptions().accent);
+          void prefetchSpeech(value, { lang: studyLang });
+          const lines = data.examples
+            .map((ex: { english?: string }) => (ex.english || "").trim())
+            .filter(Boolean)
+            .slice(0, 4);
+          if (lines.length) void prefetchSpeechQueue(lines, { lang: "en-US" });
         }
       } catch (caught) {
         if (id === enrichId.current) {
@@ -270,7 +281,12 @@ export function NewCardForm() {
       const current = await session();
       if (!current) throw new Error(t(language, "signInToAdd"));
       const { supabase, userId, email } = current;
-      await assertCanAddCard(supabase, userId, email, language);
+      try {
+        await assertCanAddCard(supabase, userId, email, language);
+      } catch (limitErr) {
+        window.dispatchEvent(new CustomEvent("duocards:quota-exceeded"));
+        throw limitErr;
+      }
       const trimmed = target.trim();
       const normalizedTarget = normalizeTarget(trimmed);
       const existing = await findDuplicate(trimmed);

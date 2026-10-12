@@ -239,9 +239,14 @@ const messages = {
     ku: "Belaş: di Fêr bibe de herî zêde 20 kart bi hev re. Piştî ku derbasî Pratîkê bûn, dîsa dikarî lêkî.",
   },
   freeToLearnLimitLong: {
-    tr: 'Ücretsiz planda "Öğren" listesinde aynı anda en fazla {limit} kart olabilir. Bunları çalıştırıp Pratik / Öğrenildi’ye geçirince yeniden kelime ekleyebilirsin — ya da Premium’a geç.',
-    en: "Free plan: at most {limit} cards in To Learn at once. Study them into Practiced / Learned to add more — or go Premium.",
-    ku: 'Plana belaş: di lîsteya "Fêr bibe" de herî zêde {limit} kart bi hev re. Wan bixwîne û bikevin Pratîk / Hat fêrkirin, paşê dîsa lêke — an derbasî Premiumê bibe.',
+    tr: "Öğren listesi dolu ({limit}). Birkaçını Pratik’e geçir veya Premium’a bak.",
+    en: "To Learn is full ({limit}). Move some to Practiced, or see Premium.",
+    ku: "Lîsteya Fêr bibe tijî ye ({limit}). Hinan bikeve Pratîkê, an Premiumê bibîne.",
+  },
+  freeToLearnLimitShort: {
+    tr: "Öğren listesi dolu ({limit}).",
+    en: "To Learn is full ({limit}).",
+    ku: "Lîsteya Fêr bibe tijî ye ({limit}).",
   },
   loginWelcome: { tr: "Tekrar hoş geldin", en: "Welcome back", ku: "Bi xêr hatî dîsa" },
   loginHint: {
@@ -279,6 +284,19 @@ const messages = {
     tr: "Kayıt başarılı. E-posta doğrulaması gerekiyorsa gelen kutunu kontrol et.",
     en: "Account created. Check your inbox if email confirmation is required.",
     ku: "Tomarbûn serkeftî bû. Ger pejirandina e-nameyê pêwîst be, sandûqa xwe kontrol bike.",
+  },
+  registerOkSignIn: {
+    tr: "Hesap oluşturuldu. Şimdi e-posta ve şifrenle giriş yap.",
+    en: "Account created. Sign in with your email and password.",
+    ku: "Hesab hatine afirandin. Niha bi e-name û şîfreyê têkeve.",
+  },
+  orContinue: { tr: "veya", en: "or", ku: "an" },
+  googleSignIn: { tr: "Google ile giriş yap", en: "Continue with Google", ku: "Bi Google têkeve" },
+  googleSignUp: { tr: "Google ile kayıt ol", en: "Sign up with Google", ku: "Bi Google tomar bibe" },
+  googleAuthSoon: {
+    tr: "Google ile giriş yakında",
+    en: "Google sign-in coming soon",
+    ku: "Têketina Google di nêzîk de",
   },
   authFailed: {
     tr: "İşlem tamamlanamadı.",
@@ -499,9 +517,9 @@ const messages = {
     ku: "Kartên bê sînor · zincîra agirê vekirî",
   },
   profileFreeHint: {
-    tr: "Ücretsiz: Öğren’de aynı anda max 20 — Pratik’e geçince yenisi eklenir",
-    en: "Free: max 20 in To Learn at once — add more after Practiced",
-    ku: "Belaş: di Fêr bibe de herî zêde 20 — piştî Pratîkê dîsa lêke",
+    tr: "Ücretsiz: Öğren’de max 20 kart · Kurmanji ses haftalık/aylık sınırlı",
+    en: "Free: max 20 in To Learn · limited weekly/monthly Kurmanji audio",
+    ku: "Belaş: max 20 di Fêr bibe · dengê Kurmancî yê sînordar",
   },
   installHintManual: {
     tr: "Chrome menüsünden ‘Uygulamayı yükle / Install app’ seç. (iPhone: Paylaş → Ana Ekrana Ekle)",
@@ -607,9 +625,39 @@ const messages = {
     ku: "Mafê te yê belaş qediya",
   },
   premiumQuotaBody: {
-    tr: "Sesli okuma kotası bu ay için tükendi. Premium üyelik ile kesintisiz Kurmanji sesi ve öncelikli destek açılır.",
-    en: "This month’s speech quota is used up. Premium unlocks uninterrupted Kurmanji audio and priority support.",
-    ku: "Kotaya dengê vê mehê qediya. Bi Premium dengê Kurmancî yê bê navber û piştgiriya pêşîn vedibe.",
+    tr: "Ücretsiz Kurmanji ses hakkın bitti (haftalık veya aylık limit). Premium ile kesintisiz ses ve öncelikli destek.",
+    en: "Your free Kurmanji audio allowance is used up (weekly or monthly). Premium unlocks uninterrupted audio.",
+    ku: "Mafê dengê Kurmancî yê belaş qediya (hefte/meh). Bi Premium dengê bê navber.",
+  },
+  premiumPlansTitle: {
+    tr: "Planlar",
+    en: "Plans",
+    ku: "Plan",
+  },
+  premiumPlansHint: {
+    tr: "Ödeme yakında; şimdilik Premium talebi bırakabilirsin.",
+    en: "Payments coming soon — you can request Premium for now.",
+    ku: "Dravdan di nêzîk de — niha dikarî Premium bixwazî.",
+  },
+  premiumGoCta: {
+    tr: "Premium’a geç",
+    en: "Go Premium",
+    ku: "Here Premium",
+  },
+  premiumPaymentSoon: {
+    tr: "Kart / Google Play ödemesi yarın hazırlanacak — şimdilik talep yaz.",
+    en: "Card / Play billing ships soon — request Premium for now.",
+    ku: "Dravdana kartê di nêzîk de — niha daxwazê binivîse.",
+  },
+  planFreeCards: {
+    tr: "Öğren listesinde aynı anda en fazla {limit} kart",
+    en: "At most {limit} cards in To Learn at once",
+    ku: "Di Fêr bibe de herî zêde {limit} kart",
+  },
+  planFreeKu: {
+    tr: "Kurmanji ses: haftada {week} / ayda {month} (API koruması)",
+    en: "Kurmanji audio: {week}/week · {month}/month (API guard)",
+    ku: "Dengê Kurmancî: {week}/hefte · {month}/meh",
   },
   premiumUpsellBody: {
     tr: "Premium ile öğrenme deneyimini sınır olmadan sürdürebilirsin.",

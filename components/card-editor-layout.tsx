@@ -7,6 +7,7 @@ import { LanguageFlag } from "@/components/language-flag";
 import { useLanguage, type AppLanguage } from "@/components/language-provider";
 import { t } from "@/lib/i18n";
 import { APP_LANGUAGE_LABELS } from "@/lib/language-labels";
+import { prefetchSpeechQueue } from "@/lib/speech";
 
 /** Dictionary pane: learner native vs study/target language (not hard-coded TR/EN). */
 export type DefinitionPane = "native" | "study";
@@ -151,6 +152,13 @@ export function CardEditorLayout({
   const studyCode = (targetLanguage || "en") as AppLanguage;
   const visibleSynonyms = synonyms.filter(Boolean).slice(0, 8);
   const visibleExamples = dictionaryExamples.filter((item) => item.english).slice(0, 3);
+  const examplePrefetchKey = visibleExamples.map((item) => item.english).join("\n");
+
+  useEffect(() => {
+    if (!examplePrefetchKey) return;
+    const lines = examplePrefetchKey.split("\n").filter(Boolean);
+    void prefetchSpeechQueue(lines, { lang: "en-US" });
+  }, [examplePrefetchKey]);
   const disabled = Boolean(saving || !target.trim() || saveDisabled || duplicate);
 
   return (
@@ -365,7 +373,8 @@ export function CardEditorLayout({
               <div className="mt-2.5 space-y-3">
                 {visibleExamples.map((item) => (
                   <div key={item.english} className="speak-prose">
-                    <SpeakButton text={item.english} size={18} />
+                    {/* English example lines always use EN neural — never KU/TR robot fallback. */}
+                    <SpeakButton text={item.english} size={18} lang="en-US" />
                     <div className="min-w-0 flex-1">
                       <p className="speak-prose-text example-dotted text-[13px] leading-5 text-[#555]">{item.english}</p>
                       {pane === "native" && item.turkish ? (

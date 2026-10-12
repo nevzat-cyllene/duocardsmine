@@ -1,5 +1,6 @@
 "use client";
 
+import { Suspense } from "react";
 import { AuthForm } from "@/components/auth-form";
 import { AuthBrandLogo } from "@/components/app-logo";
 import { useLanguage } from "@/components/language-provider";
@@ -26,7 +27,9 @@ export function AuthScreen({ mode }: { mode: "login" | "register" }) {
             {t(language, isLogin ? "loginHint" : "registerHint")}
           </p>
         </div>
-        <AuthForm mode={mode} />
+        <Suspense fallback={<div className="app-card h-48 animate-pulse p-5" />}>
+          <AuthForm mode={mode} />
+        </Suspense>
       </div>
     </main>
   );

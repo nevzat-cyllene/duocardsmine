@@ -3,10 +3,19 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useLanguage } from "@/components/language-provider";
+import { createClient } from "@/lib/supabase/browser";
+import { isLifetimePremium } from "@/lib/premium";
 import { t, tFill } from "@/lib/i18n";
 
-const FLAG = "wordnest-duo-import-v1";
+/** Per-user flag so one browser login never seeds another account. */
+function flagKey(userId: string) {
+  return `wordnest-duo-import-v2:${userId}`;
+}
 
+/**
+ * Duo seed pack is only for the lifetime owner account.
+ * Free / other accounts must start empty — never auto-fill 20 cards.
+ */
 export function AutoImportDuo() {
   const router = useRouter();
   const { language } = useLanguage();
@@ -17,16 +26,31 @@ export function AutoImportDuo() {
   useEffect(() => {
     if (started.current) return;
     if (typeof window === "undefined") return;
-    if (window.localStorage.getItem(FLAG) === "done") return;
     started.current = true;
-    setStatus("running");
 
     void (async () => {
       try {
+        const supabase = await createClient();
+        const {
+          data: { user },
+        } = await supabase.auth.getUser();
+        if (!user?.email || !isLifetimePremium(user.email)) {
+          setStatus("idle");
+          return;
+        }
+        const key = flagKey(user.id);
+        if (window.localStorage.getItem(key) === "done") {
+          setStatus("idle");
+          return;
+        }
+
+        setStatus("running");
         const response = await fetch("/api/cards/bulk-import", { method: "POST" });
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || "Import failed");
-        window.localStorage.setItem(FLAG, "done");
+        window.localStorage.setItem(key, "done");
+        // Drop legacy global flag so it can't confuse multi-account browsers.
+        window.localStorage.removeItem("wordnest-duo-import-v1");
         if (!data.inserted) {
           setStatus("idle");
           return;
@@ -64,7 +88,6 @@ export function AutoImportDuo() {
           type="button"
           className="ml-2 underline"
           onClick={() => {
-            window.localStorage.removeItem(FLAG);
             started.current = false;
             setStatus("idle");
             setDetail("");

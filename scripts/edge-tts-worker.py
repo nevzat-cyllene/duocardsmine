@@ -18,6 +18,11 @@ import tempfile
 import time
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from edge_tts_endpoint import apply_edge_tts_endpoint_fix
+
+apply_edge_tts_endpoint_fix()
+
 import edge_tts
 from edge_tts.drm import DRM
 

@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Download, MessageCircleHeart, Settings2, ShieldCheck } from "lucide-react";
+import Link from "next/link";
+import { Crown, Download, MessageCircleHeart, Settings2, ShieldCheck } from "lucide-react";
 import { LogoutButton } from "@/components/logout-button";
 import { useLanguage } from "@/components/language-provider";
 import { AppLogo } from "@/components/app-logo";
@@ -201,6 +202,18 @@ export function ProfileView({ profile: initial = null }: { profile?: ProfileData
             </p>
           </div>
         </div>
+        {(profile.plan || "").toUpperCase() !== "PREMIUM" ? (
+          <Link
+            href="/premium"
+            className="app-card flex w-full items-center gap-3 p-4 text-left transition active:scale-[0.99]"
+          >
+            <Crown className="text-[#C4A35A]" size={20} />
+            <div>
+              <p className="font-medium">{t(language, "premiumGoCta")}</p>
+              <p className="text-sm text-muted">{t(language, "premiumPlansHint")}</p>
+            </div>
+          </Link>
+        ) : null}
         <button
           type="button"
           onClick={() => setSupportOpen(true)}

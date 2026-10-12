@@ -301,52 +301,52 @@ button, input, textarea { font: inherit; }
   75% { transform: translateX(5px); }
 }
 
-/* FILL reveal — same slot letters evolve in place into the final word */
+/* FILL reveal — soft settle into word (no slot→screen flow / harsh black) */
 @keyframes fill-reveal-wash {
   0% { opacity: 0; }
   100% { opacity: 1; }
 }
 @keyframes fill-reveal-meta {
-  0% { opacity: 0; transform: translateY(6px); }
+  0% { opacity: 0; transform: translateY(4px); }
   100% { opacity: 1; transform: translateY(0); }
 }
 .fill-reveal-wash {
-  animation: fill-reveal-wash 0.5s ease both;
+  animation: fill-reveal-wash 0.35s ease both;
 }
 .fill-reveal-meta {
-  animation: fill-reveal-meta 0.48s cubic-bezier(0.22, 1, 0.36, 1) 0.18s both;
+  animation: fill-reveal-meta 0.32s ease-out 0.05s both;
 }
 .fill-slot-tile {
   transition:
-    width 0.55s cubic-bezier(0.22, 1, 0.36, 1),
-    height 0.55s cubic-bezier(0.22, 1, 0.36, 1),
-    min-width 0.55s cubic-bezier(0.22, 1, 0.36, 1),
-    padding 0.55s cubic-bezier(0.22, 1, 0.36, 1),
-    border-radius 0.55s cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 0.45s ease,
-    background-color 0.45s ease,
-    box-shadow 0.45s ease,
-    color 0.45s ease,
-    font-size 0.55s cubic-bezier(0.22, 1, 0.36, 1),
-    transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+    width 0.28s ease-out,
+    height 0.28s ease-out,
+    min-width 0.28s ease-out,
+    padding 0.28s ease-out,
+    border-radius 0.28s ease-out,
+    border-color 0.22s ease,
+    background-color 0.22s ease,
+    box-shadow 0.22s ease,
+    color 0.22s ease,
+    font-size 0.28s ease-out;
 }
 .fill-slots-reveal .fill-slot-tile {
-  height: 2.75rem;
+  height: 2.5rem;
   width: auto;
-  min-width: 0.62em;
-  padding: 0 0.04em;
-  border-radius: 8px;
+  min-width: 0.55em;
+  padding: 0 0.02em;
+  border-radius: 6px;
   border-color: transparent !important;
   background: transparent !important;
   box-shadow: none !important;
-  font-size: 36px;
-  color: #0f172a !important;
-  transform: scale(1.02);
+  font-size: 32px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #0e7490 !important;
 }
 @media (min-width: 640px) {
   .fill-slots-reveal .fill-slot-tile {
-    font-size: 40px;
-    height: 3rem;
+    font-size: 36px;
+    height: 2.75rem;
   }
 }
 @media (prefers-reduced-motion: reduce) {

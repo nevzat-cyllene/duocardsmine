@@ -3,7 +3,7 @@ import path from "path";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { FREE_TO_LEARN_LIMIT, canAddCard, countToLearn } from "@/lib/plan-limits";
-import { resolvePlan } from "@/lib/premium";
+import { isLifetimePremium, resolvePlan } from "@/lib/premium";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -28,6 +28,10 @@ export async function POST() {
     const supabase = await createClient();
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return NextResponse.json({ error: "Oturum gerekli." }, { status: 401 });
+    // Never seed free / secondary accounts — keeps new inboxes empty.
+    if (!isLifetimePremium(user.email)) {
+      return NextResponse.json({ ok: true, inserted: 0, skipped: 0, blocked: true });
+    }
 
     const seed = await loadSeed();
     if (!seed.length) return NextResponse.json({ error: "Seed boş." }, { status: 400 });

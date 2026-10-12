@@ -20,11 +20,11 @@ import {
   type FillSlot,
   type FillTile,
 } from "@/lib/fill-puzzle";
-import { prefetchSpeechQueue, speakText, unlockSpeech } from "@/lib/speech";
+import { prefetchSpeech, prefetchSpeechQueue, speakText, unlockSpeech } from "@/lib/speech";
 import { appLangToSpeechLang } from "@/lib/speech-lang";
 
-/** Hold for in-place morph + reading time. Speak once only. */
-const REVEAL_MS = 3800;
+/** Hold after correct so the spoken word can finish. */
+const REVEAL_MS = 3200;
 const WRONG_MS = 380;
 const HINTS_PER_WORD = 1;
 
@@ -70,7 +70,7 @@ function buildRound(pool: PracticeCard[]): RoundItem[] {
   }));
 }
 
-/* ——— Soft SFX (same family as Match) ——— */
+/* ——— Game SFX (Match-family: sparkle + clearer hits) ——— */
 let sharedCtx: AudioContext | null = null;
 let masterOut: GainNode | null = null;
 
@@ -83,7 +83,7 @@ function audioCtx() {
   if (!sharedCtx) {
     sharedCtx = new Ctor();
     masterOut = sharedCtx.createGain();
-    masterOut.gain.value = 0.85;
+    masterOut.gain.value = 0.95;
     masterOut.connect(sharedCtx.destination);
   }
   if (sharedCtx.state === "suspended") void sharedCtx.resume();
@@ -110,25 +110,34 @@ function tone(
   const harm = ctx.createOscillator();
   const g = ctx.createGain();
   const filter = ctx.createBiquadFilter();
+  const delay = ctx.createDelay(0.35);
+  const delayGain = ctx.createGain();
 
   osc.type = type;
   harm.type = "triangle";
   osc.frequency.setValueAtTime(freq, start);
   harm.frequency.setValueAtTime(freq * 2.01, start);
+  harm.frequency.exponentialRampToValueAtTime(freq * 1.99, start + dur);
 
   filter.type = "lowpass";
-  filter.frequency.setValueAtTime(2800, start);
+  filter.frequency.setValueAtTime(3200, start);
   filter.Q.setValueAtTime(0.55, start);
 
   g.gain.setValueAtTime(0.0001, start);
-  g.gain.exponentialRampToValueAtTime(gain, start + 0.018);
-  g.gain.exponentialRampToValueAtTime(gain * 0.45, start + dur * 0.4);
+  g.gain.exponentialRampToValueAtTime(gain, start + 0.014);
+  g.gain.exponentialRampToValueAtTime(gain * 0.5, start + dur * 0.35);
   g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+
+  delay.delayTime.value = 0.045;
+  delayGain.gain.value = 0.2;
 
   osc.connect(filter);
   harm.connect(filter);
   filter.connect(g);
   g.connect(out);
+  g.connect(delay);
+  delay.connect(delayGain);
+  delayGain.connect(out);
 
   osc.start(start);
   harm.start(start);
@@ -136,37 +145,71 @@ function tone(
   harm.stop(start + dur + 0.05);
 }
 
+function sparkle(start: number, dur = 0.08, gain = 0.03) {
+  const ctx = audioCtx();
+  const out = dest();
+  if (!ctx || !out) return;
+
+  const n = Math.max(1, Math.floor(ctx.sampleRate * dur));
+  const buffer = ctx.createBuffer(1, n, ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < n; i += 1) {
+    data[i] = (Math.random() * 2 - 1) * (1 - i / n);
+  }
+
+  const src = ctx.createBufferSource();
+  src.buffer = buffer;
+  const filter = ctx.createBiquadFilter();
+  filter.type = "bandpass";
+  filter.frequency.setValueAtTime(2600, start);
+  filter.Q.setValueAtTime(1.15, start);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, start);
+  g.gain.exponentialRampToValueAtTime(gain, start + 0.006);
+  g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+
+  src.connect(filter);
+  filter.connect(g);
+  g.connect(out);
+  src.start(start);
+  src.stop(start + dur + 0.02);
+}
+
 function playSelect() {
   const ctx = audioCtx();
   if (!ctx) return;
   const t0 = ctx.currentTime;
-  tone(660, t0, 0.05, 0.024, "sine");
+  tone(720, t0, 0.055, 0.038, "sine");
+  sparkle(t0, 0.035, 0.02);
 }
 
 function playCorrect() {
   const ctx = audioCtx();
   if (!ctx) return;
   const t0 = ctx.currentTime;
-  tone(523.25, t0, 0.11, 0.045, "triangle");
-  tone(659.25, t0 + 0.05, 0.12, 0.048, "sine");
-  tone(783.99, t0 + 0.1, 0.15, 0.05, "sine");
+  sparkle(t0, 0.07, 0.028);
+  tone(523.25, t0, 0.11, 0.062, "triangle");
+  tone(659.25, t0 + 0.05, 0.12, 0.068, "sine");
+  tone(783.99, t0 + 0.1, 0.15, 0.07, "sine");
+  tone(1046.5, t0 + 0.16, 0.2, 0.05, "triangle");
 }
 
 function playWrong() {
   const ctx = audioCtx();
   if (!ctx) return;
   const t0 = ctx.currentTime;
-  tone(196, t0, 0.12, 0.036, "triangle");
-  tone(164.81, t0 + 0.08, 0.13, 0.028, "sine");
+  tone(196, t0, 0.13, 0.05, "triangle");
+  tone(164.81, t0 + 0.07, 0.14, 0.042, "sine");
 }
 
 function playWin() {
   const ctx = audioCtx();
   if (!ctx) return;
   const t0 = ctx.currentTime;
-  [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
-    tone(freq, t0 + i * 0.07, 0.15, 0.042, i % 2 ? "sine" : "triangle");
+  [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((freq, i) => {
+    tone(freq, t0 + i * 0.065, 0.15 + i * 0.015, 0.055 - i * 0.004, i % 2 ? "sine" : "triangle");
   });
+  sparkle(t0 + 0.1, 0.12, 0.032);
 }
 
 function emptyPlacements(slots: FillSlot[]) {
@@ -204,6 +247,7 @@ export function FillSession({ cards }: { cards: PracticeCard[] }) {
 
   function speakWord(text: string) {
     unlockSpeech();
+    // force: play even if auto-sound is off after a correct fill
     speakText(text, { lang: speechLang, force: true });
   }
 
@@ -224,6 +268,8 @@ export function FillSession({ cards }: { cards: PracticeCard[] }) {
     setHintsLeft(HINTS_PER_WORD);
     setStatus("play");
     setLocked(false);
+    // Warm TTS for this word first so correct → speech feels instant
+    void prefetchSpeech(item.card.target, { lang: speechLang });
   }
 
   function applyRound(items: RoundItem[]) {
@@ -234,12 +280,15 @@ export function FillSession({ cards }: { cards: PracticeCard[] }) {
     setSolvedCount(0);
     loadItem(items[0]);
     const texts = items.map((r) => r.card.target).filter(Boolean);
-    if (texts.length) void prefetchSpeechQueue(texts, { lang: speechLang });
+    if (texts[0]) void prefetchSpeech(texts[0], { lang: speechLang });
+    if (texts.length > 1) void prefetchSpeechQueue(texts.slice(1), { lang: speechLang });
   }
 
   useEffect(() => {
     const texts = initial.map((r) => r.card.target).filter(Boolean);
-    if (texts.length) void prefetchSpeechQueue(texts, { lang: speechLang });
+    // Current word first (not buried behind a sequential Edge queue)
+    if (texts[0]) void prefetchSpeech(texts[0], { lang: speechLang });
+    if (texts.length > 1) void prefetchSpeechQueue(texts.slice(1), { lang: speechLang });
     return () => clearRevealTimers();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -297,9 +346,14 @@ export function FillSession({ cards }: { cards: PracticeCard[] }) {
     const ok = isFillCorrect(slots, nextPlacements, current.puzzle.answerNorm);
     setLocked(true);
     if (ok) {
+      const word = current.card.target;
+      // Speech first — SFX is short and must not delay Andrew
+      speakWord(word);
       playCorrect();
       setStatus("reveal");
-      speakWord(current.card.target);
+      // Prefetch next word while this one plays
+      const upcoming = round[index + 1]?.card.target;
+      if (upcoming) void prefetchSpeech(upcoming, { lang: speechLang });
       clearRevealTimers();
       revealTimers.current.push(
         window.setTimeout(() => {
@@ -388,7 +442,7 @@ export function FillSession({ cards }: { cards: PracticeCard[] }) {
           className="fill-reveal-wash pointer-events-none absolute inset-0 z-0"
           style={{
             background:
-              "radial-gradient(ellipse 80% 55% at 50% 38%, rgba(16, 185, 129, 0.14), transparent 70%), radial-gradient(ellipse 70% 50% at 50% 58%, rgba(8, 145, 178, 0.1), transparent 65%)",
+              "radial-gradient(ellipse 70% 45% at 50% 42%, rgba(8, 145, 178, 0.1), transparent 68%)",
           }}
           aria-hidden
         />
@@ -449,13 +503,13 @@ export function FillSession({ cards }: { cards: PracticeCard[] }) {
           {/* Clue → evolves into learned meta (same box, no remount of letters) */}
           <div
             className={[
-              "shrink-0 rounded-[18px] bg-white px-5 shadow-[0_4px_18px_rgba(15,23,42,0.06)] transition-all duration-500",
-              revealing ? "border border-[rgba(16,185,129,0.28)] py-4 text-center" : "py-5",
+              "shrink-0 rounded-[18px] bg-white px-5 shadow-[0_4px_18px_rgba(15,23,42,0.06)] transition-all duration-300",
+              revealing ? "border border-[rgba(8,145,178,0.3)] py-4 text-center" : "py-5",
             ].join(" ")}
           >
             {revealing ? (
               <div className="fill-reveal-meta">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#10B981]">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#0891B2]">
                   {t(language, "fillLearned")}
                 </p>
                 {clue ? (
@@ -500,10 +554,9 @@ export function FillSession({ cards }: { cards: PracticeCard[] }) {
                     className={[
                       "fill-slot-tile flex items-end justify-center font-semibold text-[#64748B]",
                       revealing
-                        ? "h-11 pb-1 text-[36px] text-[#0F172A] sm:text-[40px]"
+                        ? "h-10 pb-1 text-[32px] text-[#0E7490] sm:text-[36px]"
                         : "h-11 w-6 pb-2 text-[18px]",
                     ].join(" ")}
-                    style={revealing ? { transitionDelay: `${i * 28}ms` } : undefined}
                   >
                     {slot.char}
                   </span>
@@ -524,7 +577,7 @@ export function FillSession({ cards }: { cards: PracticeCard[] }) {
               if (revealing) {
                 bg = "transparent";
                 border = "transparent";
-                color = "#0F172A";
+                color = "#0E7490";
                 shadow = "none";
               } else if (status === "wrong" && !isRevealed) {
                 bg = UI.wrongBg;
@@ -560,7 +613,6 @@ export function FillSession({ cards }: { cards: PracticeCard[] }) {
                     borderColor: border,
                     color,
                     boxShadow: shadow,
-                    transitionDelay: revealing ? `${i * 28}ms` : undefined,
                   }}
                   aria-label={shown || t(language, "fillEmptySlot")}
                 >

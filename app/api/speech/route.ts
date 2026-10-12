@@ -1,6 +1,9 @@
 import { ChildProcessWithoutNullStreams, spawn } from "child_process";
 import path from "path";
 import { NextResponse } from "next/server";
+import { consumeKuQuota, checkKuQuota } from "@/lib/ku-quota";
+import { loadUserPlan } from "@/lib/plan-gate";
+import { createClient } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -409,6 +412,39 @@ export async function GET(request: Request) {
       return audioResponse(cached.bytes, cached.contentType, "hit", { engine: "cache" });
     }
 
+    // Free Kurmanji burns paid API credits — gate before any miss synth.
+    let kuUserId: string | null = null;
+    let kuPlan: "FREE" | "PREMIUM" = "FREE";
+    if (voiceKey === "KU") {
+      try {
+        const supabase = await createClient();
+        const {
+          data: { user },
+        } = await supabase.auth.getUser();
+        if (!user) {
+          return NextResponse.json({ error: "Sign in required", code: "AUTH" }, { status: 401 });
+        }
+        kuUserId = user.id;
+        kuPlan = await loadUserPlan(supabase, user.id, user.email);
+        const quota = await checkKuQuota(supabase, user.id, kuPlan);
+        if (!quota.ok) {
+          return NextResponse.json(
+            {
+              error: "QUOTA_EXCEEDED",
+              code: "QUOTA_EXCEEDED",
+              reason: quota.code,
+              weekly: quota.weekly,
+              monthly: quota.monthly,
+              limit: quota.limit,
+            },
+            { status: 402 },
+          );
+        }
+      } catch {
+        return NextResponse.json({ error: "Sign in required", code: "AUTH" }, { status: 401 });
+      }
+    }
+
     const existing = pending.get(cacheKey);
     if (existing) {
       const shared = await existing;
@@ -424,6 +460,14 @@ export async function GET(request: Request) {
       let engine = "ku";
       if (voiceKey === "KU") {
         bytes = await synthesizeKurmanji(text, rateParam, kuSpeaker);
+        if (kuUserId) {
+          try {
+            const supabase = await createClient();
+            await consumeKuQuota(supabase, kuUserId, kuPlan);
+          } catch {
+            /* don't fail audio if counter write fails */
+          }
+        }
       } else {
         const synth = await synthesize(text, VOICES[voiceKey], rate);
         bytes = synth.bytes;

@@ -17,7 +17,7 @@ import {
 import { t } from "@/lib/i18n";
 import { APP_LANGUAGE_LABELS, appLanguageLabel } from "@/lib/language-labels";
 import { appLangToSpeechLang } from "@/lib/speech-lang";
-import { prefetchSpeechQueue } from "@/lib/speech";
+import { prefetchSpeech, prefetchSpeechQueue } from "@/lib/speech";
 import { readLearnOptions } from "@/lib/learn-options";
 
 export type { EnrichedPayload, WordDetail };
@@ -187,16 +187,14 @@ export function WordDetailModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, word?.target, reloadToken]);
 
-  // Warm KU/TR neural audio while the learner reads — first tap should not wait on synth.
+  // Warm audio while reading — target in study lang; English example lines always EN neural.
   useEffect(() => {
     if (!open || !word?.target) return;
     const active = enriched || fromCard;
-    const lines = [
-      word.target,
-      ...((active?.examples || []).map((ex) => ex.english).filter(Boolean) as string[]),
-    ];
     const speechLang = appLangToSpeechLang(targetLanguage || "en", readLearnOptions().accent);
-    void prefetchSpeechQueue(lines.slice(0, 5), { lang: speechLang });
+    void prefetchSpeech(word.target, { lang: speechLang });
+    const examples = ((active?.examples || []).map((ex) => ex.english).filter(Boolean) as string[]).slice(0, 4);
+    if (examples.length) void prefetchSpeechQueue(examples, { lang: "en-US" });
   }, [open, word?.target, enriched, fromCard, targetLanguage]);
 
   if (!open || !word) return null;
@@ -351,7 +349,7 @@ export function WordDetailModal({
                 {examples.length > 0 ? (
                   examples.map((example) => (
                     <div key={example.english} className="speak-prose">
-                      <SpeakButton text={example.english} size={18} />
+                      <SpeakButton text={example.english} size={18} lang="en-US" />
                       <div className="min-w-0 flex-1">
                         <p className="speak-prose-text example-dotted text-[13px] leading-5 text-[#555]">{example.english}</p>
                         {pane === "native" && example.turkish ? (
