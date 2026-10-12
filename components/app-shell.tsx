@@ -175,7 +175,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {!hideNav && (
         <nav className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-white px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1.5">
           <p className="mx-auto mb-0.5 max-w-lg text-center font-mono text-[10px] text-[#90A4AE]">
-            app {CLIENT_BUILD} · srv {serverBuild}
+            app {CLIENT_BUILD}
           </p>
           <div className="mx-auto flex max-w-lg items-center justify-between">
             {items.map((item) => {

@@ -15,7 +15,8 @@ export function GET() {
     { build },
     {
       headers: {
-        "Cache-Control": "public, max-age=0, must-revalidate",
+        "Cache-Control": "private, no-store, no-cache, must-revalidate",
+        "CDN-Cache-Control": "no-store",
       },
     },
   );

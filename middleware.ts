@@ -15,8 +15,15 @@ export async function middleware(request: NextRequest) {
     pathname === "/api/pwa-sw" ||
     pathname === "/api/debug-pwa" ||
     pathname === "/api/pwa-refresh";
-  if (!config || publicPath) return NextResponse.next();
+  if (!config || publicPath) {
+    const open = NextResponse.next();
+    open.headers.set("Cache-Control", "private, no-store, no-cache, must-revalidate");
+    open.headers.set("CDN-Cache-Control", "no-store");
+    return open;
+  }
   const response = NextResponse.next({ request });
+  response.headers.set("Cache-Control", "private, no-store, no-cache, must-revalidate");
+  response.headers.set("CDN-Cache-Control", "no-store");
   const supabase = createServerClient(config.url, config.key, {
     cookies: {
       getAll: () => request.cookies.getAll(),

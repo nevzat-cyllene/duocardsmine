@@ -1,6 +1,6 @@
 /* Stamped at build — bytes change every deploy. */
-/* build:local-1791786334420 */
-const BUILD_ID = "local-1791786334420";
+/* build:local-1791787792549 */
+const BUILD_ID = "local-1791787792549";
 const CACHE_NAME = "cyllenecards-shell-" + BUILD_ID;
 
 const PRECACHE = [
@@ -43,28 +43,15 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
 
+  // Listener required for Chrome install. Do not intercept HTML navigations —
+  // respondWith here is what froze installed Android shells on old deploys.
   if (
+    event.request.mode === "navigate" ||
     url.pathname.startsWith("/api/") ||
     url.pathname === "/sw.js" ||
-    url.pathname === "/pwa-sw.js"
+    url.pathname === "/pwa-sw.js" ||
+    url.pathname.startsWith("/_next/")
   ) {
-    return;
-  }
-
-  if (event.request.mode === "navigate") {
-    event.respondWith(
-      fetch(event.request.url, {
-        cache: "no-store",
-        credentials: "same-origin",
-        redirect: "follow",
-      }).catch(
-        () =>
-          new Response("<!doctype html><title>Offline</title><h1>Offline</h1>", {
-            status: 503,
-            headers: { "Content-Type": "text/html; charset=utf-8" },
-          }),
-      ),
-    );
     return;
   }
 
