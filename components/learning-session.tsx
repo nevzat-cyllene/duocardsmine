@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   PointerEvent,
+  type ReactNode,
   SyntheticEvent,
   useCallback,
   useEffect,
@@ -43,7 +44,6 @@ import { countToLearn, type PlanId } from "@/lib/plan-limits";
 import { resolvePlan } from "@/lib/premium";
 import {
   prefetchSpeech,
-  prefetchSpeechQueue,
   speakText,
   spokenText,
   unlockSpeech,
@@ -113,6 +113,42 @@ function HighlightedText({
 }
 
 /**
+ * Shared centered line: text on card axis, speaker 2px left of first letter.
+ * Used for target phrase AND example — keep markup identical.
+ */
+function CenteredSpeakLine({
+  display,
+  speak,
+  rate,
+  lang,
+  size = 22,
+  textClassName = "font-medium leading-snug text-[#333]",
+  label,
+}: {
+  display: ReactNode;
+  speak: string;
+  rate: number;
+  lang: string;
+  size?: number;
+  textClassName?: string;
+  label?: string;
+}) {
+  return (
+    <div className="w-full px-7">
+      <p
+        className={`relative mx-auto w-fit max-w-full text-center ${textClassName}`}
+        style={{ fontSize: size }}
+      >
+        <span className="absolute top-0 right-full mr-[2px] inline-flex h-[1lh] shrink-0 items-center justify-center text-[#64B5F6]">
+          <SpeakButton text={speak} size={18} rate={rate} lang={lang} label={label} />
+        </span>
+        {display}
+      </p>
+    </div>
+  );
+}
+
+/**
  * First line packs as many words as fit (with speaker).
  * Wrapped lines are fully centered — not left-ragged under the first line.
  */
@@ -151,7 +187,6 @@ function ExampleLine({
       return;
     }
 
-    // Speaker is absolute (outside the text box) — first line can use the full measure width.
     const available = Math.max(40, row.clientWidth);
 
     let fit = 0;
@@ -182,37 +217,29 @@ function ExampleLine({
   }, [splitExample]);
 
   return (
-    <div className="w-full px-3">
+    <div className="w-full">
       <span
         ref={probeRef}
         aria-hidden
         className="pointer-events-none invisible absolute whitespace-nowrap text-[14.5px] font-medium tracking-[-0.01em]"
       />
-      {/* Measure width with the same centered max as the visible line. */}
-      <div ref={rowRef} className="mx-auto max-w-[22rem]" aria-hidden />
-      {/* Same shell as CenteredWord: outer px-7, speaker 2px from first letter — center axis untouched. */}
-      <div className="mx-auto w-full max-w-[22rem] px-7">
-        <p className="relative mx-auto w-fit max-w-full text-center text-[14.5px] font-medium leading-[1.5] tracking-[-0.01em] text-[#4A4A4A]">
-          <span className="absolute top-0 right-full mr-[2px] inline-flex h-[1lh] shrink-0 items-center justify-center text-[#64B5F6]">
-            <SpeakButton
-              text={example}
-              size={18}
-              className="text-[#64B5F6]"
-              label="Cümleyi dinle"
-              rate={rate}
-              lang={lang}
-            />
-          </span>
-          <HighlightedText text={firstLine} target={target} />
-        </p>
-      </div>
+      <div ref={rowRef} className="mx-auto w-full max-w-[20rem]" aria-hidden />
+      <CenteredSpeakLine
+        speak={example}
+        rate={rate}
+        lang={lang}
+        size={14.5}
+        textClassName="font-medium leading-[1.5] tracking-[-0.01em] text-[#4A4A4A]"
+        label="Cümleyi dinle"
+        display={<HighlightedText text={firstLine} target={target} />}
+      />
       {restLine ? (
-        <p className="mx-auto mt-0.5 max-w-[22rem] text-center text-[14.5px] font-medium leading-[1.5] tracking-[-0.01em] text-[#4A4A4A]">
+        <p className="mx-auto mt-0.5 max-w-[20rem] px-7 text-center text-[14.5px] font-medium leading-[1.5] tracking-[-0.01em] text-[#4A4A4A]">
           <HighlightedText text={restLine} target={target} />
         </p>
       ) : null}
       {translation ? (
-        <p className="mx-auto mt-1.5 max-w-[22rem] text-center text-[13px] leading-5 text-[#8A8A8A]">
+        <p className="mx-auto mt-1.5 max-w-[20rem] px-7 text-center text-[13px] leading-5 text-[#8A8A8A]">
           {translation}
         </p>
       ) : null}
@@ -266,10 +293,7 @@ function DeckPeek({ depth }: { depth: 1 | 2 }) {
   );
 }
 
-/**
- * Text stays on the card's center X (same axis as the native gloss).
- * Speaker hangs left via absolute — it must not shift the text block.
- */
+/** Target phrase — same speaker shell as example (CenteredSpeakLine). */
 function CenteredWord({
   text,
   speakText: speakValue,
@@ -278,29 +302,19 @@ function CenteredWord({
   size = 22,
 }: {
   text: string;
-  /** Audio source when display text is masked (typing mode). */
   speakText?: string;
   rate: number;
   lang: string;
   size?: number;
 }) {
   return (
-    <div className="w-full px-7">
-      <p
-        className="relative mx-auto w-fit max-w-full text-center font-medium leading-snug text-[#333]"
-        style={{ fontSize: size }}
-      >
-        <span className="absolute top-0 right-full mr-[2px] inline-flex h-[1lh] shrink-0 items-center justify-center text-[#64B5F6]">
-          <SpeakButton
-            text={speakValue || text}
-            size={18}
-            rate={rate}
-            lang={lang}
-          />
-        </span>
-        {text}
-      </p>
-    </div>
+    <CenteredSpeakLine
+      display={text}
+      speak={speakValue || text}
+      rate={rate}
+      lang={lang}
+      size={size}
+    />
   );
 }
 
@@ -485,20 +499,17 @@ export function LearningSession({
   );
   const enriched = card ? dictByTarget[card.target] : undefined;
 
-  // Warm the open card first (instant Andrew), then peek ahead.
+  // Only warm the open card — a long prefetch queue was blocking Andrew (~25s each).
   useEffect(() => {
     if (!cards.length) return;
     const current = cards[index];
     if (!current) return;
     const opts = { lang: speakLang, rate };
     void prefetchSpeech(current.target, opts);
-    if (current.example) void prefetchSpeech(current.example, opts);
-    const upcoming: string[] = [];
-    for (const next of cards.slice(index + 1, index + 4)) {
-      upcoming.push(next.target);
-      if (next.example) upcoming.push(next.example);
-    }
-    void prefetchSpeechQueue(upcoming, opts);
+    const t = window.setTimeout(() => {
+      if (current.example) void prefetchSpeech(current.example, opts);
+    }, 300);
+    return () => window.clearTimeout(t);
   }, [cards, index, speakLang, rate]);
 
   useEffect(() => {

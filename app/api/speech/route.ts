@@ -41,8 +41,8 @@ const pending = new Map<string, Promise<{ bytes: Buffer; contentType: string }>>
 const voiceQueues = new Map<string, Promise<unknown>>();
 const CACHE_TTL_MS = 1000 * 60 * 60 * 6;
 const MAX_ENTRIES = 80;
-/** Vercel → Microsoft WS can stall on close; prefer partial audio over hard fail. */
-const SYNTH_TIMEOUT_MS = 14_000;
+/** Prefer partial audio over stacked retries — long queues were ~25s/clip. */
+const SYNTH_TIMEOUT_MS = 8_000;
 const KU_SYNTH_TIMEOUT_MS = 18_000;
 const MIN_AUDIO_BYTES = 600;
 
@@ -136,17 +136,7 @@ async function synthesizeOnce(text: string, voice: string, rate: string): Promis
 }
 
 async function synthesize(text: string, voice: string, rate: string): Promise<Buffer> {
-  return enqueueVoice(voice, async () => {
-    try {
-      return await synthesizeOnce(text, voice, rate);
-    } catch (first) {
-      try {
-        return await synthesizeOnce(text, voice, rate);
-      } catch {
-        throw first;
-      }
-    }
-  });
+  return enqueueVoice(voice, async () => synthesizeOnce(text, voice, rate));
 }
 
 /** Kurmanji Latin via kurdishtts.com (Edge has no ku voice). */
