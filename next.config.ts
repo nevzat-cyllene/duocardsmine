@@ -9,6 +9,8 @@ const BUILD_ID =
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  // Keep ws native so Edge TTS WebSocket works in the Node serverless runtime.
+  serverExternalPackages: ["edge-tts-universal", "ws", "isomorphic-ws"],
   // dynamic:0 so home TO LEARN / PRACTICED / LEARNED counts refetch after learn.
   // static stays warm for marketing-ish soft navs.
   experimental: {

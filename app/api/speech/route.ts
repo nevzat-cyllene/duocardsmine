@@ -111,22 +111,74 @@ function resolveVoiceKey(searchParams: URLSearchParams): VoiceKey | "KU" {
 
 async function synthesizeOnce(text: string, voice: string, rate: string): Promise<Buffer> {
   // edge-tts-universal (MUID + current DRM) — msedge-tts now gets 403 from Microsoft.
-  const communicate = new Communicate(text, { voice, rate });
-  const chunks: Buffer[] = [];
-  await withTimeout(
-    (async () => {
-      for await (const chunk of communicate.stream()) {
-        if (chunk.type === "audio" && chunk.data) {
-          chunks.push(Buffer.from(chunk.data));
+  const t0 = Date.now();
+  // #region agent log
+  fetch("http://127.0.0.1:7576/ingest/03efb809-4d3e-49b8-8e4c-3d741a20de82", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Debug-Session-Id": "2bacad" },
+    body: JSON.stringify({
+      sessionId: "2bacad",
+      hypothesisId: "A",
+      location: "speech/route.ts:synthesizeOnce",
+      message: "edge synth start",
+      data: { voice, rate, textLen: text.length },
+      timestamp: Date.now(),
+    }),
+  }).catch(() => {});
+  // #endregion
+  try {
+    const communicate = new Communicate(text, { voice, rate });
+    const chunks: Buffer[] = [];
+    await withTimeout(
+      (async () => {
+        for await (const chunk of communicate.stream()) {
+          if (chunk.type === "audio" && chunk.data) {
+            chunks.push(Buffer.from(chunk.data));
+          }
         }
-      }
-    })(),
-    SYNTH_TIMEOUT_MS,
-    "TTS",
-  );
-  const audio = Buffer.concat(chunks);
-  if (audio.length < MIN_AUDIO_BYTES) throw new Error("Empty/short audio");
-  return audio;
+      })(),
+      SYNTH_TIMEOUT_MS,
+      "TTS",
+    );
+    const audio = Buffer.concat(chunks);
+    if (audio.length < MIN_AUDIO_BYTES) throw new Error("Empty/short audio");
+    // #region agent log
+    fetch("http://127.0.0.1:7576/ingest/03efb809-4d3e-49b8-8e4c-3d741a20de82", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Debug-Session-Id": "2bacad" },
+      body: JSON.stringify({
+        sessionId: "2bacad",
+        hypothesisId: "A",
+        location: "speech/route.ts:synthesizeOnce:ok",
+        message: "edge synth ok",
+        data: { voice, bytes: audio.length, ms: Date.now() - t0 },
+        timestamp: Date.now(),
+      }),
+    }).catch(() => {});
+    // #endregion
+    return audio;
+  } catch (error) {
+    // #region agent log
+    fetch("http://127.0.0.1:7576/ingest/03efb809-4d3e-49b8-8e4c-3d741a20de82", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Debug-Session-Id": "2bacad" },
+      body: JSON.stringify({
+        sessionId: "2bacad",
+        hypothesisId: "B",
+        location: "speech/route.ts:synthesizeOnce:fail",
+        message: "edge synth fail",
+        data: {
+          voice,
+          ms: Date.now() - t0,
+          err: error instanceof Error ? error.message : String(error),
+          name: error instanceof Error ? error.name : typeof error,
+        },
+        timestamp: Date.now(),
+      }),
+    }).catch(() => {});
+    // #endregion
+    throw error;
+  }
 }
 
 async function synthesize(text: string, voice: string, rate: string): Promise<Buffer> {
@@ -249,7 +301,22 @@ export async function GET(request: Request) {
         { status: 402 },
       );
     }
+    const detail = error instanceof Error ? error.message : String(error);
     console.error("speech error", error);
-    return NextResponse.json({ error: "Speech failed" }, { status: 500 });
+    // #region agent log
+    fetch("http://127.0.0.1:7576/ingest/03efb809-4d3e-49b8-8e4c-3d741a20de82", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Debug-Session-Id": "2bacad" },
+      body: JSON.stringify({
+        sessionId: "2bacad",
+        hypothesisId: "C",
+        location: "speech/route.ts:GET:catch",
+        message: "speech route 500",
+        data: { detail: detail.slice(0, 240) },
+        timestamp: Date.now(),
+      }),
+    }).catch(() => {});
+    // #endregion
+    return NextResponse.json({ error: "Speech failed", detail: detail.slice(0, 240) }, { status: 500 });
   }
 }
