@@ -14,8 +14,8 @@ let audioUnlocked = false;
 const audioUrlCache = new Map<string, string>();
 const inflight = new Map<string, Promise<string | null>>();
 const MAX_AUDIO_CACHE = 80;
-const SPEECH_VERSION = "v19-edge-universal";
-const FETCH_TIMEOUT_MS = 18_000;
+const SPEECH_VERSION = "v20-edge-vercel";
+const FETCH_TIMEOUT_MS = 28_000;
 const SILENT_WAV =
   "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
 
@@ -387,7 +387,8 @@ async function fetchNeuralUrl(
     const timer = window.setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
     try {
       const response = await fetch(speechUrl(value, voiceKey, rateKey, options?.lang), {
-        cache: "force-cache",
+        // Avoid serving a stale failed response as "audio"; successes still cache via Cache-Control.
+        cache: "no-store",
         signal: controller.signal,
       });
       if (response.status === 402) {

@@ -97,7 +97,9 @@ export function MyCardsPanel({ initialCards, onCardsChange }: { initialCards: Ca
               }
             : card,
         );
-        onCardsChange?.(next);
+        // Defer parent update — calling setState on DashboardView inside this
+        // updater can trip "update while rendering" in React 19.
+        queue Promise.resolve().then(() => onCardsChange?.(next));
         return next;
       });
     });
