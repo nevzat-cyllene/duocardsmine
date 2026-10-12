@@ -42,6 +42,7 @@ import { createClient } from "@/lib/supabase/browser";
 import { countToLearn, type PlanId } from "@/lib/plan-limits";
 import { resolvePlan } from "@/lib/premium";
 import {
+  prefetchSpeech,
   prefetchSpeechQueue,
   speakText,
   spokenText,
@@ -190,7 +191,7 @@ function ExampleLine({
       {/* Measure width with the same centered max as the visible line. */}
       <div ref={rowRef} className="mx-auto max-w-[22rem]" aria-hidden />
       <p className="relative mx-auto w-fit max-w-[22rem] px-7 text-center text-[14.5px] font-medium leading-[1.5] tracking-[-0.01em] text-[#4A4A4A]">
-        <span className="absolute top-0 right-full mr-1.5 inline-flex h-[1lh] shrink-0 items-center justify-center text-[#64B5F6]">
+        <span className="absolute top-0 right-full mr-[2px] inline-flex h-[1lh] shrink-0 items-center justify-center text-[#64B5F6]">
           <SpeakButton
             text={example}
             size={18}
@@ -286,7 +287,7 @@ function CenteredWord({
         className="relative mx-auto w-fit max-w-full text-center font-medium leading-snug text-[#333]"
         style={{ fontSize: size }}
       >
-        <span className="absolute top-0 right-full mr-1.5 inline-flex h-[1lh] shrink-0 items-center justify-center text-[#64B5F6]">
+        <span className="absolute top-0 right-full mr-[2px] inline-flex h-[1lh] shrink-0 items-center justify-center text-[#64B5F6]">
           <SpeakButton
             text={speakValue || text}
             size={18}
@@ -481,16 +482,21 @@ export function LearningSession({
   );
   const enriched = card ? dictByTarget[card.target] : undefined;
 
-  // Current word first, then example, then next cards — keep the open card warm.
+  // Warm the open card first (instant Andrew), then peek ahead.
   useEffect(() => {
     if (!cards.length) return;
+    const current = cards[index];
+    if (!current) return;
+    const opts = { lang: speakLang, rate };
+    void prefetchSpeech(current.target, opts);
+    if (current.example) void prefetchSpeech(current.example, opts);
     const upcoming: string[] = [];
-    for (const next of cards.slice(index, index + 4)) {
+    for (const next of cards.slice(index + 1, index + 4)) {
       upcoming.push(next.target);
       if (next.example) upcoming.push(next.example);
     }
-    void prefetchSpeechQueue(upcoming, { lang: speakLang });
-  }, [cards, index, speakLang]);
+    void prefetchSpeechQueue(upcoming, opts);
+  }, [cards, index, speakLang, rate]);
 
   useEffect(() => {
     setShowExampleTranslation(false);
@@ -505,7 +511,12 @@ export function LearningSession({
     if (!card) return;
     if (!force && spokenFor.current === card.id) return;
     spokenFor.current = card.id;
-    speakText(card.target, { rate, lang: speakLang, auto: !force, force });
+    const word = card.target;
+    const opts = { rate, lang: speakLang, auto: !force, force };
+    // Hit warm cache when ready; otherwise speakText still fetches.
+    void prefetchSpeech(word, { rate, lang: speakLang }).then(() => {
+      if (spokenFor.current === card.id) speakText(word, opts);
+    });
   }
 
   function closeTypingCheck() {

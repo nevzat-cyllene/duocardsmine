@@ -25,15 +25,16 @@ function HomeBrandedFallback() {
 /**
  * Stays mounted in AppShell so Practice → Learning is a CSS show, not a remount.
  * Refetches when the study language changes so KU/TR queues never cross-contaminate.
+ *
+ * First paint must match SSR: never read localStorage during useState init
+ * (that caused hydration mismatch vs HomeBrandedFallback).
  */
 export function HomeEntry({ active: _active = true }: { active?: boolean }) {
   const { targetLanguage } = useLanguage();
   const study = (targetLanguage || "en").toLowerCase();
-  const [payload, setPayload] = useState<HomePayload | null>(() =>
-    readHomeCacheSync(study) || readHomeCache(study),
-  );
-  const [settled, setSettled] = useState(Boolean(readHomeCacheSync(study) || readHomeCache(study)));
-  const shownRef = useRef(Boolean(payload));
+  const [payload, setPayload] = useState<HomePayload | null>(null);
+  const [settled, setSettled] = useState(false);
+  const shownRef = useRef(false);
   const lastStudy = useRef(study);
 
   useEffect(() => {
@@ -41,11 +42,15 @@ export function HomeEntry({ active: _active = true }: { active?: boolean }) {
     const studyChanged = lastStudy.current !== study;
     lastStudy.current = study;
 
-    if (studyChanged) {
-      const cached = readHomeCacheSync(study) || readHomeCache(study);
+    const cached = readHomeCacheSync(study) || readHomeCache(study);
+    if (cached) {
       setPayload(cached);
-      shownRef.current = Boolean(cached);
-      setSettled(Boolean(cached));
+      shownRef.current = true;
+      setSettled(true);
+    } else if (studyChanged) {
+      setPayload(null);
+      shownRef.current = false;
+      setSettled(false);
     }
 
     void (async () => {
