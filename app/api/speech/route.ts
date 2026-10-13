@@ -417,6 +417,11 @@ function audioResponse(
 }
 
 function warmWorker() {
+  if (preferNodeTts()) {
+    // Warm Node path on serverless — no Python child.
+    void synthesizeEdgeNode("hi", VOICES.US, "-8%", 8_000).catch(() => undefined);
+    return;
+  }
   if (g.__duocardsEdgeWarmed) return;
   g.__duocardsEdgeWarmed = true;
   void synthesizeViaWorker("hi", VOICES.US, "-8%").catch(() => {
