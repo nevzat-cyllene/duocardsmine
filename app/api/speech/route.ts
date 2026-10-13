@@ -433,10 +433,11 @@ export async function GET(request: Request) {
     const rateParam = searchParams.get("rate");
     const rate = resolveEdgeRate(rateParam);
     const kuSpeaker = resolveKuSpeaker(searchParams.get("speaker"));
+    // Bump suffix when node TTS framing changes so corrupted `\r\n`+mp3 entries die.
     const cacheKey =
       voiceKey === "KU"
         ? `KU|${kuSpeaker}|${rateParam || "default"}|${text}`
-        : `${voiceKey}|48|${rate}|${text}`;
+        : `${voiceKey}|48n2|${rate}|${text}`;
     const contentType = "audio/mpeg";
 
     const cached = audioCache.get(cacheKey);

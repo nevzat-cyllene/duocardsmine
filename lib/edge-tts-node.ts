@@ -53,14 +53,32 @@ function mkSsml(text: string, voice: string, rate: string) {
   );
 }
 
+/** Edge sometimes leaves a header/body `\r\n` before the MPEG frame — browsers reject that. */
+function trimMpegPayload(data: Buffer): Buffer {
+  const limit = Math.min(data.length, 64);
+  for (let i = 0; i < limit; i += 1) {
+    // ID3 tag
+    if (data[i] === 0x49 && data[i + 1] === 0x44 && data[i + 2] === 0x33) {
+      return i === 0 ? data : data.subarray(i);
+    }
+    // MPEG frame sync (11 bits set)
+    if (data[i] === 0xff && i + 1 < data.length && (data[i + 1] & 0xe0) === 0xe0) {
+      return i === 0 ? data : data.subarray(i);
+    }
+  }
+  return data;
+}
+
 function parseBinaryAudio(message: Buffer): Buffer | null {
   if (message.length < 2) return null;
   const headerLength = message.readUInt16BE(0);
-  if (headerLength > message.length) return null;
+  if (headerLength > message.length || headerLength < 2) return null;
   const header = message.subarray(2, headerLength).toString("utf8");
   if (!/Path:audio/i.test(header)) return null;
   if (!/Content-Type:audio\/mpeg/i.test(header)) return null;
-  const data = message.subarray(headerLength);
+  const raw = message.subarray(headerLength);
+  if (!raw.length) return null;
+  const data = trimMpegPayload(raw);
   return data.length > 0 ? data : null;
 }
 

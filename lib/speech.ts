@@ -14,7 +14,7 @@ let audioUnlocked = false;
 const audioUrlCache = new Map<string, string>();
 const inflight = new Map<string, Promise<string | null>>();
 const MAX_AUDIO_CACHE = 80;
-const SPEECH_VERSION = "v25-andrew-no-robot";
+const SPEECH_VERSION = "v26-mpeg-trim";
 const FETCH_TIMEOUT_MS = 16_000;
 const SILENT_WAV =
   "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
@@ -154,20 +154,44 @@ export function unlockSpeech() {
     try { window.speechSynthesis.resume(); } catch { /* ignore */ }
   }
   if (audioUnlocked) return;
-  if (!unlockAudio) {
-    unlockAudio = new Audio(SILENT_WAV);
-    unlockAudio.preload = "auto";
+  // Prefer unlocking the shared element used for neural playback — a different
+  // Audio() does not satisfy autoplay policy for the speaker that actually plays.
+  const shared = getSharedAudio();
+  const target = shared || (() => {
+    if (!unlockAudio) {
+      unlockAudio = new Audio(SILENT_WAV);
+      unlockAudio.preload = "auto";
+    }
+    return unlockAudio;
+  })();
+  const unlockingShared = target === shared;
+  if (unlockingShared && sharedAudioUrl && sharedAudioUrl !== SILENT_WAV) {
+    // Already has a real clip queued — just mark unlocked; play() will use gesture.
+    audioUnlocked = true;
+    return;
   }
-  unlockAudio.muted = true;
-  void unlockAudio.play().then(() => {
-    unlockAudio?.pause();
-    if (unlockAudio) {
-      unlockAudio.muted = false;
-      unlockAudio.currentTime = 0;
+  target.muted = true;
+  if (unlockingShared) {
+    target.src = SILENT_WAV;
+    sharedAudioUrl = SILENT_WAV;
+  }
+  void target.play().then(() => {
+    target.pause();
+    target.muted = false;
+    try { target.currentTime = 0; } catch { /* ignore */ }
+    if (unlockingShared && sharedAudioUrl === SILENT_WAV) {
+      sharedAudioUrl = "";
+      try {
+        target.removeAttribute("src");
+        target.load();
+      } catch {
+        /* ignore */
+      }
     }
     audioUnlocked = true;
   }).catch(() => {
-    if (unlockAudio) unlockAudio.muted = false;
+    target.muted = false;
+    if (unlockingShared && sharedAudioUrl === SILENT_WAV) sharedAudioUrl = "";
     audioUnlocked = true;
   });
 }
