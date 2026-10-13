@@ -1,6 +1,4 @@
-import { LibraryHub } from "@/components/library-hub";
-
-/** Instant shell — catalog is client-side; My cards/decks hydrate after paint. */
+/** Library hub lives in AppShell (kept mounted) for instant tab switches. */
 export default function LibraryPage() {
-  return <LibraryHub />;
+  return null;
 }

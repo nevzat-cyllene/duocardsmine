@@ -26,6 +26,7 @@ export const ICON_KEYS = [
   "Carrot",
   "Cat",
   "Cherry",
+  "Circle",
   "CircleHelp",
   "Clock",
   "Cloud",
@@ -187,8 +188,25 @@ const WORD_ICONS: Record<string, IconKey> = {
   bicycle: "Bike",
   bike: "Bike",
   bird: "Bird",
+  ball: "Circle",
+  basketball: "Circle",
   book: "BookOpen",
   brain: "Brain",
+  // Kurmanji ball (Turkish gloss "top" matched via MEANING_HINTS)
+  gog: "Circle",
+  topa: "Circle",
+  football: "Circle",
+  soccer: "Circle",
+  // Kurmanji mouse / common classroom nouns
+  mışk: "PawPrint",
+  mişk: "PawPrint",
+  muşk: "PawPrint",
+  misk: "PawPrint",
+  pirtûk: "BookOpen",
+  pirtuk: "BookOpen",
+  qelem: "Pencil",
+  kaxez: "Feather",
+  kaxezê: "Feather",
   bus: "Bus",
   cake: "Cake",
   calendar: "Calendar",
@@ -448,6 +466,12 @@ const MEANING_HINTS: Array<{ re: RegExp; icon: IconKey }> = [
   { re: /\b(idea|insight|eureka|invent)/i, icon: "Lightbulb" },
   { re: /\b(puzzle|mystery|riddle)/i, icon: "Puzzle" },
   { re: /\b(compare|versus|contrast)/i, icon: "ArrowLeftRight" },
+  { re: /\b(ball|football|soccer|basketball|volleyball|\btop\b|gog)\b/i, icon: "Circle" },
+  { re: /\b(mouse|rat|fare|sıçan|mışk|mişk)\b/i, icon: "PawPrint" },
+  { re: /\b(pencil|pen|kalem|qelem)\b/i, icon: "Pencil" },
+  { re: /\b(paper|kağıt|kagit|kaxez)\b/i, icon: "Feather" },
+  { re: /\b(furniture|mobilya|sofa|chair|table|masa|sandalye)\b/i, icon: "Sofa" },
+  { re: /\b(book|kitap|pirtûk|pirtuk)\b/i, icon: "BookOpen" },
 ];
 
 export type IconPalette = { bg: string; fg: string };
@@ -491,6 +515,7 @@ export const ICON_EMOJI: Record<IconKey, string> = {
   Carrot: "🥕",
   Cat: "🐱",
   Cherry: "🍒",
+  Circle: "⚽",
   CircleHelp: "❓",
   Clock: "⏰",
   Cloud: "☁️",
@@ -641,6 +666,7 @@ const EMOJI_TONES: Partial<Record<IconKey, IconPalette>> = {
   Handshake: { bg: "#E8F5E9", fg: "#43A047" },
   Smile: { bg: "#FFF8E1", fg: "#F9A825" },
   Frown: { bg: "#EFEBE9", fg: "#6D4C41" },
+  Circle: { bg: "#E8F5E9", fg: "#2E7D32" },
   CircleHelp: { bg: "#E3F2FD", fg: "#1E88E5" },
   Search: { bg: "#E3F2FD", fg: "#1565C0" },
   House: { bg: "#FFF3E0", fg: "#EF6C00" },
@@ -695,11 +721,173 @@ function canonicalize(raw: string | null | undefined): IconKey | null {
 }
 
 function lemmas(target: string): string[] {
-  const text = target.normalize("NFKC").trim().toLocaleLowerCase("en-US");
+  // Keep Latin + Kurmanji Hawar letters so KU headwords tokenize correctly.
+  const text = target.normalize("NFKC").trim().toLocaleLowerCase("tr-TR");
   if (!text) return [];
-  const parts = text.split(/[^a-z0-9]+/).filter(Boolean);
+  const parts = text.split(/[^a-z0-9çğıöşüâêîû]+/i).filter(Boolean);
   return [text, ...parts];
 }
+
+/**
+ * Native/gloss tokens (TR + common EN) → icon.
+ * Used when the study lemma is Kurmanji/other but the gloss is Turkish/English —
+ * same meaning-first path English already enjoys via WORD_ICONS on the headword.
+ */
+const GLOSS_ICONS: Record<string, IconKey> = {
+  // ball / play
+  top: "Circle",
+  topu: "Circle",
+  topa: "Circle",
+  ball: "Circle",
+  football: "Circle",
+  soccer: "Circle",
+  // house / home
+  ev: "House",
+  home: "House",
+  house: "House",
+  // water
+  su: "Droplets",
+  water: "Droplets",
+  // newspaper / news
+  gazete: "BookOpen",
+  newspaper: "BookOpen",
+  haber: "Mail",
+  news: "Mail",
+  // speak / talk
+  konuşmak: "MessageCircle",
+  konuşma: "MessageCircle",
+  speak: "MessageCircle",
+  talk: "MessageCircle",
+  // change
+  değiştirmek: "Shuffle",
+  değişmek: "Shuffle",
+  change: "Shuffle",
+  // lie / false
+  yalan: "ShieldAlert",
+  yalancı: "ShieldAlert",
+  lie: "ShieldAlert",
+  // food / eat
+  yemek: "Utensils",
+  food: "Utensils",
+  eat: "Utensils",
+  // child
+  çocuk: "Baby",
+  child: "Baby",
+  kid: "Baby",
+  // friend
+  arkadaş: "Users",
+  friend: "Users",
+  // love
+  aşk: "Heart",
+  sevgi: "Heart",
+  love: "Heart",
+  // sun / day
+  güneş: "Sun",
+  sun: "Sun",
+  gün: "Sun",
+  day: "Sun",
+  // night / moon
+  gece: "Moon",
+  night: "Moon",
+  ay: "Moon",
+  moon: "Moon",
+  // book / read
+  kitap: "BookOpen",
+  book: "BookOpen",
+  okumak: "BookOpen",
+  read: "BookOpen",
+  // school / learn
+  okul: "GraduationCap",
+  school: "GraduationCap",
+  öğrenmek: "GraduationCap",
+  learn: "GraduationCap",
+  // car / road
+  araba: "Car",
+  car: "Car",
+  yol: "Car",
+  // money
+  para: "Banknote",
+  money: "Banknote",
+  // time / clock
+  saat: "Clock",
+  time: "Clock",
+  // heart / health
+  kalp: "Heart",
+  health: "HeartPulse",
+  sağlık: "HeartPulse",
+  // fire
+  ateş: "Flame",
+  fire: "Flame",
+  // dog / cat / mouse
+  köpek: "Dog",
+  dog: "Dog",
+  kedi: "Cat",
+  cat: "Cat",
+  fare: "PawPrint",
+  sıçan: "PawPrint",
+  mouse: "PawPrint",
+  rat: "PawPrint",
+  // pencil / paper / furniture
+  kalem: "Pencil",
+  pencil: "Pencil",
+  pen: "Pencil",
+  kağıt: "Feather",
+  kagit: "Feather",
+  paper: "Feather",
+  mobilya: "Sofa",
+  furniture: "Sofa",
+  masa: "Sofa",
+  sandalye: "Sofa",
+  chair: "Sofa",
+  table: "Sofa",
+  // tree / nature
+  ağaç: "TreePine",
+  tree: "TreePine",
+  // music / song
+  müzik: "Music",
+  music: "Music",
+  şarkı: "Music",
+  song: "Music",
+  // work
+  iş: "Briefcase",
+  work: "Briefcase",
+  // phone
+  telefon: "Phone",
+  phone: "Phone",
+  // key
+  anahtar: "Key",
+  key: "Key",
+  // door / lock
+  kapı: "House",
+  kilit: "Lock",
+  lock: "Lock",
+  // rain / cloud
+  yağmur: "CloudRain",
+  rain: "CloudRain",
+  bulut: "Cloud",
+  cloud: "Cloud",
+  // star
+  yıldız: "Star",
+  star: "Star",
+  // hand
+  el: "Hand",
+  hand: "Hand",
+  // eye / ear
+  göz: "Eye",
+  eye: "Eye",
+  kulak: "Ear",
+  ear: "Ear",
+  // city / world
+  şehir: "Building2",
+  city: "Building2",
+  dünya: "Globe",
+  world: "Globe",
+  // game / play
+  oyun: "Gamepad2",
+  game: "Gamepad2",
+  oynamak: "Gamepad2",
+  play: "Gamepad2",
+};
 
 function matchWord(target: string): IconKey | null {
   for (const lemma of lemmas(target)) {
@@ -709,7 +897,18 @@ function matchWord(target: string): IconKey | null {
   return null;
 }
 
+function matchGlossTokens(meaningHint?: string | null): IconKey | null {
+  if (!meaningHint?.trim()) return null;
+  for (const lemma of lemmas(meaningHint)) {
+    const hit = GLOSS_ICONS[lemma];
+    if (hit && asIconKey(hit)) return hit;
+  }
+  return null;
+}
+
 function matchMeaning(target: string, meaningHint?: string | null): IconKey | null {
+  const fromGloss = matchGlossTokens(meaningHint);
+  if (fromGloss) return fromGloss;
   const blob = `${target || ""} ${meaningHint || ""}`.trim();
   if (!blob) return null;
   for (const rule of MEANING_HINTS) {
@@ -724,9 +923,9 @@ function allowsWeakIcon(target: string, icon: IconKey): boolean {
 }
 
 /**
- * Meaning-first icon pick:
- * 1) known lemma map
- * 2) definition/meaning keyword hints
+ * Meaning-first icon pick (same for EN, KU, …):
+ * 1) study lemma map (English / known KU headwords)
+ * 2) native/gloss tokens + English meaning regexes (so KU "gog"→"top" resolves like EN "ball")
  * 3) AI candidate (reject decorative Heart/Star/etc. unless lemma asks for them)
  * 4) CircleHelp — never a random unrelated icon
  */
@@ -749,6 +948,15 @@ export function resolveIconKey(
   }
 
   return "CircleHelp";
+}
+
+/** Prefer learner gloss + defs so non-English headwords still hit GLOSS_ICONS / MEANING_HINTS. */
+export function buildIconMeaningHint(...parts: Array<string | null | undefined>) {
+  return parts
+    .map((part) => (part || "").replace(/\s+/g, " ").trim())
+    .filter(Boolean)
+    .join(" ")
+    .slice(0, 240);
 }
 
 function posPalettes(partOfSpeech?: string | null): IconPalette[] | null {

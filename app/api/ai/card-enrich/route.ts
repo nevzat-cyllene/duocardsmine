@@ -3,6 +3,13 @@ import { createClient } from "@/lib/supabase/server";
 import { groqJson } from "@/lib/ai/groq";
 import { normalizeEnrichedWord, type EnrichedWord } from "@/lib/ai/schemas";
 import { appLanguageEnglishName, type AppLanguageCode } from "@/lib/language-labels";
+import {
+  isKuExampleStub,
+  isKuMeaningPlaceholder,
+  nativeDefinitionFromGloss,
+  studyDefinitionFromGloss,
+} from "@/lib/ku-dictionary-copy";
+import { lookupTranslation } from "@/lib/translate-lookup";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -31,8 +38,55 @@ function langName(code: string) {
 }
 
 function cacheKey(userId: string, target: string, native: string, study: string) {
-  // v3: longer KU examples + native gloss must translate the headword (not leave KU in TR).
-  return `v3|${userId}|${native}|${study}|${target.normalize("NFKC").trim().toLocaleLowerCase("en-US")}`;
+  // v8: KU example bridge (EN/TR → Kurmanji) + meaning-locked imageScene.
+  return `v8|${userId}|${native}|${study}|${target.normalize("NFKC").trim().toLocaleLowerCase("en-US")}`;
+}
+
+function hasUsableImageScene(scene?: string | null) {
+  return (scene || "").replace(/\s+/g, " ").trim().length >= 8;
+}
+
+/** Common native glosses that collide with English (fare=ticket) or need a concrete EN image lock. */
+const IMAGE_GLOSS_EN: Record<string, string> = {
+  fare: "mouse",
+  sıçan: "mouse",
+  sicam: "mouse",
+  mouse: "mouse",
+  rat: "rat",
+  kalem: "pencil",
+  pencil: "pencil",
+  pen: "pen",
+  kağıt: "sheet of paper",
+  kagit: "sheet of paper",
+  paper: "sheet of paper",
+  kitap: "book",
+  book: "book",
+  mobilya: "furniture",
+  furniture: "furniture",
+  masa: "table",
+  sandalye: "chair",
+  top: "ball",
+  ball: "ball",
+  kedi: "cat",
+  köpek: "dog",
+  kopek: "dog",
+};
+
+function englishImageLock(gloss: string, nativeLanguage: string) {
+  const g = gloss.trim();
+  if (!g) return "";
+  const key = g.toLocaleLowerCase("tr-TR");
+  if (IMAGE_GLOSS_EN[key]) return IMAGE_GLOSS_EN[key];
+  if (nativeLanguage === "en") return g.slice(0, 40);
+  return "";
+}
+
+function imageSceneFromMeaning(gloss: string, englishLock?: string) {
+  const en = (englishLock || "").trim();
+  const g = gloss.trim();
+  if (en) return `simple educational illustration of a ${en}, white background, no text`;
+  if (g) return `simple educational flashcard of the real-world thing meaning "${g}", white background, no text`;
+  return "";
 }
 
 function escapeRegExp(value: string) {
@@ -62,53 +116,26 @@ function sentenceLooksKurmanji(sentence: string) {
   return true;
 }
 
+function isGoodKuExample(sentence: string, headword = "") {
+  if (isKuExampleStub(sentence)) return false;
+  if (sentenceLooksKurmanji(sentence)) return true;
+  // Accept Latin lines that contain the headword and aren't clearly English prose.
+  const head = headword.trim();
+  if (!head) return false;
+  const lower = sentence.toLocaleLowerCase("tr-TR");
+  if (!lower.includes(head.toLocaleLowerCase("tr-TR"))) return false;
+  const enHits = (sentence.match(EN_MARKER) || []).length;
+  return enHits < 3;
+}
+
 function examplesMatchStudy(entry: EnrichedWord, studyLang: string) {
   if (studyLang !== "ku") return entry.examples.length >= 2;
-  return entry.examples.filter((ex) => sentenceLooksKurmanji(ex.english)).length >= 2;
+  const head = entry.target || "";
+  return entry.examples.filter((ex) => isGoodKuExample(ex.english, head)).length >= 2;
 }
 
-function keepKuExamples(examples: EnrichedWord["examples"]) {
-  return examples.filter((ex) => sentenceLooksKurmanji(ex.english));
-}
-
-/**
- * Grammatical Kurmanji frames when the model returns English or empty examples.
- * Native gloss MUST use the translation meaning — never leave the KU headword in TR/EN.
- */
-function kuFallbackExamples(
-  headword: string,
-  nativeLanguage: string,
-  gloss: string,
-): EnrichedWord["examples"] {
-  const w = headword.trim();
-  const meaning =
-    gloss.trim()
-    || (nativeLanguage === "en" ? "this idea" : "bu kavram");
-  const n = (tr: string, en: string) => (nativeLanguage === "en" ? en : tr);
-
-  return [
-    {
-      english: `Di axaftina rojane de em pir caran gotina "${w}" bi kar tînin, çimkî wateya wê zelal e.`,
-      turkish: n(
-        `Günlük konuşmada "${meaning}" ifadesini sık kullanırız, çünkü anlamı nettir.`,
-        `In everyday speech we often use "${meaning}", because its meaning is clear.`,
-      ),
-    },
-    {
-      english: `Gava ku ez bi hevalên xwe re diaxivim, ez hewl didim ku ${w} bi awayekî rast bi kar bînim.`,
-      turkish: n(
-        `Arkadaşlarımla konuşurken ${meaning} sözünü doğru kullanmaya çalışırım.`,
-        `When I talk with friends I try to use ${meaning} correctly.`,
-      ),
-    },
-    {
-      english: `Ev mînak nîşan dide ku ${w} ne tenê peyvek e, belku beşek ji jiyana me ya rojane ye.`,
-      turkish: n(
-        `Bu örnek, ${meaning} sözünün yalnızca bir kelime değil, günlük hayatımızın bir parçası olduğunu gösterir.`,
-        `This example shows that ${meaning} is not just a word, but part of our everyday life.`,
-      ),
-    },
-  ];
+function keepKuExamples(examples: EnrichedWord["examples"], headword = "") {
+  return examples.filter((ex) => isGoodKuExample(ex.english, headword));
 }
 
 function polishKuExamples(entry: EnrichedWord): EnrichedWord {
@@ -117,54 +144,99 @@ function polishKuExamples(entry: EnrichedWord): EnrichedWord {
   if (!head) return entry;
   return {
     ...entry,
-    examples: entry.examples.map((ex) => ({
+    examples: keepKuExamples(entry.examples, head).slice(0, 3).map((ex) => ({
       ...ex,
       turkish: polishNativeGloss(ex.turkish || "", head, gloss || head),
     })),
   };
 }
 
-function ensureKuExamples(entry: EnrichedWord, nativeLanguage: string): EnrichedWord {
+/** Keep only real Groq examples — never invent template sentences. */
+function mergeKuExamples(entry: EnrichedWord): EnrichedWord {
   const gloss = (entry.translation || "").trim();
-  const good = keepKuExamples(entry.examples).map((ex) => ({
+  const head = entry.target || "";
+  const good = keepKuExamples(entry.examples, head).map((ex) => ({
     ...ex,
-    turkish: polishNativeGloss(ex.turkish || "", entry.target || "", gloss),
+    turkish: polishNativeGloss(ex.turkish || "", head, gloss),
   }));
-  if (good.length >= 2) {
-    return { ...entry, examples: good.slice(0, 3) };
-  }
-  return {
-    ...entry,
-    examples: kuFallbackExamples(entry.target || "", nativeLanguage, gloss),
-  };
+  return { ...entry, examples: good.slice(0, 3) };
 }
 
-/** Always-usable Kurmanji payload when Groq is down or returns junk. */
+/** Gloss + defs only when Groq is down — examples stay empty (client can retry). */
 function kuOfflinePayload(target: string, nativeLanguage: string, seed?: Partial<EnrichedWord>): EnrichedWord & { phonetic: string } {
+  const gloss = (seed?.translation || "").trim();
+  const pos = seed?.partOfSpeech || "noun";
+  const goodExamples = keepKuExamples(seed?.examples || [], target);
+  const defTr =
+    seed?.definitionTurkish && !isKuMeaningPlaceholder(seed.definitionTurkish, target)
+      ? seed.definitionTurkish
+      : gloss
+        ? nativeDefinitionFromGloss(gloss, target, nativeLanguage, pos)
+        : "";
+  const defStudy =
+    seed?.definition && !isKuMeaningPlaceholder(seed.definition, target)
+      ? seed.definition
+      : gloss
+        ? studyDefinitionFromGloss(gloss, target, nativeLanguage, pos)
+        : "";
+  const enLock = englishImageLock(gloss, nativeLanguage);
+  const imageScene =
+    (seed?.imageScene || "").trim()
+    || imageSceneFromMeaning(gloss, enLock);
   const base = normalizeEnrichedWord(
     {
-      translation: seed?.translation || "",
-      definition:
-        seed?.definition
-        || `${target} peyveke / îfadeyeke Kurmancî ye û di axaftina rojane de tê bikaranîn.`,
-      definitionTurkish:
-        seed?.definitionTurkish
-        || (seed?.translation
-          ? `${seed.translation} — Kurmancî bir kelime / ifadedir.`
-          : `${target} — Kurmancî bir kelime / ifadedir.`),
-      partOfSpeech: seed?.partOfSpeech || "noun",
+      translation: gloss,
+      definition: defStudy,
+      definitionTurkish: defTr,
+      partOfSpeech: pos,
       synonyms: seed?.synonyms || [],
-      examples: seed?.examples || [],
+      collocations: seed?.collocations || [],
+      usageNote: seed?.usageNote || "",
+      usageNoteTurkish: seed?.usageNoteTurkish || "",
+      examples: goodExamples,
+      imageScene,
     },
     target,
   );
-  const withEx = ensureKuExamples(base, nativeLanguage);
-  return { ...withEx, phonetic: "" };
+  return { ...base, phonetic: "" };
+}
+
+function isShallowNativeDef(text: string, gloss: string, headword: string) {
+  const value = text.trim();
+  if (!value) return true;
+  if (isKuMeaningPlaceholder(value, headword)) return true;
+  if (value.length < 48) return true;
+  if (gloss && value.toLocaleLowerCase("tr-TR") === gloss.toLocaleLowerCase("tr-TR")) return true;
+  if (/^\S+(\s+\([^)]+\))?\s*$/.test(value)) return true; // "gazete" / "gazete (noun)"
+  if (/sözcüğünün karşılığı/i.test(value) && value.length < 90) return true;
+  return false;
+}
+
+function polishKuDefinitions(
+  entry: EnrichedWord,
+  target: string,
+  nativeLanguage: string,
+): EnrichedWord {
+  const gloss = entry.translation.trim();
+  if (!gloss) return entry;
+  let definitionTurkish = entry.definitionTurkish.trim();
+  let definition = entry.definition.trim();
+  const defTrKu =
+    nativeLanguage !== "ku"
+    && (/[êîûçşÊÎÛÇŞ]/.test(definitionTurkish) || /\b(ez|tu|ew|di|ji|bi|û)\b/i.test(definitionTurkish));
+
+  if (!definitionTurkish || isShallowNativeDef(definitionTurkish, gloss, target) || defTrKu) {
+    definitionTurkish = nativeDefinitionFromGloss(gloss, target, nativeLanguage, entry.partOfSpeech);
+  }
+  if (!definition || isKuMeaningPlaceholder(definition, target) || definition.length < 24) {
+    definition = studyDefinitionFromGloss(gloss, target, nativeLanguage, entry.partOfSpeech);
+  }
+  return { ...entry, definition, definitionTurkish };
 }
 
 function isQuality(entry: EnrichedWord, studyLang: string) {
-  const minEx = studyLang === "ku" ? 28 : 6;
-  const minDef = studyLang === "ku" ? 4 : 8;
+  const minEx = studyLang === "ku" ? 32 : 6;
+  const minDef = studyLang === "ku" ? 48 : 8;
   const head = (entry.target || "").trim().toLocaleLowerCase("tr-TR");
   const glossOk =
     studyLang !== "ku"
@@ -174,12 +246,31 @@ function isQuality(entry: EnrichedWord, studyLang: string) {
       // Reject glosses that still paste the Kurmanji headword (axaftin → …axaftin…).
       return !tr.includes(head) || !(entry.translation || "").trim();
     });
+  const noStubs =
+    studyLang !== "ku"
+    || entry.examples.every((ex) => !isKuExampleStub(ex.english));
+  const defOk =
+    studyLang !== "ku"
+    || (!isShallowNativeDef(entry.definitionTurkish, entry.translation, entry.target)
+      && !isKuMeaningPlaceholder(entry.definition, entry.target));
+  const synOk = studyLang !== "ku" || entry.synonyms.filter(Boolean).length >= 2;
+  const usageOk =
+    studyLang !== "ku"
+    || (entry.usageNoteTurkish || entry.usageNote || "").trim().length >= 12;
+  const hasDef =
+    studyLang === "ku"
+      ? entry.definitionTurkish.trim().length >= minDef
+      : (entry.definition.trim().length >= minDef || entry.definitionTurkish.trim().length >= minDef);
   return (
-    (entry.definition.trim().length >= minDef || entry.definitionTurkish.trim().length >= minDef)
+    hasDef
     && entry.examples.length >= 2
     && entry.examples.every((ex) => ex.english.trim().length >= minEx)
     && examplesMatchStudy(entry, studyLang)
     && glossOk
+    && noStubs
+    && defOk
+    && synOk
+    && usageOk
   );
 }
 
@@ -231,17 +322,24 @@ function buildSystem(nativeLanguage: string, targetLanguage: string, level: stri
 
   if (targetLanguage === "ku") {
     lines.push(
-      "KURMANJI ONLY:",
-      "- Latin Hawar script (ç ê î ş û). Never Arabic script.",
-      '- The JSON key "english" is historical — its VALUE must be Kurmanji, NEVER English.',
-      "- Write real grammatical Kurmanji a native speaker would accept. Do not invent fake words.",
-      "- Each example.english: 12–22 words, natural spoken Kurmanji (conversation / daily life).",
-      "- When a well-known Kurmanji saying, proverb, or fixed phrase naturally fits the headword, use it for ONE of the three examples; otherwise write a concrete real-life sentence. Never write stub lines like \"X girîng e\" alone.",
-      `- CRITICAL: example.turkish must be a FULL ${native} translation. NEVER leave the Kurmanji headword untranslated in turkish — always use the meaning from "translation" (e.g. headword axaftin → turkish uses "konuşmak", never "axaftin").`,
-      'Example shape for headword "axaftin" (translation "konuşmak"):',
-      '  {"english":"Di civaka me de axaftina rast û zelal gelek caran pirsgirêkan çareser dike.","turkish":"Toplumumuzda doğru ve açık konuşmak çoğu zaman sorunları çözer."}',
-      '  {"english":"Gava ku em bi malbata xwe re rûdinin, em bi dilxweşî diaxivin û guhdarî dikin.","turkish":"Ailemizle oturduğumuzda keyifle konuşur ve dinleriz."}',
-      '  {"english":"Gotina pêşiyan dibêje ku axaftin zîvêr e, lê guhdarî zêr e.","turkish":"Atasözü der ki konuşmak gümüştür, dinlemek altındır."}',
+      "KURMANJI LEARNER DICTIONARY — MATCH ENGLISH ENTRY DEPTH:",
+      "- Latin Hawar (ç ê î ş û). Never Arabic script. Never English in example.english.",
+      `- translation: short ${native} gloss (1–4 words).`,
+      `- definitionTurkish: REQUIRED 2–3 FULL ${native} sentences like a real dictionary: core meaning, nuance, when used. NOT just the gloss. NOT "X (noun)".`,
+      "- definition: 1–2 Kurmanji sentences explaining the meaning (Latin Hawar).",
+      `- synonyms: 3–6 real Kurmanji near-synonyms (Hawar). collocations: 2–4 common Kurmanji pairs with the headword.`,
+      `- usageNote: tip in Kurmanji. usageNoteTurkish: same tip in ${native} (register, grammar, common mistake).`,
+      "- examples: exactly 3 UNIQUE sentences that SEMANTICALLY FIT the word's meaning (who does what with it).",
+      "- CRITICAL SEMANTICS: never write nonsense that contradicts the gloss (e.g. for 'derew'=lie do NOT say lying is necessary/good; for 'gog'=ball write children playing football, not abstract 'using the word').",
+      "- Prefer authentic Kurmanji vibe — gotinên pêşiyan / idioms when a real one fits THIS word; else lived scenes (malbat, gund, Newroz, lîstik, qehwexane).",
+      "- FORBIDDEN templates: 'Di axaftina rojane…', 'Dayika min X anî malê', 'Zarokan pirsî', 'Hevalê min got ku X … pêwîst e', 'Îro li dikanê…', or any meta sentence ABOUT using the word.",
+      `- example.turkish: full ${native}; translate the headword with the gloss — never leave Kurmanji inside turkish.`,
+      "- iconKey: pick a fitting Lucide metaphor (Circle for ball/gog/top). imageScene: short concrete visual (e.g. kids kicking a football).",
+      'Gold sample "gog"→"top":',
+      '  definitionTurkish:"Kurmancîde \'gog\' top demektir; genellikle futbol veya çocuk oyunlarında kullanılan yuvarlak oyuncak/spor topu. Çocuklar sokakta veya sahada gogê dilîzin."',
+      '  synonyms:["top","topa","gol"]',
+      '  {"english":"Zarokên gundî li kolanê gog dilîzin û dilşad dikin.","turkish":"Köy çocukları sokakta top oynayıp eğleniyor."}',
+      '  {"english":"Hevalê min gogê avêt û min jî girt.","turkish":"Arkadaşım topu attı ve ben de tuttum."}',
     );
   }
 
@@ -259,41 +357,113 @@ async function enrichOnce(
   const native = langName(nativeLanguage);
   const user = strict
     ? targetLanguage === "ku"
-      ? `Return FULL JSON for Kurmanji headword "${target}". translation in ${native}. definitionTurkish in ${native}. Exactly 3 LONGER examples (12–22 words): english=Kurmanji Latin with "${target}" (include one common saying/proverb if natural); turkish=FULL ${native} using the translated meaning — NEVER leave "${target}" inside turkish.`
+      ? `FULL English-parity dictionary JSON for Kurmanji "${target}". Must include: translation; definitionTurkish (2–3 ${native} sentences); definition (Kurmanji); synonyms[3+]; usageNoteTurkish; 3 cultural/natural example pairs. Prefer a real gotin/îdiom if one fits. No meta stubs.`
       : `Return FULL dictionary JSON for ${study} headword: ${target}. definitionTurkish in ${native}, 3 examples (english=${study} sentence, turkish=${native}), synonyms in ${study}.`
     : targetLanguage === "ku"
-      ? `Learner dictionary JSON for Kurmanji word/phrase "${target}". example.english = longer natural Kurmanji sentences (not English, not stubs). example.turkish = full ${native} translation that translates "${target}" (never paste the Kurmanji word into turkish).`
+      ? `Kurmanji dictionary entry for "${target}" at the same depth as an English learner dictionary: rich ${native} definitionTurkish, synonyms, usageNoteTurkish, and 3 authentic Kurmanji examples (idiom/proverb if natural, else lived cultural scenes).`
       : `Full learner dictionary entry for this ${study} word or phrase: ${target}`;
 
   return normalizeEnrichedWord(
     await groqJson<EnrichedWord>(system, user, {
-      timeoutMs: 45_000,
-      maxAttempts: 3,
-      temperature: targetLanguage === "ku" ? 0.1 : 0.25,
+      // KU: one fast shot — depth/extra passes only if examples missing.
+      timeoutMs: targetLanguage === "ku" ? 18_000 : 45_000,
+      maxAttempts: targetLanguage === "ku" ? 1 : 3,
+      temperature: targetLanguage === "ku" ? 0.35 : 0.25,
     }),
     target,
   );
 }
 
-/** Focused second pass: only examples, when the first pass returned English. */
-async function enrichKuExamplesOnly(target: string, nativeLanguage: string, gloss: string) {
+/** Dedicated pass: cultural / idiomatic Kurmanji examples. */
+async function enrichKuExamplesOnly(
+  target: string,
+  nativeLanguage: string,
+  gloss: string,
+  partOfSpeech?: string,
+) {
   const native = langName(nativeLanguage);
   const meaning = gloss.trim() || target;
+  const pos = (partOfSpeech || "noun").trim();
   const system = [
     "Return ONLY JSON: {\"examples\":[{\"english\":\"\",\"turkish\":\"\"},{\"english\":\"\",\"turkish\":\"\"},{\"english\":\"\",\"turkish\":\"\"}]}",
-    "english = grammatical Kurmanji (Latin Hawar), 12–22 words, containing the headword.",
-    "Prefer one well-known saying/proverb/fixed phrase when it naturally fits; otherwise concrete daily conversation.",
-    `turkish = FULL ${native} translation. Use "${meaning}" for the headword meaning — NEVER leave "${target}" untranslated in turkish.`,
-    "Never write English in english. No stub sentences.",
-    "Classroom-safe only: no sexual / erotic / crude content.",
+    "You are a Kurmanji (Kurmancî) native lexicographer writing learner examples with soul.",
+    `Headword "${target}" (${pos}) means "${meaning}" in ${native}.`,
+    "english = Latin Hawar Kurmanji, 8–18 words, MUST contain the headword.",
+    "Each sentence must be a PLAUSIBLE real use of that meaning.",
+    `turkish = full accurate ${native}; use "${meaning}" for the headword.`,
+    "FORBIDDEN templates: Dayika min…anî malê, Zarokan pirsî, Hevalê min got ku X pêwîst e, Îro li dikanê, Di axaftina rojane…, English, Arabic script.",
   ].join(" ");
-  const user = `Headword: "${target}" (means "${meaning}" in ${native}). Three longer natural Kurmanji example sentences with accurate ${native} glosses.`;
+  const user = `Three concrete example pairs for "${target}" = "${meaning}". Fast and natural.`;
   const raw = await groqJson<{ examples?: unknown }>(system, user, {
-    timeoutMs: 30_000,
-    maxAttempts: 2,
-    temperature: 0.2,
+    timeoutMs: 14_000,
+    maxAttempts: 1,
+    temperature: 0.4,
   });
-  return normalizeEnrichedWord({ examples: raw.examples }, target).examples;
+  return keepKuExamples(normalizeEnrichedWord({ examples: raw.examples }, target).examples, target);
+}
+
+/**
+ * Reliability bridge: invent EN (or native) meaning-scenes first, then render as Kurmanji.
+ * Used when direct Kurmanji generation fails — still returns real semantic examples, not templates.
+ */
+async function enrichKuExamplesViaBridge(
+  target: string,
+  nativeLanguage: string,
+  gloss: string,
+  partOfSpeech?: string,
+) {
+  const native = langName(nativeLanguage);
+  const meaning = gloss.trim() || target;
+  const pos = (partOfSpeech || "noun").trim();
+  const enLock = englishImageLock(meaning, nativeLanguage);
+  const system = [
+    "Return ONLY JSON: {\"examples\":[{\"english\":\"\",\"turkish\":\"\"},{\"english\":\"\",\"turkish\":\"\"},{\"english\":\"\",\"turkish\":\"\"}],\"imageScene\":\"\",\"englishGloss\":\"\"}",
+    "METHOD (required): (1) invent 3 simple classroom-safe English sentences about the MEANING;",
+    "(2) translate each into Kurmanji Latin Hawar;",
+    "(3) put the Kurmanji sentence in field \"english\" and the native translation in \"turkish\".",
+    `Headword "${target}" (${pos}) means "${meaning}" in ${native}${enLock ? ` / English "${enLock}"` : ""}.`,
+    `Field english = Kurmanji (Hawar), 8–18 words, MUST contain the exact headword "${target}" (not the English/Turkish gloss).`,
+    `Field turkish = full accurate ${native}; use "${meaning}" for the headword sense.`,
+    `englishGloss = 1–3 plain English words for the thing (e.g. mouse, pencil, book)${enLock ? ` — prefer "${enLock}"` : ""}.`,
+    "imageScene = short English visual for a flashcard (concrete object/animal, white background, no text).",
+    "Never put English prose in field english. No Arabic script. No meta sentences about using the word.",
+  ].join(" ");
+  const user = `Bridge examples for "${target}" = "${meaning}". English meaning scenes → Kurmanji with headword.`;
+  const raw = await groqJson<{
+    examples?: unknown;
+    imageScene?: unknown;
+    englishGloss?: unknown;
+  }>(system, user, {
+    timeoutMs: 16_000,
+    maxAttempts: 1,
+    temperature: 0.35,
+  });
+  const examples = keepKuExamples(normalizeEnrichedWord({ examples: raw.examples }, target).examples, target);
+  const englishGloss = String(raw.englishGloss || enLock || "").trim().slice(0, 40);
+  const imageScene =
+    String(raw.imageScene || "").trim()
+    || imageSceneFromMeaning(meaning, englishGloss || enLock);
+  return { examples, imageScene, englishGloss };
+}
+
+async function ensureKuImageScene(
+  entry: EnrichedWord,
+  nativeLanguage: string,
+  englishGlossHint = "",
+): Promise<EnrichedWord> {
+  if (hasUsableImageScene(entry.imageScene)) return entry;
+  const gloss = entry.translation.trim();
+  let en = englishGlossHint.trim() || englishImageLock(gloss, nativeLanguage);
+  if (!en && gloss && nativeLanguage !== "en") {
+    try {
+      const look = await lookupTranslation(gloss, nativeLanguage, "en", { allowGroq: true });
+      en = look.translation.trim().slice(0, 40);
+    } catch {
+      /* keep empty */
+    }
+  }
+  const scene = imageSceneFromMeaning(gloss || entry.target, en);
+  return scene ? { ...entry, imageScene: scene } : entry;
 }
 
 export async function POST(request: Request) {
@@ -327,6 +497,17 @@ export async function POST(request: Request) {
     const targetLanguage = asLang(body.targetLanguage ?? profile?.target_language, "en");
     debugNative = nativeLanguage;
     debugStudy = targetLanguage;
+    // Full enrich pipeline is only ready for EN + KU study languages.
+    if (targetLanguage !== "en" && targetLanguage !== "ku") {
+      return NextResponse.json(
+        {
+          error: "STUDY_LANGUAGE_COMING_SOON",
+          code: "STUDY_LANGUAGE_COMING_SOON",
+          targetLanguage,
+        },
+        { status: 503 },
+      );
+    }
     const level = profile?.cefr_level || "B1";
     const key = cacheKey(user.id, target, nativeLanguage, targetLanguage);
 
@@ -343,71 +524,106 @@ export async function POST(request: Request) {
 
     const work = (async () => {
       let result: EnrichedWord;
-      try {
-        result = await enrichOnce(system, targetLanguage, target, nativeLanguage, false);
-      } catch (err) {
-        result = targetLanguage === "ku"
-          ? kuOfflinePayload(target, nativeLanguage)
-          : normalizeEnrichedWord({}, target);
-      }
-
-      if (!isQuality(result, targetLanguage)) {
-        try {
-          result = await enrichOnce(system, targetLanguage, target, nativeLanguage, true);
-        } catch {
-          /* keep first */
-        }
-      }
-
-      if (targetLanguage === "ku" && !examplesMatchStudy(result, "ku")) {
-        try {
-          const only = await enrichKuExamplesOnly(target, nativeLanguage, result.translation);
-          const merged = keepKuExamples(only);
-          if (merged.length >= 2) {
-            result = { ...result, examples: merged.slice(0, 3) };
-          }
-        } catch {
-          /* fallback below */
-        }
-        result = ensureKuExamples(result, nativeLanguage);
-      }
 
       if (targetLanguage === "ku") {
-        // Native gloss field must stay in the learner's native language (usually TR).
-        const defTr = result.definitionTurkish.trim();
-        const looksKuNative =
-          nativeLanguage !== "ku"
-          && (/[êîûçşÊÎÛÇŞ]/.test(defTr) || /\b(ez|tu|ew|di|ji|bi|û)\b/i.test(defTr));
-        if ((!defTr || looksKuNative) && result.translation.trim()) {
-          result = {
-            ...result,
-            definitionTurkish:
-              nativeLanguage === "en"
-                ? `${result.translation} — a Kurmanji word/phrase.`
-                : `${result.translation} — Kurmancî bir kelime / ifade.`,
-          };
+        // Parallel: one enrich + gloss. Extra example pass ONLY if first shot lacks examples.
+        // Depth (synonyms/usage) runs only after examples exist — never blocks chips.
+        const [enrichSettled, glossSettled] = await Promise.allSettled([
+          enrichOnce(system, "ku", target, nativeLanguage, true),
+          lookupTranslation(target, "ku", nativeLanguage, { allowGroq: true }),
+        ]);
+        if (enrichSettled.status === "fulfilled") {
+          result = enrichSettled.value;
+        } else {
+          result = normalizeEnrichedWord({}, target);
         }
-        if (!result.definition.trim() && result.translation.trim()) {
-          result = {
-            ...result,
-            definition: `${target} peyveke / îfadeyeke Kurmancî ye; wateya wê "${result.translation}" e.`,
-          };
+        const gloss =
+          result.translation.trim()
+          || (glossSettled.status === "fulfilled" ? glossSettled.value.translation : "");
+        if (gloss && !result.translation.trim()) {
+          result = { ...result, translation: gloss };
         }
-        result = polishKuExamples(ensureKuExamples(result, nativeLanguage));
+
+        let bridgeEnglishGloss = "";
+        if (!examplesMatchStudy(result, "ku")) {
+          try {
+            const only = await enrichKuExamplesOnly(
+              target,
+              nativeLanguage,
+              result.translation,
+              result.partOfSpeech,
+            );
+            if (only.length >= 1) {
+              result = { ...result, examples: only.slice(0, 3) };
+            }
+          } catch {
+            /* keep whatever we have */
+          }
+        }
+
+        // If direct KU still failed: invent EN/TR meaning scenes → translate to Kurmanji.
+        if (!examplesMatchStudy(result, "ku")) {
+          try {
+            const bridged = await enrichKuExamplesViaBridge(
+              target,
+              nativeLanguage,
+              result.translation,
+              result.partOfSpeech,
+            );
+            bridgeEnglishGloss = bridged.englishGloss;
+            if (bridged.examples.length >= 1) {
+              result = { ...result, examples: bridged.examples.slice(0, 3) };
+            }
+            if (bridged.imageScene && !hasUsableImageScene(result.imageScene)) {
+              result = { ...result, imageScene: bridged.imageScene };
+            }
+          } catch {
+            /* keep whatever we have */
+          }
+        }
+
+        result = polishKuDefinitions(result, target, nativeLanguage);
+        result = polishKuExamples(mergeKuExamples(result));
+        result = await ensureKuImageScene(result, nativeLanguage, bridgeEnglishGloss);
+        // Intentionally skip a third "depth" Groq round-trip here — it delayed chips.
+        // Synonyms/usage come from the first enrich JSON when the model includes them.
+      } else {
+        try {
+          result = await enrichOnce(system, targetLanguage, target, nativeLanguage, false);
+        } catch {
+          result = normalizeEnrichedWord({}, target);
+        }
+        if (!isQuality(result, targetLanguage)) {
+          try {
+            result = await enrichOnce(system, targetLanguage, target, nativeLanguage, true);
+          } catch {
+            /* keep first */
+          }
+        }
       }
 
       const phonetic = await phoneticSafe(target, targetLanguage);
       let payload = { ...result, phonetic: phonetic || "" };
 
-      if (targetLanguage === "ku" && (!isUsable(payload) || payload.examples.length < 2)) {
+      // KU: keep gloss/defs if usable, but never invent template examples.
+      if (targetLanguage === "ku" && !isUsable(payload)) {
         payload = kuOfflinePayload(target, nativeLanguage, payload);
+      } else if (targetLanguage === "ku") {
+        payload = {
+          ...payload,
+          examples: keepKuExamples(payload.examples, target).slice(0, 3),
+        };
       }
 
-      if (!isUsable(payload) && payload.examples.length === 0) {
+      if (!isUsable(payload) && payload.examples.length === 0 && !payload.translation.trim()) {
         throw new Error("Enrichment returned empty dictionary payload.");
       }
 
-      if (isQuality(payload, targetLanguage) || (targetLanguage === "ku" && payload.examples.length >= 2)) {
+      // Cache usable KU with at least one example (or full EN quality).
+      if (
+        isQuality(payload, targetLanguage)
+        || (targetLanguage === "ku" && payload.translation && payload.examples.length >= 1)
+      ) {
         enrichCache.set(key, { at: Date.now(), data: payload });
       }
       return payload;
@@ -417,9 +633,12 @@ export async function POST(request: Request) {
     return NextResponse.json(await work);
   } catch (error) {
     console.error("card-enrich error", error);
-    // Kurmanji: never leave the learner with a hard Groq error — return offline examples.
+    // Kurmanji: return gloss-only offline (no fake examples) so the UI can retry.
     if (debugStudy === "ku" && debugTarget) {
-      return NextResponse.json(kuOfflinePayload(debugTarget, debugNative));
+      const lookup = await lookupTranslation(debugTarget, "ku", debugNative, { allowGroq: true });
+      return NextResponse.json(
+        kuOfflinePayload(debugTarget, debugNative, { translation: lookup.translation }),
+      );
     }
     return NextResponse.json(
       { error: "AI kelime açıklamasını oluşturamadı. Groq ayarlarını ve bağlantıyı kontrol et." },

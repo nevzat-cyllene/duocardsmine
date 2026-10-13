@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Crown, X } from "lucide-react";
+import { Infinity, Layers3, Mic2, X } from "lucide-react";
 import { useLanguage } from "@/components/language-provider";
 import { t } from "@/lib/i18n";
 
@@ -17,63 +17,71 @@ export function PremiumUpsell({
   const { language } = useLanguage();
   if (!open) return null;
 
+  const perks = [
+    { icon: Mic2, label: t(language, "premiumBulletVoice") },
+    { icon: Layers3, label: t(language, "premiumBulletCards") },
+    { icon: Infinity, label: t(language, "premiumBulletSupport") },
+  ] as const;
+
   return (
     <div
-      className="fixed inset-0 z-[70] flex items-end justify-center bg-[#0B1220]/55 px-4 pb-6 pt-10 sm:items-center"
+      className="fixed inset-0 z-[70] flex items-end justify-center bg-[#0F172A]/45 px-3 pb-4 pt-8 backdrop-blur-[2px] sm:items-center sm:px-4"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-label={t(language, "premiumUpsellTitle")}
     >
       <div
-        className="relative w-full max-w-md overflow-hidden rounded-[22px] bg-[#F7F4EE] shadow-[0_24px_80px_rgba(11,18,32,0.35)]"
+        className="relative w-full max-w-[400px] overflow-hidden rounded-[24px] bg-white shadow-[0_28px_80px_rgba(15,23,42,0.28)]"
         onClick={(event) => event.stopPropagation()}
       >
-        <div className="absolute inset-x-0 top-0 h-28 bg-[radial-gradient(120%_80%_at_20%_0%,#E8D5A8_0%,transparent_55%),linear-gradient(180deg,#1A2332_0%,#243044_100%)]" />
-        <button
-          type="button"
-          aria-label={t(language, "back")}
-          onClick={onClose}
-          className="absolute right-3 top-3 z-10 rounded-full bg-white/10 p-1.5 text-white/90 backdrop-blur"
-        >
-          <X size={18} strokeWidth={1.8} />
-        </button>
-
-        <div className="relative px-6 pb-6 pt-8">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#C4A35A] text-[#1A2332] shadow-lg">
-            <Crown size={28} strokeWidth={1.7} />
-          </div>
-          <p className="mt-4 text-center text-[11px] font-semibold tracking-[0.18em] text-[#C4A35A]">
-            CYLLENECARDS PREMIUM
-          </p>
-          <h2 className="mt-2 text-center text-[22px] font-semibold tracking-tight text-[#1A2332]">
+        <div className="relative overflow-hidden bg-[#0B4F8A] px-6 pb-7 pt-5 text-white">
+          <button
+            type="button"
+            aria-label={t(language, "back")}
+            onClick={onClose}
+            className="absolute right-3 top-3 rounded-full p-2 text-white/80 transition hover:bg-white/10"
+          >
+            <X size={18} strokeWidth={1.8} />
+          </button>
+          <p className="text-[11px] font-semibold tracking-[0.2em] text-white/70">PREMIUM</p>
+          <h2 className="mt-2 max-w-[16ch] text-[24px] font-semibold leading-tight tracking-tight">
             {t(language, "premiumUpsellTitle")}
           </h2>
-          <p className="mt-2 text-center text-[14px] leading-6 text-[#5C6570]">
-            {reason === "quota"
-              ? t(language, "premiumQuotaBody")
-              : t(language, "premiumUpsellBody")}
+          <p className="mt-2 max-w-[32ch] text-[13px] leading-5 text-white/80">
+            {reason === "quota" ? t(language, "premiumQuotaBody") : t(language, "premiumUpsellBody")}
           </p>
+        </div>
 
-          <div className="mt-5 space-y-2 rounded-2xl bg-white/80 p-4 ring-1 ring-[#E6DFD2]">
-            <p className="text-[13px] font-medium text-[#1A2332]">{t(language, "premiumIncludes")}</p>
-            <ul className="space-y-1.5 text-[13px] leading-5 text-[#5C6570]">
-              <li>· {t(language, "premiumBulletVoice")}</li>
-              <li>· {t(language, "premiumBulletCards")}</li>
-              <li>· {t(language, "premiumBulletSupport")}</li>
-            </ul>
+        <div className="space-y-4 px-5 py-5">
+          <div className="space-y-1">
+            {perks.map(({ icon: Icon, label }) => (
+              <div
+                key={label}
+                className="flex items-start gap-3 rounded-2xl px-1 py-2.5"
+              >
+                <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#E8F1FB] text-[#1565C0]">
+                  <Icon size={18} strokeWidth={1.7} />
+                </span>
+                <p className="pt-1.5 text-[14px] leading-5 text-[#334155]">{label}</p>
+              </div>
+            ))}
           </div>
 
           <Link
             href="/premium"
             onClick={onClose}
-            className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-[#1A2332] px-4 py-3.5 text-[14px] font-semibold text-[#F7F4EE] transition active:scale-[0.99]"
+            className="inline-flex h-12 w-full items-center justify-center rounded-2xl bg-[#1565C0] text-[15px] font-semibold text-white transition active:scale-[0.99]"
           >
             {t(language, "premiumGoCta")}
           </Link>
-          <p className="mt-4 text-center text-[11px] leading-4 text-[#8A929C]">
-            {t(language, "premiumUpsellFootnote")}
-          </p>
+          <button
+            type="button"
+            onClick={onClose}
+            className="inline-flex h-10 w-full items-center justify-center text-[13px] font-medium text-[#64748B]"
+          >
+            {t(language, "premiumMaybeLater")}
+          </button>
         </div>
       </div>
     </div>

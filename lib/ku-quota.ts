@@ -1,9 +1,12 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { PlanId } from "@/lib/plan-limits";
 
-/** Free-tier Kurmanji neural TTS — keep below kurdishtts.com burn rate. */
-export const FREE_KU_WEEKLY_LIMIT = 15;
-export const FREE_KU_MONTHLY_LIMIT = 40;
+/**
+ * Free-tier Kurmanji neural TTS — only counted on manual speaker taps (`bill=1`).
+ * Card-flip auto-play and Edge (EN) TTS do not consume this quota.
+ */
+export const FREE_KU_WEEKLY_LIMIT = 25;
+export const FREE_KU_MONTHLY_LIMIT = 80;
 
 const KIND = "ku_tts";
 

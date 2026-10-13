@@ -10,8 +10,8 @@ const PRECACHE = [
   "/brand/logo-transparent.png",
 ];
 
-// Chrome requires a fetch listener for installability. Network-only for
-// navigations — do not cache HTML shells.
+// Chrome beforeinstallprompt still wants a real fetch handler (not a no-op).
+// Navigations: network-only — never cache HTML (that froze old Android WebAPKs).
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then(async (cache) => {
@@ -43,18 +43,41 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
 
-  // Listener required for Chrome install. Do not intercept HTML navigations —
-  // respondWith here is what froze installed Android shells on old deploys.
+  // Never intercept the worker script or build probe.
   if (
-    event.request.mode === "navigate" ||
-    url.pathname.startsWith("/api/") ||
     url.pathname === "/sw.js" ||
     url.pathname === "/pwa-sw.js" ||
-    url.pathname.startsWith("/_next/")
+    url.pathname === "/api/pwa-sw" ||
+    url.pathname === "/api/build" ||
+    url.pathname.startsWith("/api/")
   ) {
     return;
   }
 
+  // HTML: always network. respondWith keeps BIP installable; no HTML cache = no stuck shell.
+  if (event.request.mode === "navigate") {
+    event.respondWith(
+      fetch(event.request, {
+        cache: "no-store",
+        credentials: "same-origin",
+        redirect: "follow",
+      }).catch(
+        () =>
+          new Response("<!doctype html><title>Offline</title><h1>Offline</h1>", {
+            status: 503,
+            headers: { "Content-Type": "text/html; charset=utf-8" },
+          }),
+      ),
+    );
+    return;
+  }
+
+  // Next chunks: pass through (do not freeze on old hashed files).
+  if (url.pathname.startsWith("/_next/")) {
+    return;
+  }
+
+  // Icons / brand / manifest: network-first so install criteria never see a stale cache miss.
   if (
     url.pathname.startsWith("/icons/") ||
     url.pathname.startsWith("/brand/") ||
@@ -64,15 +87,15 @@ self.addEventListener("fetch", (event) => {
     url.pathname === "/manifest.webmanifest"
   ) {
     event.respondWith(
-      caches.match(event.request).then(
-        (cached) =>
-          cached ||
-          fetch(event.request).then((response) => {
+      fetch(event.request, { cache: "no-store" })
+        .then((response) => {
+          if (response.ok) {
             const copy = response.clone();
             void caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
-            return response;
-          }),
-      ),
+          }
+          return response;
+        })
+        .catch(() => caches.match(event.request).then((cached) => cached || Response.error())),
     );
   }
 });

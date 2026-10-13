@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronUp, Download, MoreVertical, Pencil, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
 import { SpeakButton } from "@/components/speak-button";
 import { CardThumb } from "@/components/use-card-image";
@@ -21,6 +21,9 @@ import {
   subscribeProgressPatches,
 } from "@/lib/progress-live";
 import { t } from "@/lib/i18n";
+import { appLangToSpeechLang } from "@/lib/speech-lang";
+import { readLearnOptions } from "@/lib/learn-options";
+import { prefetchSpeech, prefetchSpeechQueue } from "@/lib/speech";
 
 type Card = {
   id: string;
@@ -32,6 +35,7 @@ type Card = {
   state: string;
   review_box?: number | null;
   due_at?: string | null;
+  study_language?: string | null;
 };
 
 function ProgressBattery({ card }: { card: Card }) {
@@ -70,15 +74,21 @@ function toLearnCard(card: Card): LearnCard {
   };
 }
 
+/** Bottom nav (~64px) + safe area — keep dropdown clear of it. */
+const NAV_CLEARANCE = 88;
+
 export function MyCardsPanel({ initialCards, onCardsChange }: { initialCards: Card[]; onCardsChange?: (cards: Card[]) => void }) {
   const router = useRouter();
-  const { language } = useLanguage();
+  const { language, targetLanguage } = useLanguage();
+  const accent = readLearnOptions().accent;
   const [open, setOpen] = useState(true);
   const [query, setQuery] = useState("");
   const [cards, setCards] = useState(initialCards);
   const [menu, setMenu] = useState<string | null>(null);
+  const [menuUp, setMenuUp] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const listRef = useRef<HTMLDivElement>(null);
+  const menuBtnRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
 
   useEffect(() => {
     setCards(applyProgressPatches(initialCards));
@@ -121,6 +131,39 @@ export function MyCardsPanel({ initialCards, onCardsChange }: { initialCards: Ca
       .slice()
       .sort((a, b) => compareCardsForList(a, b, now));
   }, [cards, query, now]);
+
+  // Prefetch audio for the first visible rows so the first tap is snappy.
+  useEffect(() => {
+    const slice = visible.slice(0, 8);
+    for (const card of slice) {
+      const lang = appLangToSpeechLang(card.study_language || targetLanguage || "en", accent);
+      void prefetchSpeech(card.target, { lang });
+      if (card.example) void prefetchSpeech(card.example, { lang });
+    }
+    const byLang = new Map<string, string[]>();
+    for (const card of slice) {
+      const lang = appLangToSpeechLang(card.study_language || targetLanguage || "en", accent);
+      const lines = byLang.get(lang) || [];
+      lines.push(card.target);
+      if (card.example) lines.push(card.example);
+      byLang.set(lang, lines);
+    }
+    for (const [lang, lines] of byLang) {
+      void prefetchSpeechQueue(lines.slice(0, 12), { lang });
+    }
+  }, [visible, targetLanguage, accent]);
+
+  useLayoutEffect(() => {
+    if (!menu) {
+      setMenuUp(false);
+      return;
+    }
+    const btn = menuBtnRefs.current.get(menu);
+    if (!btn) return;
+    const rect = btn.getBoundingClientRect();
+    const spaceBelow = window.innerHeight - rect.bottom - NAV_CLEARANCE;
+    setMenuUp(spaceBelow < 140);
+  }, [menu]);
 
   useEffect(() => {
     if (!menu) return;
@@ -202,7 +245,7 @@ export function MyCardsPanel({ initialCards, onCardsChange }: { initialCards: Ca
                     event.preventDefault();
                     openCard(card);
                   }}
-                  className={`relative flex cursor-pointer items-center gap-2 border-b border-border/70 px-2.5 py-2 last:border-0 transition active:bg-[#F5F7FA] ${isFirst ? "rounded-t-[14px]" : ""} ${isLast ? "rounded-b-[14px]" : ""} ${menu === card.id ? "z-20" : ""}`}
+                  className={`relative flex cursor-pointer items-center gap-2 border-b border-border/70 px-2.5 py-2 last:border-0 transition active:bg-[#F5F7FA] ${isFirst ? "rounded-t-[14px]" : ""} ${isLast ? "rounded-b-[14px]" : ""} ${menu === card.id ? "z-30" : ""}`}
                 >
                   <ProgressBattery card={card} />
                   <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-full bg-sky-50">
@@ -214,13 +257,24 @@ export function MyCardsPanel({ initialCards, onCardsChange }: { initialCards: Ca
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="grid grid-cols-[20px_minmax(0,1fr)] items-start gap-x-1">
-                      <SpeakButton text={card.target} size={18} className="mt-[0.15em] justify-self-center self-start" />
+                      <SpeakButton
+                        text={card.target}
+                        size={18}
+                        lang={appLangToSpeechLang(card.study_language || targetLanguage || "en", accent)}
+                        className="mt-[0.15em] justify-self-center self-start"
+                      />
                       <p className="truncate text-[15px] font-bold leading-5 text-[#222]">{card.target}</p>
                       <span aria-hidden className="h-0" />
                       <p className="truncate text-[14px] font-medium leading-5 text-[#333]">{card.translation || "—"}</p>
                       {card.example ? (
                         <>
-                          <SpeakButton text={card.example} size={18} className="mt-[0.2em] justify-self-center self-start" label="Play example" />
+                          <SpeakButton
+                            text={card.example}
+                            size={18}
+                            lang={appLangToSpeechLang(card.study_language || targetLanguage || "en", accent)}
+                            className="mt-[0.2em] justify-self-center self-start"
+                            label="Play example"
+                          />
                           <p className="prose-sentence line-clamp-3 text-[14px] leading-[1.5] text-[#9E9E9E]">{card.example}</p>
                         </>
                       ) : null}
@@ -242,6 +296,10 @@ export function MyCardsPanel({ initialCards, onCardsChange }: { initialCards: Ca
                     type="button"
                     aria-label="Card actions"
                     aria-expanded={menu === card.id}
+                    ref={(node) => {
+                      if (node) menuBtnRefs.current.set(card.id, node);
+                      else menuBtnRefs.current.delete(card.id);
+                    }}
                     onClick={(event) => {
                       event.stopPropagation();
                       setMenu(menu === card.id ? null : card.id);
@@ -252,7 +310,9 @@ export function MyCardsPanel({ initialCards, onCardsChange }: { initialCards: Ca
                   </button>
                   {menu === card.id && (
                     <div
-                      className="absolute right-9 top-9 z-30 w-40 overflow-hidden rounded-xl border border-border bg-white p-1 shadow-[0_8px_24px_rgba(0,0,0,0.14)]"
+                      className={`absolute right-9 z-40 w-40 overflow-hidden rounded-xl border border-border bg-white p-1 shadow-[0_8px_24px_rgba(0,0,0,0.14)] ${
+                        menuUp ? "bottom-9" : "top-9"
+                      }`}
                       onClick={(event) => event.stopPropagation()}
                     >
                       <Link href={`/cards/${card.id}/edit`} onClick={() => setMenu(null)} className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-[14px] text-[#333] hover:bg-background">

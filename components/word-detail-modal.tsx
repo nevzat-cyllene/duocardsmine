@@ -194,11 +194,12 @@ export function WordDetailModal({
     const speechLang = appLangToSpeechLang(targetLanguage || "en", readLearnOptions().accent);
     void prefetchSpeech(word.target, { lang: speechLang });
     const examples = ((active?.examples || []).map((ex) => ex.english).filter(Boolean) as string[]).slice(0, 4);
-    if (examples.length) void prefetchSpeechQueue(examples, { lang: "en-US" });
+    if (examples.length) void prefetchSpeechQueue(examples, { lang: speechLang });
   }, [open, word?.target, enriched, fromCard, targetLanguage]);
 
   if (!open || !word) return null;
 
+  const speechLang = appLangToSpeechLang(targetLanguage || "en", readLearnOptions().accent);
   const usable = isUsableDictionary(enriched) || isUsableDictionary(fromCard);
   const active = enriched || fromCard;
   const meaning =
@@ -349,7 +350,7 @@ export function WordDetailModal({
                 {examples.length > 0 ? (
                   examples.map((example) => (
                     <div key={example.english} className="speak-prose">
-                      <SpeakButton text={example.english} size={18} lang="en-US" />
+                      <SpeakButton text={example.english} size={18} lang={speechLang} />
                       <div className="min-w-0 flex-1">
                         <p className="speak-prose-text example-dotted text-[13px] leading-5 text-[#555]">{example.english}</p>
                         {pane === "native" && example.turkish ? (

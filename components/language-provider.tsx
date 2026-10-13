@@ -61,11 +61,11 @@ const LanguageContext = createContext<LanguageContextValue>({
   saveLanguages: async () => {},
 });
 
-const UI_CYCLE: UiLanguage[] = ["tr", "en", "ku"];
+const UI_CYCLE: UiLanguage[] = ["tr", "en", "ku", "es", "de", "fr"];
 
 /**
  * Primary phone/browser language.
- * ku* → Kurdish UI, tr* → Turkish, else English.
+ * ku* → Kurdish, tr* → Turkish, es* → Spanish, de* → German, fr* → French, else English.
  */
 export function deviceUiLanguage(): UiLanguage {
   if (typeof navigator === "undefined") return "en";
@@ -73,6 +73,9 @@ export function deviceUiLanguage(): UiLanguage {
   const base = primary.split("-")[0];
   if (base === "ku" || base === "kmr") return "ku";
   if (base === "tr") return "tr";
+  if (base === "es") return "es";
+  if (base === "de") return "de";
+  if (base === "fr") return "fr";
   return "en";
 }
 

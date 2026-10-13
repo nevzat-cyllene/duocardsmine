@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
+import { isMainTabPath } from "@/lib/main-tab-routes";
 
 /**
  * Thin top progress — starts on internal link clicks, finishes on route settle.
@@ -27,6 +28,8 @@ export function NavProgress() {
         const url = new URL(href, window.location.href);
         if (url.origin !== window.location.origin) return;
         if (url.pathname === window.location.pathname && url.search === window.location.search) return;
+        // Bottom-nav tabs stay mounted — no top progress flash between them.
+        if (isMainTabPath(url.pathname) && isMainTabPath(window.location.pathname)) return;
       } catch {
         return;
       }

@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
-import { CheckCircle2, Loader2, Send, X } from "lucide-react";
+import { CheckCircle2, Loader2, X } from "lucide-react";
 import { useLanguage } from "@/components/language-provider";
 import { t } from "@/lib/i18n";
 import type { SupportKind } from "@/lib/support";
@@ -81,47 +81,49 @@ export function SupportSheet({
 
   return (
     <div
-      className="fixed inset-0 z-[70] flex items-end justify-center bg-[#0B1220]/50 px-4 pb-5 pt-10 sm:items-center"
+      className="fixed inset-0 z-[70] flex items-end justify-center bg-[#0F172A]/45 px-3 pb-4 pt-8 backdrop-blur-[2px] sm:items-center sm:px-4"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-label={t(language, "supportTitle")}
     >
       <div
-        className="relative w-full max-w-md overflow-hidden rounded-[22px] bg-white shadow-[0_24px_70px_rgba(11,18,32,0.28)]"
+        className="relative w-full max-w-[400px] overflow-hidden rounded-[24px] bg-white shadow-[0_28px_80px_rgba(15,23,42,0.28)]"
         onClick={(event) => event.stopPropagation()}
       >
-        <div className="border-b border-[#EEF1F4] px-5 pb-4 pt-5">
+        <div className="relative border-b border-[#F1F5F9] px-5 pb-4 pt-5">
           <button
             type="button"
             aria-label={t(language, "back")}
             onClick={onClose}
-            className="absolute right-3 top-3 rounded-full p-1.5 text-[#9AA3AD] hover:bg-slate-100"
+            className="absolute right-3 top-3 rounded-full p-2 text-[#94A3B8] transition hover:bg-[#F8FAFC]"
           >
             <X size={18} strokeWidth={1.8} />
           </button>
           <p className="text-[11px] font-semibold tracking-[0.16em] text-[#1565C0]">
             {t(language, "supportEyebrow")}
           </p>
-          <h2 className="mt-1 text-[20px] font-semibold tracking-tight text-[#1A1A1A]">
+          <h2 className="mt-1.5 text-[22px] font-semibold tracking-tight text-[#0F172A]">
             {t(language, "supportTitle")}
           </h2>
-          <p className="mt-1.5 text-[13px] leading-5 text-[#6B7280]">
+          <p className="mt-1.5 max-w-[34ch] text-[13px] leading-5 text-[#64748B]">
             {t(language, "supportSubtitle")}
           </p>
         </div>
 
         {sent ? (
           <div className="flex flex-col items-center gap-3 px-6 py-10 text-center">
-            <div className="flex h-14 w-14 items-center justify-center rounded-full bg-[#E8F5E9] text-[#2E7D32]">
+            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#ECFDF5] text-[#047857]">
               <CheckCircle2 size={28} strokeWidth={1.7} />
             </div>
-            <p className="text-[17px] font-semibold text-[#1A1A1A]">{t(language, "supportSentTitle")}</p>
-            <p className="text-[13px] leading-5 text-[#6B7280]">{t(language, "supportSentBody")}</p>
+            <p className="text-[17px] font-semibold text-[#0F172A]">{t(language, "supportSentTitle")}</p>
+            <p className="max-w-[30ch] text-[13px] leading-5 text-[#64748B]">
+              {t(language, "supportSentBody")}
+            </p>
             <button
               type="button"
               onClick={onClose}
-              className="mt-2 rounded-2xl bg-[#1A2332] px-5 py-3 text-[14px] font-semibold text-white"
+              className="mt-2 inline-flex h-11 items-center justify-center rounded-2xl bg-[#1565C0] px-6 text-[14px] font-semibold text-white"
             >
               {t(language, "supportClose")}
             </button>
@@ -129,27 +131,27 @@ export function SupportSheet({
         ) : (
           <form onSubmit={onForm} className="space-y-4 px-5 py-4">
             {word ? (
-              <div className="rounded-2xl bg-[#F5F7FA] px-3.5 py-3">
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-[#9AA3AD]">
+              <div className="rounded-2xl bg-[#F8FAFC] px-3.5 py-3">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-[#94A3B8]">
                   {t(language, "supportAboutWord")}
                 </p>
-                <p className="mt-0.5 text-[15px] font-medium text-[#1A1A1A]">{word}</p>
+                <p className="mt-0.5 text-[15px] font-medium text-[#0F172A]">{word}</p>
                 {definition ? (
-                  <p className="mt-1 line-clamp-3 text-[12px] leading-4 text-[#6B7280]">{definition}</p>
+                  <p className="mt-1 line-clamp-3 text-[12px] leading-4 text-[#64748B]">{definition}</p>
                 ) : null}
               </div>
             ) : null}
 
-            <div className="flex flex-wrap gap-2">
+            <div className="grid grid-cols-2 gap-2">
               {kinds.map((item) => (
                 <button
                   key={item.id}
                   type="button"
                   onClick={() => setKind(item.id)}
-                  className={`rounded-full px-3 py-1.5 text-[12px] font-semibold transition ${
+                  className={`rounded-xl border px-3 py-2.5 text-left text-[12px] font-semibold transition ${
                     kind === item.id
-                      ? "bg-[#1A2332] text-white"
-                      : "bg-[#F3F5F7] text-[#555]"
+                      ? "border-[#1565C0] bg-[#E8F1FB] text-[#0B4F8A]"
+                      : "border-[#E2E8F0] bg-white text-[#475569]"
                   }`}
                 >
                   {item.label}
@@ -158,7 +160,7 @@ export function SupportSheet({
             </div>
 
             <label className="block">
-              <span className="text-[12px] font-medium text-[#6B7280]">{t(language, "supportMessage")}</span>
+              <span className="text-[12px] font-medium text-[#64748B]">{t(language, "supportMessage")}</span>
               <textarea
                 required
                 minLength={8}
@@ -167,7 +169,7 @@ export function SupportSheet({
                 disabled={loading}
                 onChange={(event) => setMessage(event.target.value)}
                 placeholder={t(language, "supportPlaceholder")}
-                className="mt-1.5 w-full resize-none rounded-2xl border border-[#E5E9EF] bg-[#FCFCFD] px-3.5 py-3 text-[14px] leading-5 text-[#1A1A1A] outline-none ring-[#1565C0] transition focus:ring-2 disabled:opacity-60"
+                className="mt-1.5 w-full resize-none rounded-2xl border border-[#E2E8F0] bg-white px-3.5 py-3 text-[14px] leading-5 text-[#0F172A] outline-none transition focus:border-[#1565C0] focus:ring-2 focus:ring-[#1565C0]/20 disabled:opacity-60"
               />
             </label>
 
@@ -180,12 +182,12 @@ export function SupportSheet({
             <button
               type="submit"
               disabled={loading || message.trim().length < 8}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-[#1A2332] px-4 py-3.5 text-[14px] font-semibold text-white transition active:scale-[0.99] disabled:cursor-wait disabled:opacity-70"
+              className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[#1565C0] text-[14px] font-semibold text-white transition active:scale-[0.99] disabled:cursor-wait disabled:opacity-70"
             >
-              {loading ? <Loader2 size={18} className="animate-spin" /> : <Send size={18} strokeWidth={1.8} />}
+              {loading ? <Loader2 size={18} className="animate-spin" /> : null}
               {loading ? t(language, "supportSending") : t(language, "supportSubmit")}
             </button>
-            <p className="pb-2 text-center text-[11px] leading-4 text-[#9AA3AD]">
+            <p className="pb-1 text-center text-[11px] leading-4 text-[#94A3B8]">
               {t(language, "supportFootnote")}
             </p>
           </form>

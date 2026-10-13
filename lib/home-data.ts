@@ -4,7 +4,7 @@ import type { HomePayload } from "@/lib/home-types";
 import {
   buildLearnQueue,
   fetchLearnSources,
-  filterCardsByStudyLanguage,
+  scopeCardsForStudyLanguage,
 } from "@/lib/learn-queue";
 import { DAILY_FIRE_GOAL } from "@/lib/streak";
 import { resolveStudyLanguage } from "@/lib/study-language";
@@ -18,7 +18,7 @@ export async function loadHomePayload(
     fetchLearnSources(supabase, userId),
     resolveStudyLanguage(supabase, userId, preferredStudyLanguage),
   ]);
-  const studyCards = filterCardsByStudyLanguage(cards, studyLanguage);
+  const studyCards = await scopeCardsForStudyLanguage(supabase, userId, cards, progress, studyLanguage);
   const learn = {
     ...buildLearnQueue(studyCards, progress, reviewTimestamps),
     studyLanguage,
@@ -50,6 +50,7 @@ export async function loadHomePayload(
       state: p?.state || "NEW",
       review_box: p?.review_box ?? 0,
       due_at: p?.due_at ?? null,
+      study_language: card.study_language ?? null,
     };
   });
 

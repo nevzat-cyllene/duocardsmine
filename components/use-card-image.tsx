@@ -20,8 +20,8 @@ function isUsableStored(url: string | null | undefined) {
 /**
  * WordUp / DuoCards style:
  * - Prefer a saved illustration URL (our /api/card-image proxy).
- * - Else wait for AI mnemonic imageScene, then hit Pollinations through the proxy.
- * - Never invent an image from the bare word (that produced nonsense).
+ * - Else use AI mnemonic imageScene, or the learner gloss/meaning (so KU "mışk" → mouse).
+ * - Never invent an image from a bare non-English headword alone.
  */
 export function useCardImage(
   target: string,

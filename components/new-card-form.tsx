@@ -9,7 +9,14 @@ import { CardEditorLayout } from "@/components/card-editor-layout";
 import { useCardImage } from "@/components/use-card-image";
 import { GENERIC_CARD_IMAGE, isLongPhrase, resolveCardImage } from "@/lib/card-image";
 import { writeClientDict } from "@/lib/card-dictionary";
-import { clearLearnCache } from "@/lib/learn-cache";
+import { prioritizeLearnCard, writeFocusCard } from "@/lib/focus-card";
+import { readHomeCache, writeHomeCache } from "@/lib/home-cache";
+import { warmHomeFromApi } from "@/lib/home-warm";
+import {
+  isKuMeaningPlaceholder,
+  nativeDefinitionFromGloss,
+  studyDefinitionFromGloss,
+} from "@/lib/ku-dictionary-copy";
 import { assertCanAddCard } from "@/lib/plan-gate";
 import { useSaveToast } from "@/components/save-toast";
 import { t } from "@/lib/i18n";
@@ -17,9 +24,13 @@ import { appLanguageLabel } from "@/lib/language-labels";
 import type { EnrichedWord } from "@/lib/ai/schemas";
 import type { AppLanguage } from "@/components/language-provider";
 import { isUnsafeLearnerText, sanitizeCardTextFields, sanitizeExamplePair } from "@/lib/example-safety";
+import { readLearnCache, writeLearnCache } from "@/lib/learn-cache";
+import type { LearnCard } from "@/lib/learn-types";
 import { prefetchSpeech, prefetchSpeechQueue } from "@/lib/speech";
 import { appLangToSpeechLang } from "@/lib/speech-lang";
 import { readLearnOptions } from "@/lib/learn-options";
+import { DAILY_FIRE_GOAL } from "@/lib/streak";
+import { isStudyLanguageReady } from "@/lib/study-language-support";
 
 /** Empty [] brackets are ignored; text inside brackets makes the card unique ("bank [river]"). */
 export function normalizeTarget(value: string) {
@@ -54,7 +65,14 @@ export function NewCardForm() {
   const enrichId = useRef(0);
   const duplicateCheckId = useRef(0);
   const sessionRef = useRef<Promise<Session | null> | null>(null);
-  const previewImage = useCardImage(target.trim(), null, enriched?.imageScene, enriched?.definition);
+  // Meaning hint = gloss first (TR/EN) so KU headwords get the same icon/image lock as English lemmas.
+  const meaningHint =
+    translation.trim()
+    || enriched?.translation?.trim()
+    || enriched?.definitionTurkish?.trim()
+    || enriched?.definition?.trim()
+    || "";
+  const previewImage = useCardImage(target.trim(), null, enriched?.imageScene, meaningHint);
 
   function session() {
     if (!sessionRef.current) {
@@ -115,86 +133,84 @@ export function NewCardForm() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [target, targetLanguage]);
 
-  // Instant translation — spinner on the translate icon until the meaning lands
+  // Translation + dictionary enrich fire together (same debounce) so chips/meaning land with the gloss.
   useEffect(() => {
     const value = target.trim();
     if (value.length < 2) {
       if (!translationEdited.current) setTranslation("");
       setLookingUp(false);
-      return;
-    }
-    const id = ++translateId.current;
-    setLookingUp(true);
-    const timer = window.setTimeout(async () => {
-      try {
-        const response = await fetch("/api/translate", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text: value, from: targetLanguage || "en", to: nativeLanguage || "tr" }),
-        });
-        const data = await response.json();
-        if (id !== translateId.current) return;
-        if (!translationEdited.current && data.translation) setTranslation(data.translation);
-      } catch {
-        /* enrich may still fill translation */
-      } finally {
-        if (id === translateId.current) setLookingUp(false);
-      }
-    }, 100);
-    return () => window.clearTimeout(timer);
-  }, [target, nativeLanguage, targetLanguage]);
-
-  // Silent enrich for example chips + dictionary. The example field stays empty until the user picks one.
-  useEffect(() => {
-    const value = target.trim();
-    if (value.length < 2) {
       setEnriched(null);
       setExamplesLoading(false);
       return;
     }
-    const id = ++enrichId.current;
+    const translateRequestId = ++translateId.current;
+    const enrichRequestId = ++enrichId.current;
+    setLookingUp(true);
     setExamplesLoading(true);
     const timer = window.setTimeout(async () => {
       setError("");
-      try {
-        const response = await fetch("/api/ai/card-enrich", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            target: value,
-            nativeLanguage: nativeLanguage || "tr",
-            targetLanguage: targetLanguage || "en",
-          }),
+      const translatePromise = fetch("/api/translate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: value, from: targetLanguage || "en", to: nativeLanguage || "tr" }),
+      })
+        .then((response) => response.json())
+        .then((data) => {
+          if (translateRequestId !== translateId.current) return;
+          if (!translationEdited.current && data.translation) setTranslation(data.translation);
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          if (translateRequestId === translateId.current) setLookingUp(false);
         });
-        const data = await response.json();
-        if (id !== enrichId.current) return;
-        if (!response.ok) throw new Error(data.error || "Enrich failed");
-        setEnriched(data);
-        writeClientDict(value, nativeLanguage || "tr", targetLanguage || "en", data);
-        if (!translationEdited.current && data.translation) setTranslation(data.translation);
-        if (!Array.isArray(data.examples) || data.examples.length === 0) {
-          setError(t(language, "examplesRetry"));
-        } else {
-          const studyLang = appLangToSpeechLang(targetLanguage || "en", readLearnOptions().accent);
-          void prefetchSpeech(value, { lang: studyLang });
-          const lines = data.examples
-            .map((ex: { english?: string }) => (ex.english || "").trim())
-            .filter(Boolean)
-            .slice(0, 4);
-          if (lines.length) void prefetchSpeechQueue(lines, { lang: "en-US" });
+
+      const studySpeech = appLangToSpeechLang(targetLanguage || "en", readLearnOptions().accent);
+      const enrichBody = {
+        target: value,
+        nativeLanguage: nativeLanguage || "tr",
+        targetLanguage: targetLanguage || "en",
+      };
+      const enrichPromise = (async () => {
+        try {
+          const response = await fetch("/api/ai/card-enrich", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(enrichBody),
+          });
+          const data = await response.json();
+          if (enrichRequestId !== enrichId.current) return;
+          if (!response.ok) throw new Error(data.error || "Enrich failed");
+          setEnriched(data);
+          writeClientDict(value, nativeLanguage || "tr", targetLanguage || "en", data);
+          if (!translationEdited.current && data.translation) setTranslation(data.translation);
+          const exampleCount = Array.isArray(data.examples) ? data.examples.length : 0;
+          if (exampleCount === 0) {
+            // Soft hint only — don't scare; user can tap translate to retry.
+            setError(t(language, "examplesRetry"));
+          } else {
+            setError("");
+            void prefetchSpeech(value, { lang: studySpeech });
+            const lines = data.examples
+              .map((ex: { english?: string }) => (ex.english || "").trim())
+              .filter(Boolean)
+              .slice(0, 4);
+            if (lines.length) void prefetchSpeechQueue(lines, { lang: studySpeech });
+          }
+        } catch (caught) {
+          if (enrichRequestId === enrichId.current) {
+            setError(
+              caught instanceof Error
+                ? caught.message
+                : t(language, "examplesFailed"),
+            );
+          }
+        } finally {
+          if (enrichRequestId === enrichId.current) setExamplesLoading(false);
         }
-      } catch (caught) {
-        if (id === enrichId.current) {
-          setError(
-            caught instanceof Error
-              ? caught.message
-              : t(language, "examplesFailed"),
-          );
-        }
-      } finally {
-        if (id === enrichId.current) setExamplesLoading(false);
-      }
-    }, 450);
+      })();
+
+      await Promise.all([translatePromise, enrichPromise]);
+    }, 100);
     return () => window.clearTimeout(timer);
   }, [target, language, nativeLanguage, targetLanguage]);
 
@@ -254,6 +270,52 @@ export function NewCardForm() {
     if (duplicateId) router.push(`/cards/${duplicateId}/edit`);
   }
 
+  function seedAfterSave(card: LearnCard, studyLanguage: string) {
+    writeFocusCard(card);
+    const existing = readLearnCache(studyLanguage);
+    writeLearnCache({
+      queue: prioritizeLearnCard(existing?.queue || [], card),
+      streakStats: existing?.streakStats || {
+        streakDays: 0,
+        todayFires: 0,
+        dailyGoal: DAILY_FIRE_GOAL,
+        todayGoalMet: false,
+      },
+      fetchedAt: Date.now(),
+      studyLanguage,
+    });
+    const home = readHomeCache(studyLanguage);
+    if (home) {
+      writeHomeCache({
+        ...home,
+        cards: [
+          {
+            id: card.id,
+            target: card.target,
+            translation: card.translation,
+            example: card.example,
+            image_url: card.image_url,
+            created_at: new Date().toISOString(),
+            state: "NEW",
+            review_box: 0,
+            due_at: null,
+            study_language: studyLanguage,
+          },
+          ...home.cards.filter((item) => item.id !== card.id),
+        ],
+        learn: {
+          ...home.learn,
+          queue: prioritizeLearnCard(home.learn?.queue || [], card),
+          studyLanguage,
+          fetchedAt: Date.now(),
+        },
+        fetchedAt: Date.now(),
+        studyLanguage,
+      });
+    }
+    void warmHomeFromApi(studyLanguage);
+  }
+
   async function resetProgress() {
     if (!duplicateId || duplicateBusy) return;
     setDuplicateBusy(true);
@@ -264,9 +326,8 @@ export function NewCardForm() {
         body: JSON.stringify({ action: "reset" }),
       });
       if (!response.ok) throw new Error();
-      clearLearnCache();
       flash(t(language, "saved"));
-      router.push("/learn");
+      router.replace(`/learn?card=${encodeURIComponent(duplicateId)}`);
     } catch {
       setError(t(language, "progressResetFailed"));
       setDuplicateBusy(false);
@@ -278,6 +339,9 @@ export function NewCardForm() {
     setError("");
     setSaving(true);
     try {
+      if (!isStudyLanguageReady(targetLanguage)) {
+        throw new Error(t(language, "studyLangSoonHint"));
+      }
       const current = await session();
       if (!current) throw new Error(t(language, "signInToAdd"));
       const { supabase, userId, email } = current;
@@ -315,8 +379,19 @@ export function NewCardForm() {
         example_translation: safeExample.turkish || null,
       });
       let imageUrl: string | null = null;
-      if (trimmed && !isLongPhrase(trimmed) && enriched?.imageScene) {
-        imageUrl = await resolveCardImage(trimmed, enriched.imageScene, enriched.definition);
+      const imageMeaning =
+        translation.trim()
+        || enriched?.translation?.trim()
+        || enriched?.definitionTurkish?.trim()
+        || enriched?.definition?.trim()
+        || "";
+      // Prefer AI scene; else gloss/meaning is enough (KU "mışk" → fare/mouse illustration).
+      if (trimmed && !isLongPhrase(trimmed) && (enriched?.imageScene || imageMeaning)) {
+        imageUrl = await resolveCardImage(
+          trimmed,
+          enriched?.imageScene || undefined,
+          imageMeaning,
+        );
         if (imageUrl === GENERIC_CARD_IMAGE) imageUrl = null;
       }
       const studyLanguage = (targetLanguage || "en").toLowerCase();
@@ -337,6 +412,7 @@ export function NewCardForm() {
         cefr_level: enriched?.cefrLevel || null,
         image_url: imageUrl,
       };
+      let strippedStudyLanguage = false;
       let { data: card, error: cardError } = await supabase.from("cards").insert(cardPayload).select("id").single();
       if (cardError && /study_language/i.test(cardError.message || "")) {
         const withoutStudy = Object.fromEntries(
@@ -345,12 +421,14 @@ export function NewCardForm() {
         const retry = await supabase.from("cards").insert(withoutStudy).select("id").single();
         card = retry.data;
         cardError = retry.error;
+        strippedStudyLanguage = true;
       }
-      if (cardError && /image_url|schema cache|column/i.test(cardError.message || "")) {
-        const legacyPayload = Object.fromEntries(
-          Object.entries(cardPayload).filter(([key]) => key !== "image_url" && key !== "study_language"),
+      // Only drop image_url on image/schema errors — keep study_language so KU cards stay in queue.
+      if (cardError && /image_url|schema cache/i.test(cardError.message || "")) {
+        const withoutImage = Object.fromEntries(
+          Object.entries(cardPayload).filter(([key]) => key !== "image_url"),
         );
-        const legacyInsert = await supabase.from("cards").insert(legacyPayload).select("id").single();
+        const legacyInsert = await supabase.from("cards").insert(withoutImage).select("id").single();
         card = legacyInsert.data;
         cardError = legacyInsert.error;
       }
@@ -360,10 +438,31 @@ export function NewCardForm() {
         await supabase.from("cards").delete().eq("id", card.id);
         throw progressError;
       }
-      clearLearnCache();
+      // Only patch study_language when the column was missing on insert — don't block navigation.
+      if (strippedStudyLanguage) {
+        void supabase
+          .from("cards")
+          .update({ study_language: studyLanguage })
+          .eq("id", card.id)
+          .eq("user_id", userId);
+      }
+      const learnCard: LearnCard = {
+        id: card.id,
+        target: safeFields.target,
+        translation: safeFields.translation,
+        definition: safeFields.definition || null,
+        example: safeFields.example || null,
+        example_translation: safeFields.example_translation || null,
+        phonetic: enriched?.phonetic || null,
+        image_url: imageUrl,
+        synonyms: enriched?.synonyms || null,
+        usage_note: `${enriched?.usageNote || ""}\n${enriched?.usageNoteTurkish || ""}`.trim() || null,
+        progress: { state: "NEW", review_box: 0, due_at: null },
+      };
+      seedAfterSave(learnCard, studyLanguage);
       flash(t(language, "saved"));
-      // Soft navigate — no router.refresh() (that flashed a white wait).
-      router.push("/learn");
+      // replace so Close → home (not back to the empty new-card form).
+      router.replace(`/learn?card=${encodeURIComponent(card.id)}`);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Kart oluşturulamadı.");
       setSaving(false);
@@ -371,6 +470,20 @@ export function NewCardForm() {
   }
 
   const chips = enriched?.examples?.map((item) => item.english).filter(Boolean).slice(0, 3) || [];
+  const headword = target.trim();
+  const gloss = translation.trim() || enriched?.translation?.trim() || "";
+  const meaningTr = (() => {
+    const def = enriched?.definitionTurkish?.trim() || "";
+    if (def && !isKuMeaningPlaceholder(def, headword)) return def;
+    if (gloss) return nativeDefinitionFromGloss(gloss, headword, nativeLanguage || "tr", enriched?.partOfSpeech);
+    return def;
+  })();
+  const meaningEn = (() => {
+    const def = enriched?.definition?.trim() || "";
+    if (def && !isKuMeaningPlaceholder(def, headword)) return def;
+    if (gloss) return studyDefinitionFromGloss(gloss, headword, nativeLanguage || "tr", enriched?.partOfSpeech);
+    return def;
+  })();
 
   return (
     <CardEditorLayout
@@ -395,8 +508,10 @@ export function NewCardForm() {
       error={error}
       onSubmit={submit}
       imageUrl={target.trim().length >= 2 ? previewImage : null}
-      meaningTr={enriched?.definitionTurkish || ""}
-      meaningEn={enriched?.definition || ""}
+      iconKey={enriched?.iconKey || null}
+      meaningHint={meaningHint}
+      meaningTr={meaningTr}
+      meaningEn={meaningEn}
       partOfSpeech={enriched?.partOfSpeech || "—"}
       commonUseTr={enriched?.usageNoteTurkish || ""}
       commonUseEn={enriched?.usageNote || ""}

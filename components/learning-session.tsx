@@ -178,9 +178,8 @@ export function LearningSession({
   const reviewsDirtyRef = useRef(false);
 
   function goHome() {
-    startTransition(() => {
-      router.push("/");
-    });
+    // Instant — HomeEntry stays mounted in AppShell; startTransition deferred the paint.
+    router.push("/");
   }
   const [options, setOptions] = useState<LearnOptions>(defaultSafeOptions);
   const [allCards, setAllCards] = useState(initialCards);
@@ -827,10 +826,11 @@ export function LearningSession({
                       iconKey={enriched?.iconKey}
                       target={card.target}
                       meaningHint={
-                        enriched?.definition ||
+                        card.translation ||
+                        enriched?.translation ||
                         enriched?.definitionTurkish ||
-                        card.definition ||
-                        card.translation
+                        enriched?.definition ||
+                        card.definition
                       }
                       partOfSpeech={enriched?.partOfSpeech}
                       size="front"
@@ -878,10 +878,11 @@ export function LearningSession({
                       iconKey={enriched?.iconKey}
                       target={card.target}
                       meaningHint={
-                        enriched?.definition ||
+                        card.translation ||
+                        enriched?.translation ||
                         enriched?.definitionTurkish ||
-                        card.definition ||
-                        card.translation
+                        enriched?.definition ||
+                        card.definition
                       }
                       partOfSpeech={enriched?.partOfSpeech}
                       size="back"
@@ -1056,10 +1057,11 @@ export function LearningSession({
           example={card.example}
           iconKey={dictByTarget[card.target]?.iconKey}
           meaningHint={
-            dictByTarget[card.target]?.definition ||
+            card.translation ||
+            dictByTarget[card.target]?.translation ||
             dictByTarget[card.target]?.definitionTurkish ||
-            card.definition ||
-            card.translation
+            dictByTarget[card.target]?.definition ||
+            card.definition
           }
           partOfSpeech={dictByTarget[card.target]?.partOfSpeech}
           language={language}

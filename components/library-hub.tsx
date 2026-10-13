@@ -35,6 +35,7 @@ import {
 } from "@/lib/library-recent";
 import { CardThumb } from "@/components/use-card-image";
 import { createClient } from "@/lib/supabase/browser";
+import { readHomeCache, readHomeCacheSync } from "@/lib/home-cache";
 
 export type LibraryCardRow = {
   id: string;
@@ -45,6 +46,27 @@ export type LibraryCardRow = {
   created_at: string;
   updated_at?: string | null;
 };
+
+/** Client-only: read home cache after mount (never in useState — avoids SSR hydration mismatch). */
+function seedMyCardsFromHome(): { cards: LibraryCardRow[]; count: number } {
+  const home = readHomeCacheSync() || readHomeCache();
+  if (!home?.cards?.length) return { cards: [], count: 0 };
+  const top = home.cards[0];
+  return {
+    cards: [
+      {
+        id: top.id,
+        target: top.target,
+        translation: top.translation,
+        example: top.example,
+        image_url: top.image_url,
+        created_at: top.created_at,
+        updated_at: null,
+      },
+    ],
+    count: home.cards.length,
+  };
+}
 
 export type LibraryDeckRow = {
   id: string;
@@ -189,6 +211,15 @@ export function LibraryHub({
   const [cards, setCards] = useState<LibraryCardRow[]>(initialCards);
   const [decks, setDecks] = useState<LibraryDeckRow[]>(initialDecks);
   const [cardCount, setCardCount] = useState(initialCards.length);
+
+  // Seed from home cache only after mount so SSR HTML matches the first client paint.
+  useEffect(() => {
+    if (initialCards.length) return;
+    const seeded = seedMyCardsFromHome();
+    if (!seeded.cards.length) return;
+    setCards(seeded.cards);
+    setCardCount(seeded.count);
+  }, [initialCards.length]);
 
   useEffect(() => {
     setRecent(readRecent(10));
@@ -432,7 +463,11 @@ export function LibraryHub({
             <div className="relative flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-[12px] bg-gradient-to-br from-[#E3F2FD] to-[#BBDEFB] shadow-[0_1px_6px_rgba(15,23,42,0.08)]">
               {mySet.coverCard ? (
                 <div className="relative h-14 w-14 overflow-hidden rounded-2xl bg-white shadow-md">
-                  <CardThumb target={mySet.coverCard.target} stored={mySet.coverCard.image_url} />
+                  <CardThumb
+                    target={mySet.coverCard.target}
+                    stored={mySet.coverCard.image_url}
+                    meaningHint={mySet.coverCard.translation}
+                  />
                 </div>
               ) : (
                 <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white text-xl shadow-md">📚</div>

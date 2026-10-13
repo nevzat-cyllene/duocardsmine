@@ -179,8 +179,9 @@ export function PwaUpdater() {
     }
 
     function hardReload(reason: string) {
-      // First claim: plain reload only so the tab becomes controlled and Install appears.
-      if (reason === "first-claim") {
+      // First claim / SW swap: plain reload so the tab stays controlled and Install (BIP) can fire.
+      // Do NOT clear Cache Storage here — wiping icons/manifest mid-session breaks installability.
+      if (reason === "first-claim" || reason === "controllerchange") {
         if (!guardAllowsReload(reason)) return;
         window.location.reload();
         return;

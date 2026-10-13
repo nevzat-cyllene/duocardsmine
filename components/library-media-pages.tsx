@@ -37,6 +37,7 @@ import { LibraryList } from "@/components/library-list";
 import { createClient } from "@/lib/supabase/browser";
 import { assertCanAddCard } from "@/lib/plan-gate";
 import { FREE_TO_LEARN_LIMIT } from "@/lib/plan-limits";
+import { isStudyLanguageReady } from "@/lib/study-language-support";
 
 function resolveVideo(id: string): LibraryVideo | null {
   const curated = getVideo(id);
@@ -335,7 +336,7 @@ export function LibrarySetPage({
     created_at: string;
   }>;
 }) {
-  const { language } = useLanguage();
+  const { language, targetLanguage } = useLanguage();
   const router = useRouter();
   const [importing, setImporting] = useState(false);
   const [message, setMessage] = useState("");
@@ -371,6 +372,9 @@ export function LibrarySetPage({
     setImporting(true);
     setMessage("");
     try {
+      if (!isStudyLanguageReady(targetLanguage)) {
+        throw new Error(t(language, "studyLangSoonHint"));
+      }
       const supabase = await createClient();
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error(t(language, "signInRequired"));

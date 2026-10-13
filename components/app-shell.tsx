@@ -1,17 +1,24 @@
 "use client";
 
-import { useEffect, useTransition } from "react";
+import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Gamepad2, Library, MessageSquare, UserRound } from "lucide-react";
 import { HomeEntry } from "@/components/home-entry";
+import { PracticeTab } from "@/components/practice-tab";
+import { GamesTab } from "@/components/games-tab";
+import { LibraryHub } from "@/components/library-hub";
+import { ProfileView } from "@/components/profile-view";
+import { TabShellPanel } from "@/components/tab-shell-panel";
 import { PremiumHost } from "@/components/premium-host";
 import { useLanguage } from "@/components/language-provider";
 import { readHomeCache, writeHomeCache } from "@/lib/home-cache";
 import type { HomePayload } from "@/lib/home-types";
+import { isMainTabPath } from "@/lib/main-tab-routes";
 import { writeLearnCache } from "@/lib/learn-cache";
 import { writePracticeCache } from "@/lib/practice-cache";
 import { t } from "@/lib/i18n";
+import { stopSpeech } from "@/lib/speech";
 
 function CardsIcon({ active }: { active: boolean }) {
   return (
@@ -48,9 +55,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const { language } = useLanguage();
-  const [, startTransition] = useTransition();
   const isHome = pathname === "/";
-  // Full-screen sessions: learn deck, practice modes, card INFO chat (not /cards/new or edit).
+  const onMainTab = isMainTabPath(pathname);
   const hideNav =
     pathname.startsWith("/learn") ||
     pathname.startsWith("/practice/") ||
@@ -81,29 +87,34 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     if (!isHome) warmHomeCache();
   }, [isHome]);
 
+  const pathnameRef = useRef(pathname);
+  useEffect(() => {
+    if (pathnameRef.current === pathname) return;
+    pathnameRef.current = pathname;
+    stopSpeech();
+  }, [pathname]);
+
+  const showSubRoute = !onMainTab;
+
   return (
     <div className={`min-h-screen bg-[#F5F7FA] ${hideNav ? "pb-4" : "pb-24"}`}>
-      {/* Home stays mounted — visibility toggle (not display:none) avoids expensive reflow. */}
-      <div
-        className="app-page mx-auto min-h-screen w-full max-w-lg overflow-x-hidden px-3 py-3 sm:px-4"
-        style={
-          isHome
-            ? undefined
-            : {
-                position: "fixed",
-                inset: 0,
-                opacity: 0,
-                pointerEvents: "none",
-                zIndex: -1,
-                visibility: "hidden",
-              }
-        }
-        aria-hidden={!isHome}
-      >
-        <HomeEntry active={isHome} />
-      </div>
+      <TabShellPanel active={pathname === "/"}>
+        <HomeEntry active={pathname === "/"} />
+      </TabShellPanel>
+      <TabShellPanel active={pathname === "/practice"}>
+        <PracticeTab />
+      </TabShellPanel>
+      <TabShellPanel active={pathname === "/games"}>
+        <GamesTab />
+      </TabShellPanel>
+      <TabShellPanel active={pathname === "/library"}>
+        <LibraryHub />
+      </TabShellPanel>
+      <TabShellPanel active={pathname === "/profile"}>
+        <ProfileView />
+      </TabShellPanel>
 
-      {!isHome ? (
+      {showSubRoute ? (
         <main className="app-page mx-auto min-h-screen w-full max-w-lg overflow-x-hidden px-3 py-3 sm:px-4">
           {children}
         </main>
@@ -123,23 +134,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   href={item.href}
                   prefetch
                   aria-label={label}
-                  onClick={(event) => {
-                    if (
-                      event.defaultPrevented
-                      || event.button !== 0
-                      || event.metaKey
-                      || event.ctrlKey
-                      || event.shiftKey
-                      || event.altKey
-                    ) {
-                      return;
-                    }
-                    if (item.href === pathname) return;
+                  onClick={() => {
                     if (item.href === "/") warmHomeCache();
-                    event.preventDefault();
-                    startTransition(() => {
-                      router.push(item.href);
-                    });
                   }}
                   className={`relative flex min-w-0 flex-1 flex-col items-center gap-0.5 px-1 py-1 text-[10px] font-medium tracking-wide ${active ? "text-nav-active" : "text-muted"}`}
                 >

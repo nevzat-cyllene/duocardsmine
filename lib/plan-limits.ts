@@ -3,10 +3,8 @@ import { metricBucket, type ProgressLike } from "@/lib/progress-display";
 import { tFill, type UiLanguage } from "@/lib/i18n";
 
 /**
- * DuoCards-style FREE limit:
- * - Total cards can be unlimited.
- * - At most 20 cards may sit in the "Öğren / To Learn" bucket at once.
- * - When a card moves to Pratik (waiting) or Öğrenildi, a slot frees and the user can add again.
+ * Free: at most 20 cards in the “To Learn” bucket at once (new-card add gate).
+ * Studying existing cards is unlimited. Kurmanji TTS is a separate free quota.
  */
 export const FREE_TO_LEARN_LIMIT = 20;
 
@@ -38,6 +36,5 @@ export function canAddCard(plan: PlanId, toLearnCount: number) {
 }
 
 export function freeLimitMessage(lang: UiLanguage, limit = FREE_TO_LEARN_LIMIT) {
-  // Short — only shown when the free To Learn cap is actually hit.
   return tFill(lang, "freeToLearnLimitShort", { limit });
 }

@@ -13,6 +13,7 @@ export type DashboardCard = {
   state: string;
   review_box?: number | null;
   due_at?: string | null;
+  study_language?: string | null;
 };
 
 export type HomePayload = {

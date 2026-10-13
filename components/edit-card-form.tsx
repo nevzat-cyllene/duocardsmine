@@ -51,7 +51,19 @@ export function EditCardForm({ card }: { card: Card }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const enrichInFlight = useRef(false);
-  const previewImage = useCardImage(form.target.trim() || card.target, card.image_url, enriched?.imageScene, enriched?.definition || card.definition);
+  const meaningHint =
+    form.translation.trim()
+    || enriched?.translation?.trim()
+    || enriched?.definitionTurkish?.trim()
+    || enriched?.definition?.trim()
+    || card.definition
+    || "";
+  const previewImage = useCardImage(
+    form.target.trim() || card.target,
+    card.image_url,
+    enriched?.imageScene,
+    meaningHint,
+  );
 
   async function enrichTarget(options: { fillTranslation: boolean }) {
     const value = form.target.trim();
@@ -135,8 +147,15 @@ export function EditCardForm({ card }: { card: Card }) {
     setError("");
     const target = form.target.trim();
     let imageUrl = isRealImage(card.image_url) ? card.image_url : null;
-    if ((!imageUrl || enriched?.imageScene) && target && !isLongPhrase(target) && enriched?.imageScene) {
-      imageUrl = await resolveCardImage(target, enriched.imageScene, enriched.definition);
+    const imageMeaning =
+      form.translation?.trim()
+      || enriched?.translation?.trim()
+      || enriched?.definitionTurkish?.trim()
+      || enriched?.definition?.trim()
+      || form.definition?.trim()
+      || "";
+    if ((!imageUrl || enriched?.imageScene || imageMeaning) && target && !isLongPhrase(target) && (enriched?.imageScene || imageMeaning)) {
+      imageUrl = await resolveCardImage(target, enriched?.imageScene || undefined, imageMeaning || enriched?.definition);
       if (imageUrl === GENERIC_CARD_IMAGE) imageUrl = null;
     }
     // Persist whatever illustration the editor is showing (new AI art / refreshed scene).
@@ -194,6 +213,8 @@ export function EditCardForm({ card }: { card: Card }) {
       error={error}
       onSubmit={submit}
       imageUrl={form.target.trim() ? previewImage : card.image_url}
+      iconKey={enriched?.iconKey || null}
+      meaningHint={meaningHint}
       meaningTr={meaningTr}
       meaningEn={meaningEn}
       partOfSpeech={part}

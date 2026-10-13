@@ -1,6 +1,4 @@
-import { ProfileView } from "@/components/profile-view";
-
-/** Instant shell — profile details hydrate on the client. */
+/** Profile lives in AppShell (kept mounted) for instant tab switches. */
 export default function ProfilePage() {
-  return <ProfileView />;
+  return null;
 }

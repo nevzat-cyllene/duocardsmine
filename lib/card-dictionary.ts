@@ -24,7 +24,7 @@ export type EnrichedPayload = {
   translation?: string;
 };
 
-const CLIENT_KEY = "wordnest-dict-cache-v2";
+const CLIENT_KEY = "wordnest-dict-cache-v5";
 
 type CacheMap = Record<string, EnrichedPayload & { at?: number }>;
 
@@ -93,6 +93,19 @@ export function enrichFromWordDetail(word: WordDetail): EnrichedPayload {
 /** Enough content to show the dictionary sheet without waiting on Groq. */
 export function isUsableDictionary(data: EnrichedPayload | null | undefined) {
   if (!data) return false;
+  // Reject known Kurmanji meta-stubs so the UI re-fetches real examples.
+  const stubby = (data.examples || []).some((ex) => {
+    const t = (ex.english || "").toLocaleLowerCase("tr-TR");
+    return (
+      /di axaftina rojane de em pir caran gotina/.test(t)
+      || /wateya wê zelal e/.test(t)
+      || /ne tenê peyvek e/.test(t)
+      || /dayika min .+ anî malê/.test(t)
+      || /zarokan pirsî/.test(t)
+      || /hevalê min got ku .+ gelekî pêwîst e/.test(t)
+    );
+  });
+  if (stubby) return false;
   const def =
     (data.definitionTurkish || "").trim().length >= 6
     || (data.definition || "").trim().length >= 6

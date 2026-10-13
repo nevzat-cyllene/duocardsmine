@@ -180,6 +180,65 @@ function cardStudyLang(card: RawCard) {
   return normalizeStudyLanguage(card.study_language) || "en";
 }
 
+const KU_TARGET_CHARS = /[êîûçşÊÎÛÇŞ]/;
+const EN_HEADWORD = /\b(the|and|you|your|was|were|have|has|will|would|could|should|about|with|from|this|that|what|when|where|who|how|not|but|can|are|is|was|been|being|they|their|there|here|hello|thanks|please|good|night|morning)\b/i;
+
+/** Cards saved before study_language was set often stayed at default "en". */
+function likelyStudyLanguageTarget(target: string, want: string) {
+  const text = target.trim();
+  if (!text || want === "en") return want === "en";
+  if (want === "ku") {
+    if (KU_TARGET_CHARS.test(text)) return true;
+    if (EN_HEADWORD.test(text)) return false;
+    // Latin Kurmanji verbs often end in -tin / -in (guhertin, axaftin…).
+    if (/^[a-zçêîşû]+(?:tin|in|kirin|bûn|dan|xistin)$/i.test(text)) return true;
+    // Short single Latin tokens (gog, mal, dest) are often KU when study is ku.
+    if (/^[a-zçêîşû]{2,12}$/i.test(text) && !/\s/.test(text)) return true;
+    return false;
+  }
+  return false;
+}
+
+function isRecentlyCreated(createdAt: string, withinMs = 1000 * 60 * 60 * 24 * 7) {
+  const ms = Date.parse(createdAt || "");
+  if (!Number.isFinite(ms)) return false;
+  return Date.now() - ms <= withinMs;
+}
+
+async function relinkLegacyStudyCards(
+  supabase: SupabaseClient,
+  userId: string,
+  cards: RawCard[],
+  studyLanguage: string,
+  progress: RawProgress[],
+) {
+  const want = normalizeStudyLanguage(studyLanguage) || "en";
+  if (want === "en") return [];
+  const progressById = new Map(progress.map((row) => [row.card_id, row]));
+  const fixable = cards.filter((card) => {
+    if (cardStudyLang(card) === want) return false;
+    const prog = progressById.get(card.id);
+    if (!prog) return false;
+    // Heuristic match OR brand-new/NEW mis-tagged cards (common after insert race).
+    if (likelyStudyLanguageTarget(card.target, want)) return true;
+    if (want === "ku" && (prog.state === "NEW" || isRecentlyCreated(card.created_at))) {
+      return !EN_HEADWORD.test(card.target);
+    }
+    return false;
+  });
+  if (!fixable.length) return [];
+  await Promise.all(
+    fixable.map((card) =>
+      supabase
+        .from("cards")
+        .update({ study_language: want })
+        .eq("id", card.id)
+        .eq("user_id", userId),
+    ),
+  );
+  return fixable.map((card) => ({ ...card, study_language: want }));
+}
+
 /**
  * Learn/practice only cards for the active study language.
  * Legacy rows without a usable study_language are treated as "en" (migration default).
@@ -187,6 +246,25 @@ function cardStudyLang(card: RawCard) {
 export function filterCardsByStudyLanguage(cards: RawCard[], studyLanguage: string) {
   const want = normalizeStudyLanguage(studyLanguage) || "en";
   return cards.filter((card) => cardStudyLang(card) === want);
+}
+
+export async function scopeCardsForStudyLanguage(
+  supabase: SupabaseClient,
+  userId: string,
+  cards: RawCard[],
+  progress: RawProgress[],
+  studyLanguage: string,
+) {
+  let scoped = filterCardsByStudyLanguage(cards, studyLanguage);
+  if (scoped.length === 0 && studyLanguage !== "en") {
+    const relinked = await relinkLegacyStudyCards(supabase, userId, cards, studyLanguage, progress);
+    if (relinked.length) {
+      const byId = new Map(relinked.map((card) => [card.id, card]));
+      const merged = cards.map((card) => byId.get(card.id) || card);
+      scoped = filterCardsByStudyLanguage(merged, studyLanguage);
+    }
+  }
+  return scoped;
 }
 
 export async function loadLearnQueue(
@@ -198,7 +276,7 @@ export async function loadLearnQueue(
     fetchLearnSources(supabase, userId),
     resolveStudyLanguage(supabase, userId, preferredStudyLanguage),
   ]);
-  const scoped = filterCardsByStudyLanguage(cards, studyLanguage);
+  const scoped = await scopeCardsForStudyLanguage(supabase, userId, cards, progress, studyLanguage);
   // Persist classroom-safe rewrites (target / translation / examples).
   const heals = scoped
     .map((card) => {

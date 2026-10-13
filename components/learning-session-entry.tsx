@@ -11,7 +11,7 @@ import type { LearnCard, LearnQueuePayload } from "@/lib/learn-types";
 
 const emptyStreak = { streakDays: 0, todayFires: 0, dailyGoal: DAILY_FIRE_GOAL, todayGoalMet: false };
 
-function LearnSkeleton() {
+export function LearnSkeleton() {
   // Mirror LearningSession chrome so the swap after mount doesn't jump.
   return (
     <div className="mx-auto flex h-[calc(100dvh-1.5rem)] max-h-[calc(100dvh-1.5rem)] w-full max-w-[420px] flex-col overflow-hidden bg-[#F5F7FA] px-3 sm:px-4">
@@ -105,14 +105,27 @@ export function LearningSessionEntry() {
   const cards = useMemo(() => payload?.queue || [], [payload]);
   const startedEmpty = !payload || cards.length === 0;
 
-  if (!payload) {
-    if (!settled) return <LearnSkeleton />;
-    const focusOnly = focusCard ? [focusCard] : [];
+  // Focus card (just-saved / My Cards) paints immediately — never wait on queue API.
+  if (!payload && focusCard) {
     return (
       <LearningSession
-        initialCards={focusOnly}
+        initialCards={[focusCard]}
         initialStreak={emptyStreak}
-        queueStartedEmpty={focusOnly.length === 0}
+        queueStartedEmpty={false}
+        onInteract={() => {
+          interacted.current = true;
+        }}
+      />
+    );
+  }
+
+  if (!payload) {
+    if (!settled) return <LearnSkeleton />;
+    return (
+      <LearningSession
+        initialCards={[]}
+        initialStreak={emptyStreak}
+        queueStartedEmpty
       />
     );
   }

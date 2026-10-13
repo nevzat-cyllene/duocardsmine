@@ -1,4 +1,4 @@
-export type UiLanguage = "tr" | "en" | "ku";
+export type UiLanguage = "tr" | "en" | "ku" | "es" | "de" | "fr";
 export type AppLanguage = "tr" | "en" | "de" | "es" | "fr" | "ku";
 
 export const UI_KEY = "wordnest-ui-language";
@@ -27,7 +27,14 @@ declare global {
 }
 
 export function isUiLanguage(value: string | null | undefined): value is UiLanguage {
-  return value === "en" || value === "tr" || value === "ku";
+  return (
+    value === "en"
+    || value === "tr"
+    || value === "ku"
+    || value === "es"
+    || value === "de"
+    || value === "fr"
+  );
 }
 
 export function isAppLanguage(value: string | null | undefined): value is AppLanguage {
@@ -55,4 +62,5 @@ export function writeLangCookie(name: string, value: string) {
 }
 
 /** Blocking head script: localStorage → cookies + window.__WN_LANG__ before React. */
-export const LANGUAGE_BOOT_SCRIPT = `(function(){try{var t=localStorage.getItem(${JSON.stringify(TARGET_KEY)});var n=localStorage.getItem(${JSON.stringify(NATIVE_KEY)});var u=localStorage.getItem(${JSON.stringify(UI_KEY)});var max=";path=/;max-age=31536000;SameSite=Lax";if(t){document.cookie=${JSON.stringify(COOKIE_TARGET)}+"="+encodeURIComponent(t)+max;}if(n){document.cookie=${JSON.stringify(COOKIE_NATIVE)}+"="+encodeURIComponent(n)+max;}if(u){document.cookie=${JSON.stringify(COOKIE_UI)}+"="+encodeURIComponent(u)+max;document.documentElement.lang=u==="ku"?"ku":u;}window.__WN_LANG__={target:t||undefined,native:n||undefined,ui:u||undefined,targetLanguage:t||undefined,nativeLanguage:n||undefined,uiLanguage:u||undefined};}catch(e){}})();`;
+/** Sets html lang for tr/en/ku/es/de/fr (ku stays "ku"; others use the code as-is). */
+export const LANGUAGE_BOOT_SCRIPT = `(function(){try{var t=localStorage.getItem(${JSON.stringify(TARGET_KEY)});var n=localStorage.getItem(${JSON.stringify(NATIVE_KEY)});var u=localStorage.getItem(${JSON.stringify(UI_KEY)});var max=";path=/;max-age=31536000;SameSite=Lax";if(t){document.cookie=${JSON.stringify(COOKIE_TARGET)}+"="+encodeURIComponent(t)+max;}if(n){document.cookie=${JSON.stringify(COOKIE_NATIVE)}+"="+encodeURIComponent(n)+max;}if(u){document.cookie=${JSON.stringify(COOKIE_UI)}+"="+encodeURIComponent(u)+max;var lang=u==="ku"?"ku":(u==="tr"||u==="en"||u==="es"||u==="de"||u==="fr"?u:"en");document.documentElement.lang=lang;}window.__WN_LANG__={target:t||undefined,native:n||undefined,ui:u||undefined,targetLanguage:t||undefined,nativeLanguage:n||undefined,uiLanguage:u||undefined};}catch(e){}})();`;

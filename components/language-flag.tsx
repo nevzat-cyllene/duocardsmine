@@ -41,7 +41,7 @@ function KurdistanFlag({
   );
 }
 
-/** Renders emoji flags or the Kurdistan SVG (inlined — never reloads on refresh). */
+/** Renders SVG flags from `/flags/*` (Kurdistan inlined to avoid flicker). */
 export function LanguageFlag({
   flag,
   alt = "",

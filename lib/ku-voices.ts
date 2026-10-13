@@ -4,7 +4,7 @@ export type KuSpeakerId = "kurmanji_6" | "kurmanji_12";
 export const KU_SPEAKER_OPTIONS: Array<{
   id: KuSpeakerId;
   modelVersion: "v3";
-  label: { tr: string; en: string; ku: string };
+  label: { tr: string; en: string; ku: string; es: string; de: string; fr: string };
   sample: string;
 }> = [
   {
@@ -14,6 +14,9 @@ export const KU_SPEAKER_OPTIONS: Array<{
       tr: "Kurmanji A — erkek (varsayılan)",
       en: "Kurmanji A — male (default)",
       ku: "Kurmancî A — nêr (standard)",
+      es: "Kurmanji A — masculino (predeterminado)",
+      de: "Kurmanji A — männlich (Standard)",
+      fr: "Kurmanji A — masculin (par défaut)",
     },
     sample: "Silav, ez dengê Kurmancî me.",
   },
@@ -24,6 +27,9 @@ export const KU_SPEAKER_OPTIONS: Array<{
       tr: "Kurmanji B — alternatif",
       en: "Kurmanji B — alternative",
       ku: "Kurmancî B — alternatîf",
+      es: "Kurmanji B — alternativa",
+      de: "Kurmanji B — Alternative",
+      fr: "Kurmanji B — alternative",
     },
     sample: "Silav, ev dengê duyem e.",
   },

@@ -31,39 +31,81 @@ type ProfileData = {
   cefrLevel: string | null;
 };
 
+const PROFILE_CACHE_KEY = "wordnest-profile-v1";
+
+function readProfileCache(): ProfileData | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.sessionStorage.getItem(PROFILE_CACHE_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw) as ProfileData;
+  } catch {
+    return null;
+  }
+}
+
+function writeProfileCache(data: ProfileData) {
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.setItem(PROFILE_CACHE_KEY, JSON.stringify(data));
+  } catch {
+    /* ignore */
+  }
+}
+
 export function ProfileView({ profile: initial = null }: { profile?: ProfileData | null }) {
   const { language, nativeLanguage, targetLanguage } = useLanguage();
   const { flash } = useSaveToast();
   const [canInstall, setCanInstall] = useState(false);
   const [isApp, setIsApp] = useState(false);
   const [supportOpen, setSupportOpen] = useState(false);
-  const [profile, setProfile] = useState<ProfileData>(
-    initial || {
+  const [profile, setProfile] = useState<ProfileData>(() => {
+    if (initial) return initial;
+    // Never read sessionStorage here — SSR HTML must match the first client paint.
+    return {
       email: null,
       plan: null,
       nativeLanguage,
       targetLanguage,
       cefrLevel: "B1",
-    },
-  );
+    };
+  });
+
+  useEffect(() => {
+    if (initial) return;
+    const cached = readProfileCache();
+    if (cached) setProfile(cached);
+  }, [initial]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const standalone =
+    const readStandalone = () =>
       window.matchMedia("(display-mode: standalone)").matches ||
       Boolean((navigator as Navigator & { standalone?: boolean }).standalone);
-    setIsApp(standalone);
-    const sync = () => setCanInstall(Boolean(window.__cylleneBip) && !standalone);
+    const sync = () => {
+      const standalone = readStandalone();
+      setIsApp(standalone);
+      setCanInstall(Boolean(window.__cylleneBip) && !standalone);
+    };
     const onBip = (event: Event) => {
       event.preventDefault();
       window.__cylleneBip = event as BeforeInstallPromptEvent;
       sync();
     };
+    const onInstalled = () => {
+      window.__cylleneBip = null;
+      setIsApp(true);
+      setCanInstall(false);
+    };
     sync();
     window.addEventListener("beforeinstallprompt", onBip);
+    window.addEventListener("appinstalled", onInstalled);
+    window.addEventListener("pageshow", sync);
     const id = window.setInterval(sync, 1000);
     return () => {
       window.removeEventListener("beforeinstallprompt", onBip);
+      window.removeEventListener("appinstalled", onInstalled);
+      window.removeEventListener("pageshow", sync);
       window.clearInterval(id);
     };
   }, []);
@@ -94,13 +136,15 @@ export function ProfileView({ profile: initial = null }: { profile?: ProfileData
         if (cancelled) return;
 
         const plan = resolvePlan(user.email, data?.plan);
-        setProfile({
+        const next: ProfileData = {
           email: user.email ?? null,
           plan,
           nativeLanguage: data?.native_language ?? nativeLanguage,
           targetLanguage: data?.target_language ?? targetLanguage,
           cefrLevel: data?.cefr_level ?? "B1",
-        });
+        };
+        setProfile(next);
+        writeProfileCache(next);
 
         // Don't block UI — sync lifetime premium in the background.
         if (plan === "PREMIUM" && data?.plan !== "PREMIUM") {
@@ -130,8 +174,8 @@ export function ProfileView({ profile: initial = null }: { profile?: ProfileData
             <AppLogo size={48} />
           </div>
           <div className="min-w-0">
-            <p className="truncate font-semibold">
-              {profile.email ?? t(language, "loading")}
+            <p className="min-h-[1.25rem] truncate font-semibold">
+              {profile.email ?? "\u00a0"}
             </p>
             <p className="text-sm text-muted">
               {profile.plan ?? "—"} {t(language, "planDot")}{" "}
@@ -207,10 +251,10 @@ export function ProfileView({ profile: initial = null }: { profile?: ProfileData
             href="/premium"
             className="app-card flex w-full items-center gap-3 p-4 text-left transition active:scale-[0.99]"
           >
-            <Crown className="text-[#C4A35A]" size={20} />
+            <Crown className="text-[#1565C0]" size={20} />
             <div>
               <p className="font-medium">{t(language, "premiumGoCta")}</p>
-              <p className="text-sm text-muted">{t(language, "premiumPlansHint")}</p>
+              <p className="text-sm text-muted">{t(language, "premiumPaymentSoon")}</p>
             </div>
           </Link>
         ) : null}

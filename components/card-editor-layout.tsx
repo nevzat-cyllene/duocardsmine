@@ -4,10 +4,14 @@ import { FormEvent, useEffect, useRef, useState } from "react";
 import { Folder, ImagePlus, Languages, Loader2 } from "lucide-react";
 import { SpeakButton } from "@/components/speak-button";
 import { LanguageFlag } from "@/components/language-flag";
+import { CardFaceIcon } from "@/components/card-face-icon";
 import { useLanguage, type AppLanguage } from "@/components/language-provider";
 import { t } from "@/lib/i18n";
 import { APP_LANGUAGE_LABELS } from "@/lib/language-labels";
 import { prefetchSpeechQueue } from "@/lib/speech";
+import { appLangToSpeechLang } from "@/lib/speech-lang";
+import { readLearnOptions } from "@/lib/learn-options";
+import { isGenericCardImage, isJunkImage } from "@/lib/card-image";
 
 /** Dictionary pane: learner native vs study/target language (not hard-coded TR/EN). */
 export type DefinitionPane = "native" | "study";
@@ -46,6 +50,8 @@ type CardEditorLayoutProps = {
   error?: string;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   imageUrl?: string | null;
+  iconKey?: string | null;
+  meaningHint?: string | null;
   meaningTr: string;
   meaningEn: string;
   partOfSpeech: string;
@@ -83,6 +89,8 @@ export function CardEditorLayout({
   error,
   onSubmit,
   imageUrl,
+  iconKey = null,
+  meaningHint = null,
   meaningTr,
   meaningEn,
   partOfSpeech,
@@ -153,12 +161,13 @@ export function CardEditorLayout({
   const visibleSynonyms = synonyms.filter(Boolean).slice(0, 8);
   const visibleExamples = dictionaryExamples.filter((item) => item.english).slice(0, 3);
   const examplePrefetchKey = visibleExamples.map((item) => item.english).join("\n");
+  const studySpeechLang = appLangToSpeechLang(targetLanguage || "en", readLearnOptions().accent);
 
   useEffect(() => {
     if (!examplePrefetchKey) return;
     const lines = examplePrefetchKey.split("\n").filter(Boolean);
-    void prefetchSpeechQueue(lines, { lang: "en-US" });
-  }, [examplePrefetchKey]);
+    void prefetchSpeechQueue(lines, { lang: studySpeechLang });
+  }, [examplePrefetchKey, studySpeechLang]);
   const disabled = Boolean(saving || !target.trim() || saveDisabled || duplicate);
 
   return (
@@ -172,8 +181,17 @@ export function CardEditorLayout({
           <Folder size={18} strokeWidth={1.7} />
         </button>
         <div className="relative flex h-[128px] w-[128px] items-center justify-center">
-          {imageUrl ? (
+          {imageUrl && !isJunkImage(imageUrl) && !isGenericCardImage(imageUrl) ? (
+            // eslint-disable-next-line @next/next/no-img-element
             <img src={imageUrl} alt="" className="h-[124px] w-[124px] object-contain" />
+          ) : target.trim().length >= 2 ? (
+            <CardFaceIcon
+              iconKey={iconKey}
+              target={target}
+              meaningHint={meaningHint || translation || meaningTr}
+              partOfSpeech={partOfSpeech}
+              size="front"
+            />
           ) : (
             <div className="flex h-[124px] w-[124px] items-center justify-center text-[#C8D0D8]">
               <ImagePlus size={40} strokeWidth={1.3} />
@@ -373,8 +391,7 @@ export function CardEditorLayout({
               <div className="mt-2.5 space-y-3">
                 {visibleExamples.map((item) => (
                   <div key={item.english} className="speak-prose">
-                    {/* English example lines always use EN neural — never KU/TR robot fallback. */}
-                    <SpeakButton text={item.english} size={18} lang="en-US" />
+                    <SpeakButton text={item.english} size={18} lang={studySpeechLang} />
                     <div className="min-w-0 flex-1">
                       <p className="speak-prose-text example-dotted text-[13px] leading-5 text-[#555]">{item.english}</p>
                       {pane === "native" && item.turkish ? (

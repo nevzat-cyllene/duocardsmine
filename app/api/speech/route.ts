@@ -1,6 +1,7 @@
 import { ChildProcessWithoutNullStreams, spawn } from "child_process";
 import path from "path";
 import { NextResponse } from "next/server";
+import { synthesizeEdgeNode } from "@/lib/edge-tts-node";
 import { consumeKuQuota, checkKuQuota } from "@/lib/ku-quota";
 import { loadUserPlan } from "@/lib/plan-gate";
 import { createClient } from "@/lib/supabase/server";
@@ -301,19 +302,53 @@ function synthesizeViaOneshot(text: string, voice: string, rate: string): Promis
   });
 }
 
+function preferNodeTts() {
+  // Vercel / serverless has no Python — Node WebSocket synth is required.
+  return Boolean(process.env.VERCEL || process.env.EDGE_TTS_ENGINE === "node");
+}
+
 async function synthesize(
   text: string,
   voice: string,
   rate: string,
 ): Promise<{ bytes: Buffer; engine: string }> {
+  const errors: string[] = [];
+
+  if (preferNodeTts()) {
+    try {
+      const bytes = await synthesizeEdgeNode(text, voice, rate, SYNTH_TIMEOUT_MS);
+      return { bytes, engine: "node" };
+    } catch (error) {
+      errors.push(`node: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
   try {
     const bytes = await synthesizeViaWorker(text, voice, rate);
     return { bytes, engine: "worker" };
   } catch (error) {
-    console.error("[speech] worker failed, oneshot", error);
+    errors.push(`worker: ${error instanceof Error ? error.message : String(error)}`);
+    console.error("[speech] worker failed", error);
+  }
+
+  try {
     const bytes = await synthesizeViaOneshot(text, voice, rate);
     return { bytes, engine: "oneshot" };
+  } catch (error) {
+    errors.push(`oneshot: ${error instanceof Error ? error.message : String(error)}`);
+    console.error("[speech] oneshot failed", error);
   }
+
+  if (!preferNodeTts()) {
+    try {
+      const bytes = await synthesizeEdgeNode(text, voice, rate, SYNTH_TIMEOUT_MS);
+      return { bytes, engine: "node" };
+    } catch (error) {
+      errors.push(`node: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
+  throw new Error(errors.join(" | ").slice(0, 280) || "TTS failed");
 }
 
 async function synthesizeKurmanji(
@@ -412,7 +447,9 @@ export async function GET(request: Request) {
       return audioResponse(cached.bytes, cached.contentType, "hit", { engine: "cache" });
     }
 
-    // Free Kurmanji burns paid API credits — gate before any miss synth.
+    // Kurmanji API credit: only gate/bill manual speaker taps (`bill=1`).
+    // Auto card-flip + prefetch stay free so learning flow keeps audio.
+    const billKu = voiceKey === "KU" && searchParams.get("bill") === "1";
     let kuUserId: string | null = null;
     let kuPlan: "FREE" | "PREMIUM" = "FREE";
     if (voiceKey === "KU") {
@@ -426,19 +463,21 @@ export async function GET(request: Request) {
         }
         kuUserId = user.id;
         kuPlan = await loadUserPlan(supabase, user.id, user.email);
-        const quota = await checkKuQuota(supabase, user.id, kuPlan);
-        if (!quota.ok) {
-          return NextResponse.json(
-            {
-              error: "QUOTA_EXCEEDED",
-              code: "QUOTA_EXCEEDED",
-              reason: quota.code,
-              weekly: quota.weekly,
-              monthly: quota.monthly,
-              limit: quota.limit,
-            },
-            { status: 402 },
-          );
+        if (billKu) {
+          const quota = await checkKuQuota(supabase, user.id, kuPlan);
+          if (!quota.ok) {
+            return NextResponse.json(
+              {
+                error: "QUOTA_EXCEEDED",
+                code: "QUOTA_EXCEEDED",
+                reason: quota.code,
+                weekly: quota.weekly,
+                monthly: quota.monthly,
+                limit: quota.limit,
+              },
+              { status: 402 },
+            );
+          }
         }
       } catch {
         return NextResponse.json({ error: "Sign in required", code: "AUTH" }, { status: 401 });
@@ -460,7 +499,7 @@ export async function GET(request: Request) {
       let engine = "ku";
       if (voiceKey === "KU") {
         bytes = await synthesizeKurmanji(text, rateParam, kuSpeaker);
-        if (kuUserId) {
+        if (billKu && kuUserId) {
           try {
             const supabase = await createClient();
             await consumeKuQuota(supabase, kuUserId, kuPlan);

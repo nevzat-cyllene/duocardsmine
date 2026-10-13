@@ -1,4 +1,4 @@
-import { resolveIconKey } from "@/lib/card-icon";
+import { buildIconMeaningHint, resolveIconKey } from "@/lib/card-icon";
 import { sanitizeExamplePair } from "@/lib/example-safety";
 
 export type EnrichedWord = {
@@ -86,11 +86,12 @@ export function normalizeEnrichedWord(value: unknown, target: string): EnrichedW
     iconKey: resolveIconKey(
       pickString(item, ["iconKey", "icon_key", "icon"]),
       target,
-      [
-        pickString(item, ["definition", "meaning", "definitionEnglish", "meaningEnglish", "explanation"]),
+      // Gloss first so KU/TR study words resolve icons like English lemmas.
+      buildIconMeaningHint(
+        pickString(item, ["translation", "translationTurkish", "turkish"]),
         pickString(item, ["definitionTurkish", "meaningTurkish", "definitionTr", "meaningTr", "turkishDefinition"]),
-        pickString(item, ["translation", "translationTurkish", "turkish", "meaningTurkish"]),
-      ].filter(Boolean).join(" "),
+        pickString(item, ["definition", "meaning", "definitionEnglish", "meaningEnglish", "explanation"]),
+      ),
     ),
   };
 }

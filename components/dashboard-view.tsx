@@ -21,6 +21,7 @@ import {
   subscribeProgressPatches,
 } from "@/lib/progress-live";
 import type { DashboardCard } from "@/lib/home-types";
+import { isStudyLanguageComingSoon } from "@/lib/study-language-support";
 
 export type { DashboardCard };
 
@@ -172,9 +173,30 @@ export function DashboardView({
         </div>
       </section>
 
+      {isStudyLanguageComingSoon(targetLanguage) ? (
+        <div className="mx-1 rounded-[16px] border border-[#E2E8F0] bg-white px-4 py-3.5 shadow-sm">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-[#6366F1]">
+            {t(language, "studyLangSoonBadge")} · {targetLabel}
+          </p>
+          <p className="mt-1 text-[13px] leading-5 text-[#64748B]">{t(language, "studyLangSoonHint")}</p>
+          <Link
+            href="/settings/languages"
+            className="mt-2.5 inline-flex text-[13px] font-semibold text-[#1565C0]"
+          >
+            {t(language, "studyLangChangeCta")} →
+          </Link>
+        </div>
+      ) : null}
+
       <div className="flex w-full justify-center px-2">
-        <Link href="/learn" prefetch className="duo-btn w-[92%] max-w-md">
-          {t(language, "startLearning")}
+        <Link
+          href={isStudyLanguageComingSoon(targetLanguage) ? "/settings/languages" : "/learn"}
+          prefetch
+          className="duo-btn w-[92%] max-w-md"
+        >
+          {isStudyLanguageComingSoon(targetLanguage)
+            ? t(language, "studyLangChangeCta")
+            : t(language, "startLearning")}
         </Link>
       </div>
 

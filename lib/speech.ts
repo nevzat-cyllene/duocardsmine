@@ -14,7 +14,7 @@ let audioUnlocked = false;
 const audioUrlCache = new Map<string, string>();
 const inflight = new Map<string, Promise<string | null>>();
 const MAX_AUDIO_CACHE = 80;
-const SPEECH_VERSION = "v23-edge-msedgeservices";
+const SPEECH_VERSION = "v24-edge-node-fallback";
 const FETCH_TIMEOUT_MS = 14_000;
 const SILENT_WAV =
   "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
@@ -189,6 +189,12 @@ function stopAll() {
       /* ignore */
     }
     // Don't clear src — on some Android WebViews that glitches the next play into choppy audio.
+  } else if (sharedAudio) {
+    try {
+      sharedAudio.pause();
+    } catch {
+      /* ignore */
+    }
   }
   if (currentBufferSource) {
     try {
@@ -198,6 +204,13 @@ function stopAll() {
     }
     currentBufferSource = null;
   }
+}
+
+/** Stop any in-flight / playing TTS (e.g. when leaving My Cards for Games). */
+export function stopSpeech() {
+  if (typeof window === "undefined") return;
+  speakToken += 1;
+  stopAll();
 }
 
 function pickBrowserVoiceForLang(lang: string): SpeechSynthesisVoice | null {
@@ -343,7 +356,13 @@ function cacheKeyFor(value: string, voiceKey: SpeechVoiceKey, rateKey: string) {
   return `${SPEECH_VERSION}|${voiceKey}${ku}|${rateKey}|${value}`;
 }
 
-function speechUrl(value: string, voiceKey: SpeechVoiceKey, rateKey: string, lang?: string) {
+function speechUrl(
+  value: string,
+  voiceKey: SpeechVoiceKey,
+  rateKey: string,
+  lang?: string,
+  bill = false,
+) {
   const params = new URLSearchParams({
     text: value,
     accent: voiceKey,
@@ -351,7 +370,11 @@ function speechUrl(value: string, voiceKey: SpeechVoiceKey, rateKey: string, lan
     v: SPEECH_VERSION,
   });
   if (lang) params.set("lang", lang);
-  if (voiceKey === "KU") params.set("speaker", readLearnOptions().kuSpeaker);
+  if (voiceKey === "KU") {
+    params.set("speaker", readLearnOptions().kuSpeaker);
+    // Only intentional speaker taps consume free Kurmanji API quota.
+    if (bill) params.set("bill", "1");
+  }
   return `/api/speech?${params.toString()}`;
 }
 
@@ -372,23 +395,28 @@ function isAudioBlob(blob: Blob, contentType: string) {
 async function fetchNeuralUrl(
   value: string,
   voiceKey: SpeechVoiceKey,
-  options?: { lang?: string; rate?: number },
+  options?: { lang?: string; rate?: number; bill?: boolean },
 ): Promise<string | null> {
   const rateKey = edgeRateParam(options);
   const key = cacheKeyFor(value, voiceKey, rateKey);
   const hit = audioUrlCache.get(key);
   if (hit) return hit;
 
-  const existing = inflight.get(key);
+  // Billed KU requests must not share an unbilled in-flight prefetch — otherwise
+  // a speaker tap could ride a free auto-play fetch and skip the quota gate.
+  const bill = Boolean(options?.bill && voiceKey === "KU");
+  const inflightKey = bill ? `${key}|bill` : key;
+  const existing = inflight.get(inflightKey);
   if (existing) return existing;
 
   const work = (async () => {
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
     try {
-      const response = await fetch(speechUrl(value, voiceKey, rateKey, options?.lang), {
-        // HTTP cache keeps warm Andrew clips; SPEECH_VERSION busts stale failures.
-        cache: "force-cache",
+      const response = await fetch(speechUrl(value, voiceKey, rateKey, options?.lang, bill), {
+        // Billed KU: no HTTP cache so each tap hits the quota gate.
+        // Unbilled / Edge: keep warm clips.
+        cache: bill ? "no-store" : "force-cache",
         signal: controller.signal,
       });
       if (response.status === 402) {
@@ -406,11 +434,11 @@ async function fetchNeuralUrl(
       return null;
     } finally {
       window.clearTimeout(timer);
-      inflight.delete(key);
+      inflight.delete(inflightKey);
     }
   })();
 
-  inflight.set(key, work);
+  inflight.set(inflightKey, work);
   return work;
 }
 
@@ -693,16 +721,19 @@ function speakKuBrowser(value: string, options?: { lang?: string; rate?: number 
 async function speakKuSegment(
   value: string,
   token: number,
-  options?: { lang?: string; rate?: number },
+  options?: { lang?: string; rate?: number; force?: boolean; auto?: boolean },
 ) {
   if (!value || token !== speakToken) return { ok: true as const };
   const rateKey = edgeRateParam(options);
+  // Manual speaker taps bill only on a cache miss (new Kurmanji API synth).
+  // Auto flip / prefetch never bill. Cached clips never re-bill.
+  const bill = Boolean(options?.force && !options?.auto);
   const cached = audioUrlCache.get(cacheKeyFor(value, "KU", rateKey));
   if (cached) {
     playBlobUrl(cached, token, value, options);
     return { ok: true as const };
   }
-  const url = await fetchNeuralUrl(value, "KU", options);
+  const url = await fetchNeuralUrl(value, "KU", { ...options, bill });
   if (token !== speakToken) return { ok: true as const };
   if (url) {
     playBlobUrl(url, token, value, options);

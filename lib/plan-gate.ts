@@ -29,7 +29,7 @@ export async function loadToLearnCount(supabase: SupabaseClient, userId: string)
   return countToLearn(data || []);
 }
 
-/** Throws an Error with a localized message when free To Learn slots are full. */
+/** Throws when free To Learn slots (20) are full. Studying existing cards is never gated. */
 export async function assertCanAddCard(
   supabase: SupabaseClient,
   userId: string,

@@ -41,9 +41,45 @@ function memoryKey(target: string, scene?: string) {
   return `${cacheKey(target)}|${(scene || "").trim().toLocaleLowerCase("en-US")}`;
 }
 
+/** Map native glosses that collide with English (TR fare≠ticket) to a concrete EN image lock. */
+const MEANING_IMAGE_EN: Record<string, string> = {
+  fare: "mouse",
+  sıçan: "mouse",
+  mouse: "mouse",
+  rat: "rat",
+  kalem: "pencil",
+  pencil: "pencil",
+  kağıt: "sheet of paper",
+  kagit: "sheet of paper",
+  paper: "sheet of paper",
+  kitap: "book",
+  book: "book",
+  mobilya: "furniture",
+  furniture: "furniture",
+  masa: "table",
+  sandalye: "chair",
+  top: "ball",
+  ball: "ball",
+  kedi: "cat",
+  köpek: "dog",
+};
+
+function concreteMeaningForImage(meaningHint?: string | null) {
+  const raw = (meaningHint || "").replace(/\s+/g, " ").trim();
+  if (!raw) return "";
+  const first = raw.split(/[,;/|–—-]/)[0]?.trim() || raw;
+  const key = first.toLocaleLowerCase("tr-TR");
+  if (MEANING_IMAGE_EN[key]) return MEANING_IMAGE_EN[key];
+  // Prefer a short English-looking token if the gloss already is EN.
+  if (/^[a-z][a-z\s-]{1,40}$/i.test(first) && !/[çğıöşüîêû]/i.test(first)) {
+    return first.slice(0, 40);
+  }
+  return first.slice(0, 40);
+}
+
 /**
  * Keep prompts SHORT. Long styled prompts make Pollinations return 500 and the card stays blank.
- * The scene itself is the meaning lock (WordUp-style).
+ * Prefer concrete meaning (gloss) over bare study headword so KU "mışk" still paints a mouse.
  */
 export function buildIllustrationPrompt(
   target: string,
@@ -51,8 +87,9 @@ export function buildIllustrationPrompt(
   meaningHint?: string,
 ) {
   const cleanScene = scene.replace(/\s+/g, " ").trim().slice(0, 90);
-  const meaning = (meaningHint || "").replace(/\s+/g, " ").trim().slice(0, 40);
-  const core = cleanScene || `${target.trim()} shown as its everyday meaning`;
+  const meaning = concreteMeaningForImage(meaningHint);
+  const core = cleanScene
+    || (meaning ? `simple illustration of a ${meaning}` : `${target.trim()} shown as its everyday meaning`);
   const hint = meaning && !core.toLowerCase().includes(meaning.toLowerCase().slice(0, 12))
     ? `, ${meaning}`
     : "";
@@ -60,19 +97,25 @@ export function buildIllustrationPrompt(
 }
 
 /**
- * Illustration ONLY when we have a concrete AI mnemonic scene.
- * Without a scene → generic placeholder (never invent a random image from the word alone).
+ * Prefer AI mnemonic scene; else lock the illustration to the learner gloss / English meaning.
+ * Never invent from a bare non-English headword alone (that produced nonsense).
  */
 export function cardImageUrl(target: string, size = 512, scene?: string, meaningHint?: string) {
   if (!target.trim() || isLongPhrase(target)) return GENERIC_CARD_IMAGE;
-  const sceneText = hasUsableScene(scene) ? scene!.trim() : `${target.trim()} everyday meaning`;
+  const meaning = concreteMeaningForImage(meaningHint);
+  const sceneText = hasUsableScene(scene)
+    ? scene!.trim()
+    : meaning
+      ? `simple educational illustration of a ${meaning}, white background`
+      : `${target.trim()} everyday meaning`;
 
   const params = new URLSearchParams({
     target: target.trim().slice(0, 80),
     size: String(size),
     scene: sceneText.slice(0, 160),
   });
-  if (meaningHint?.trim()) params.set("meaning", meaningHint.trim().slice(0, 80));
+  if (meaning) params.set("meaning", meaning.slice(0, 80));
+  else if (meaningHint?.trim()) params.set("meaning", meaningHint.trim().slice(0, 80));
   return `/api/card-image?${params.toString()}`;
 }
 

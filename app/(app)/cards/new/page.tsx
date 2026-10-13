@@ -1,5 +1,6 @@
 import { CloseButton } from "@/components/close-button";
 import { NewCardForm } from "@/components/new-card-form";
+import { StudyLanguageGateClient } from "@/components/study-language-gate-client";
 
 export default function NewCardPage() {
   return (
@@ -7,7 +8,9 @@ export default function NewCardPage() {
       <header className="flex items-center justify-end px-3 pt-2">
         <CloseButton fallbackHref="/" />
       </header>
-      <NewCardForm />
+      <StudyLanguageGateClient>
+        <NewCardForm />
+      </StudyLanguageGateClient>
     </div>
   );
 }
