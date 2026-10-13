@@ -45,6 +45,7 @@ import { sanitizeCardTextFields } from "@/lib/example-safety";
 import {
   prefetchSpeech,
   speakText,
+  stopSpeech,
   unlockSpeech,
 } from "@/lib/speech";
 import {
@@ -178,6 +179,7 @@ export function LearningSession({
   const reviewsDirtyRef = useRef(false);
 
   function goHome() {
+    stopSpeech();
     // Instant — HomeEntry stays mounted in AppShell; startTransition deferred the paint.
     router.push("/");
   }
@@ -303,6 +305,7 @@ export function LearningSession({
     return () => {
       window.removeEventListener("pagehide", invalidateHomeMetrics);
       document.removeEventListener("visibilitychange", onVisibility);
+      stopSpeech();
       invalidateHomeMetrics();
     };
   }, [router]);

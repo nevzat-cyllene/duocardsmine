@@ -89,9 +89,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const pathnameRef = useRef(pathname);
   useEffect(() => {
-    if (pathnameRef.current === pathname) return;
-    pathnameRef.current = pathname;
+    // Always stop audio on route settle — never let the previous page keep talking.
     stopSpeech();
+    pathnameRef.current = pathname;
+    return () => {
+      stopSpeech();
+    };
   }, [pathname]);
 
   const showSubRoute = !onMainTab;

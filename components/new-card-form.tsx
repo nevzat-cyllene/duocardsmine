@@ -352,7 +352,6 @@ export function NewCardForm() {
         throw limitErr;
       }
       const trimmed = target.trim();
-      const normalizedTarget = normalizeTarget(trimmed);
       const existing = await findDuplicate(trimmed);
       if (existing) {
         setDuplicateId(existing);

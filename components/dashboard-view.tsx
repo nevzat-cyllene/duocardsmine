@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { BarChart3, ChevronDown, Palette } from "lucide-react";
 import { useLanguage } from "@/components/language-provider";
@@ -22,6 +23,7 @@ import {
 } from "@/lib/progress-live";
 import type { DashboardCard } from "@/lib/home-types";
 import { isStudyLanguageComingSoon } from "@/lib/study-language-support";
+import { stopSpeech } from "@/lib/speech";
 
 export type { DashboardCard };
 
@@ -34,6 +36,7 @@ export function DashboardView({
   streakStats: StreakStats;
   activityStats: ActivityStats;
 }) {
+  const router = useRouter();
   const { language, nativeLanguage, targetLanguage } = useLanguage();
   const { theme, setTheme } = useTheme();
   const [cards, setCards] = useState(initialCards);
@@ -41,6 +44,11 @@ export function DashboardView({
   const [statsOpen, setStatsOpen] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const menuRef = useRef<HTMLDivElement>(null);
+  const learnHref = isStudyLanguageComingSoon(targetLanguage) ? "/settings/languages" : "/learn";
+
+  useEffect(() => {
+    if (learnHref === "/learn") router.prefetch("/learn");
+  }, [learnHref, router]);
 
   // Server snapshot + any live review patches (updates counts as soon as a card is swiped).
   useEffect(() => {
@@ -190,8 +198,12 @@ export function DashboardView({
 
       <div className="flex w-full justify-center px-2">
         <Link
-          href={isStudyLanguageComingSoon(targetLanguage) ? "/settings/languages" : "/learn"}
+          href={learnHref}
           prefetch
+          onPointerDown={() => {
+            stopSpeech();
+            if (learnHref === "/learn") router.prefetch("/learn");
+          }}
           className="duo-btn w-[92%] max-w-md"
         >
           {isStudyLanguageComingSoon(targetLanguage)

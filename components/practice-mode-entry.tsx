@@ -8,6 +8,7 @@ import {
   writePracticeCache,
 } from "@/lib/practice-cache";
 import type { PracticeCard } from "@/lib/practice-types";
+import { stopSpeech } from "@/lib/speech";
 
 function PracticeSkeleton() {
   return (
@@ -57,6 +58,7 @@ export function PracticeModeEntry({ mode }: { mode: string }) {
     })();
     return () => {
       cancelled = true;
+      stopSpeech();
     };
   }, []);
 

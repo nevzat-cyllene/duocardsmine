@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { LearningSession } from "@/components/learning-session";
 import { useLanguage } from "@/components/language-provider";
@@ -8,6 +8,7 @@ import { prioritizeLearnCard, takeFocusCard } from "@/lib/focus-card";
 import { readLearnCache, readLearnCacheSync, writeLearnCache } from "@/lib/learn-cache";
 import { DAILY_FIRE_GOAL } from "@/lib/streak";
 import type { LearnCard, LearnQueuePayload } from "@/lib/learn-types";
+import { stopSpeech } from "@/lib/speech";
 
 const emptyStreak = { streakDays: 0, todayFires: 0, dailyGoal: DAILY_FIRE_GOAL, todayGoalMet: false };
 
@@ -49,6 +50,8 @@ function withFocus(queue: LearnCard[], focusId: string | null, focusCard: LearnC
  * then refreshes from the API for the active study language.
  *
  * First paint must match SSR: never read localStorage / focus storage in useState init.
+ * useLayoutEffect seeds from cache before the browser paints — no skeleton flash on
+ * "Öğrenmeye başla" when home already warmed the queue.
  */
 export function LearningSessionEntry() {
   const searchParams = useSearchParams();
@@ -60,10 +63,12 @@ export function LearningSessionEntry() {
   const [payload, setPayload] = useState<LearnQueuePayload | null>(null);
   const [settled, setSettled] = useState(false);
   const interacted = useRef(false);
+  const focusRef = useRef<LearnCard | null>(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     interacted.current = false;
     const focused = focusId ? takeFocusCard(focusId) : null;
+    focusRef.current = focused;
     setFocusCard(focused);
 
     const stored = readLearnCacheSync(study) || readLearnCache(study);
@@ -73,12 +78,18 @@ export function LearningSessionEntry() {
         queue: withFocus(stored.queue, focusId, focused),
       });
       setSettled(true);
+    } else if (focused) {
+      setPayload(null);
+      setSettled(true);
     } else {
       setPayload(null);
       setSettled(false);
     }
+  }, [focusId, study]);
 
+  useEffect(() => {
     let cancelled = false;
+    const focused = focusRef.current;
     void (async () => {
       try {
         const response = await fetch(
@@ -99,6 +110,7 @@ export function LearningSessionEntry() {
     })();
     return () => {
       cancelled = true;
+      stopSpeech();
     };
   }, [focusId, study]);
 

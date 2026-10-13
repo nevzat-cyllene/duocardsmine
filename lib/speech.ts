@@ -126,7 +126,10 @@ function ensureVoicesLoaded() {
   }, { once: true });
 }
 
-if (typeof window !== "undefined") ensureVoicesLoaded();
+function pageAllowsSpeech() {
+  if (typeof document === "undefined") return false;
+  return document.visibilityState === "visible";
+}
 
 export function clearSpeechVoiceCache() {
   cachedVoice = undefined;
@@ -174,28 +177,30 @@ function stopAll() {
   if ("speechSynthesis" in window) {
     try {
       window.speechSynthesis.cancel();
+      // Some Android WebViews ignore the first cancel while speaking.
+      window.speechSynthesis.cancel();
     } catch {
       /* ignore */
     }
   }
+  const pauseEl = (audio: HTMLAudioElement | null) => {
+    if (!audio) return;
+    audio.onended = null;
+    audio.onerror = null;
+    audio.oncanplay = null;
+    try {
+      audio.pause();
+      audio.currentTime = 0;
+    } catch {
+      /* ignore */
+    }
+  };
   if (currentAudio) {
     const audio = currentAudio;
     currentAudio = null;
-    audio.onended = null;
-    audio.onerror = null;
-    try {
-      audio.pause();
-    } catch {
-      /* ignore */
-    }
-    // Don't clear src — on some Android WebViews that glitches the next play into choppy audio.
-  } else if (sharedAudio) {
-    try {
-      sharedAudio.pause();
-    } catch {
-      /* ignore */
-    }
+    pauseEl(audio);
   }
+  pauseEl(sharedAudio);
   if (currentBufferSource) {
     try {
       currentBufferSource.stop();
@@ -206,11 +211,20 @@ function stopAll() {
   }
 }
 
-/** Stop any in-flight / playing TTS (e.g. when leaving My Cards for Games). */
+/** Stop any in-flight / playing TTS (route change, tab hide, session unmount). */
 export function stopSpeech() {
   if (typeof window === "undefined") return;
   speakToken += 1;
   stopAll();
+}
+
+if (typeof window !== "undefined") {
+  ensureVoicesLoaded();
+  // Never let TTS keep playing after the user leaves the tab/app.
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") stopSpeech();
+  });
+  window.addEventListener("pagehide", () => stopSpeech());
 }
 
 function pickBrowserVoiceForLang(lang: string): SpeechSynthesisVoice | null {
@@ -290,6 +304,7 @@ function playBlobUrl(
   options?: { lang?: string; rate?: number },
   accent?: Accent,
 ) {
+  if (token !== speakToken || !pageAllowsSpeech()) return;
   const audio = getSharedAudio() || new Audio();
   try {
     audio.pause();
@@ -658,7 +673,7 @@ async function speakSegment(
   _accent?: Accent,
   tight = false,
 ) {
-  if (!value || token !== speakToken) return;
+  if (!value || token !== speakToken || !pageAllowsSpeech()) return;
   const voiceKey = resolveVoiceKey(options);
   const bridgeAccent = resolveAccent(options);
   const rateKey = edgeRateParam(options);
@@ -673,7 +688,7 @@ async function speakSegment(
     return;
   }
   const url = await fetchNeuralUrl(value, voiceKey, options);
-  if (token !== speakToken) return;
+  if (token !== speakToken || !pageAllowsSpeech()) return;
   if (url) {
     if (!tight) {
       playBlobUrl(url, token, value, options, bridgeAccent);
@@ -682,6 +697,7 @@ async function speakSegment(
     await playBlobUrlTight(url, token, value, options, bridgeAccent);
     return;
   }
+  if (token !== speakToken || !pageAllowsSpeech()) return;
   speakBrowserFallback(value, options, bridgeAccent);
   await new Promise<void>((resolve) => {
     window.setTimeout(resolve, Math.min(tight ? 1800 : 4000, Math.max(tight ? 280 : 600, value.length * (tight ? 42 : 55))));
@@ -723,7 +739,7 @@ async function speakKuSegment(
   token: number,
   options?: { lang?: string; rate?: number; force?: boolean; auto?: boolean },
 ) {
-  if (!value || token !== speakToken) return { ok: true as const };
+  if (!value || token !== speakToken || !pageAllowsSpeech()) return { ok: true as const };
   const rateKey = edgeRateParam(options);
   // Manual speaker taps bill only on a cache miss (new Kurmanji API synth).
   // Auto flip / prefetch never bill. Cached clips never re-bill.
@@ -734,11 +750,12 @@ async function speakKuSegment(
     return { ok: true as const };
   }
   const url = await fetchNeuralUrl(value, "KU", { ...options, bill });
-  if (token !== speakToken) return { ok: true as const };
+  if (token !== speakToken || !pageAllowsSpeech()) return { ok: true as const };
   if (url) {
     playBlobUrl(url, token, value, options);
     return { ok: true as const };
   }
+  if (token !== speakToken || !pageAllowsSpeech()) return { ok: true as const };
   if (speakKuBrowser(value, options)) return { ok: true as const };
   return { ok: false as const, code: "KU_UNSUPPORTED" as const };
 }
@@ -753,6 +770,7 @@ export function speakText(
 ): SpeakResult {
   const value = spokenText(rawValue || "");
   if (!value || typeof window === "undefined") return { ok: false, code: "EMPTY" };
+  if (!pageAllowsSpeech()) return { ok: false, code: "DISABLED" };
   const settings = readLearnOptions();
   if (options?.auto && !settings.sound && !options.force) return { ok: false, code: "DISABLED" };
   if (!settings.sound && !options?.force) return { ok: false, code: "DISABLED" };
@@ -786,6 +804,7 @@ export function speakClozePrompt(
   options?: { lang?: string; rate?: number; force?: boolean },
 ) {
   if (typeof window === "undefined") return;
+  if (!pageAllowsSpeech()) return;
   const settings = readLearnOptions();
   if (!settings.sound && !options?.force) return;
 
@@ -800,12 +819,12 @@ export function speakClozePrompt(
 
   void (async () => {
     for (let i = 0; i < parts.length; i += 1) {
-      if (token !== speakToken) return;
+      if (token !== speakToken || !pageAllowsSpeech()) return;
       const segment = spokenText(parts[i] || "");
       // tight=true trims TTS silence pads so the blank beep isn't surrounded by a long hole
       if (segment) await speakSegment(segment, token, options, accent, true);
       if (i < parts.length - 1) {
-        if (token !== speakToken) return;
+        if (token !== speakToken || !pageAllowsSpeech()) return;
         await playDropBeep(token);
       }
     }
