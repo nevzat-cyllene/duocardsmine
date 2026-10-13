@@ -73,7 +73,14 @@ export async function middleware(request: NextRequest) {
 
   // Any authenticated user may enter. Plan (FREE/PREMIUM) is enforced in app + API,
   // not by locking the whole product to a single email.
-  if (!user) return NextResponse.redirect(new URL("/login", request.url));
+  if (!user) {
+    // API clients expect JSON — never redirect POST /api/reviews to an HTML login page
+    // (that made the client throw and show "Progress could not be saved").
+    if (pathname.startsWith("/api/")) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    return NextResponse.redirect(new URL("/login", request.url));
+  }
   return response;
 }
 

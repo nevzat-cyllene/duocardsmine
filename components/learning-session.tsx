@@ -588,6 +588,38 @@ export function LearningSession({
     }
   }
 
+  async function persistReview(
+    cardId: string,
+    result: "correct" | "again",
+    attempt = 0,
+  ): Promise<{ state?: string; reviewBox?: number; nextDueAt?: string }> {
+    const response = await fetch("/api/reviews", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify({
+        cardId,
+        result,
+        direction: "target_to_native",
+      }),
+    });
+    const data = (await response.json().catch(() => ({}))) as {
+      state?: string;
+      reviewBox?: number;
+      nextDueAt?: string;
+      error?: string;
+    };
+    if (!response.ok) {
+      // One retry for transient auth/network blips.
+      if (attempt < 1 && (response.status >= 500 || response.status === 401)) {
+        await new Promise((resolve) => window.setTimeout(resolve, 350));
+        return persistReview(cardId, result, attempt + 1);
+      }
+      throw new Error(data.error || `HTTP ${response.status}`);
+    }
+    return data;
+  }
+
   async function review(result: "correct" | "again") {
     if (!card || exiting) return;
     onInteract?.();
@@ -601,43 +633,7 @@ export function LearningSession({
 
     // Persist in parallel with the swipe — live-patch home metrics as soon as the API returns.
     reviewsDirtyRef.current = true;
-    void fetch("/api/reviews", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        cardId: reviewedId,
-        result,
-        direction: "target_to_native",
-      }),
-    })
-      .then(async (response) => {
-        if (!response.ok) throw new Error();
-        const data = (await response.json()) as {
-          state?: string;
-          reviewBox?: number;
-          nextDueAt?: string;
-        };
-        const state = String(data.state || "LEARNING");
-        const due_at = data.nextDueAt || null;
-        const review_box = typeof data.reviewBox === "number" ? data.reviewBox : 0;
-        publishProgressPatch({
-          cardId: reviewedId,
-          state,
-          review_box,
-          due_at,
-        });
-        if (
-          metricBucket({
-            state: reviewed.progress?.state || "NEW",
-            due_at: reviewed.progress?.due_at ?? null,
-          }) === "toLearn"
-        ) {
-          setToLearnCount((n) => Math.max(0, n - 1));
-        }
-      })
-      .catch(() => {
-        setMessage(t(language, "progressSaveFail"));
-      });
+    const persistPromise = persistReview(reviewedId, result);
 
     await new Promise((resolve) => window.setTimeout(resolve, 160));
     setUndoStack((stack) => [...stack.slice(-19), { card: reviewed, result }]);
@@ -649,6 +645,44 @@ export function LearningSession({
     setExiting(null);
     setDetailOpen(false);
     setShowExampleTranslation(false);
+
+    try {
+      const data = await persistPromise;
+      const state = String(data.state || "LEARNING");
+      const due_at = data.nextDueAt || null;
+      const review_box = typeof data.reviewBox === "number" ? data.reviewBox : 0;
+      publishProgressPatch({
+        cardId: reviewedId,
+        state,
+        review_box,
+        due_at,
+      });
+      if (
+        metricBucket({
+          state: reviewed.progress?.state || "NEW",
+          due_at: reviewed.progress?.due_at ?? null,
+        }) === "toLearn"
+      ) {
+        setToLearnCount((n) => Math.max(0, n - 1));
+      }
+    } catch {
+      // Roll back optimistic UI so the card is not lost from the session.
+      setMessage(t(language, "progressSaveFail"));
+      setAllCards((items) => {
+        if (items.some((item) => item.id === reviewedId)) return items;
+        return [reviewed, ...items];
+      });
+      setUndoStack((stack) => {
+        const last = stack[stack.length - 1];
+        if (last?.card.id === reviewedId && last.result === result) {
+          return stack.slice(0, -1);
+        }
+        return stack;
+      });
+      dropFire();
+      setIndex(0);
+      setFlipped(false);
+    }
   }
 
   function recentVelocity() {

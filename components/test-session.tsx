@@ -443,15 +443,28 @@ export function TestSession({ cards }: { cards: PracticeCard[] }) {
     setRecentIds(nextRecent);
     setStep(nextStep);
 
-    void fetch("/api/reviews", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
+    void (async () => {
+      const body = {
         cardId: answeredId,
         result: correct ? "correct" : "again",
         direction: "target_to_native",
-      }),
-    }).catch(() => undefined);
+      };
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        try {
+          const response = await fetch("/api/reviews", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            credentials: "same-origin",
+            body: JSON.stringify(body),
+          });
+          if (response.ok) return;
+          if (response.status < 500 && response.status !== 401) return;
+        } catch {
+          /* retry once */
+        }
+        await new Promise((resolve) => window.setTimeout(resolve, 350));
+      }
+    })();
 
     if (!cached) {
       void ensureTranslations(answeredCard, answeredPrompt).then((result) => {
