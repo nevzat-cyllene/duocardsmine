@@ -14,8 +14,8 @@ let audioUnlocked = false;
 const audioUrlCache = new Map<string, string>();
 const inflight = new Map<string, Promise<string | null>>();
 const MAX_AUDIO_CACHE = 80;
-const SPEECH_VERSION = "v24-edge-node-fallback";
-const FETCH_TIMEOUT_MS = 14_000;
+const SPEECH_VERSION = "v25-andrew-no-robot";
+const FETCH_TIMEOUT_MS = 16_000;
 const SILENT_WAV =
   "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
 
@@ -250,27 +250,17 @@ function speakBrowserFallback(value: string, options?: { lang?: string; rate?: n
     return speakKuBrowser(value, options);
   }
 
-  // Non-English: use a matching OS voice — never fall back to English Andrew/Zira.
-  if (prefix && prefix !== "en") {
-    const voice = pickBrowserVoiceForLang(lang || prefix);
-    const utterance = new SpeechSynthesisUtterance(value);
-    utterance.lang = options?.lang || lang || prefix;
-    utterance.rate = options?.rate ?? (settings.slowAudio ? 0.65 : 0.88);
-    if (voice) utterance.voice = voice;
-    window.speechSynthesis.speak(utterance);
-    return true;
+  // English: never use OS/robot voices — Andrew neural only (silence if fetch fails).
+  if (!prefix || prefix === "en") {
+    return false;
   }
 
-  const resolved = accent ?? (settings.accent === "UK" ? "UK" : "US");
-  const voice = pickVoice(resolved);
-  // Never start Zira/female as the bridge. Prefer silence until Andrew if no male OS voice.
-  if (!voice || isClearlyFemale(voice)) return false;
-
+  // Non-English: matching OS voice only when neural fails.
+  const voice = pickBrowserVoiceForLang(lang || prefix);
   const utterance = new SpeechSynthesisUtterance(value);
-  utterance.lang = options?.lang || accentToLang(resolved);
+  utterance.lang = options?.lang || lang || prefix;
   utterance.rate = options?.rate ?? (settings.slowAudio ? 0.65 : 0.88);
-  utterance.pitch = 0.85;
-  utterance.voice = voice;
+  if (voice) utterance.voice = voice;
   window.speechSynthesis.speak(utterance);
   return true;
 }
@@ -303,6 +293,7 @@ function playBlobUrl(
   value: string,
   options?: { lang?: string; rate?: number },
   accent?: Accent,
+  retried = false,
 ) {
   if (token !== speakToken || !pageAllowsSpeech()) return;
   const audio = getSharedAudio() || new Audio();
@@ -331,10 +322,27 @@ function playBlobUrl(
   };
   audio.onerror = () => {
     if (currentAudio === audio) currentAudio = null;
-    if (token === speakToken) speakBrowserFallback(value, options, accent);
+    if (token !== speakToken || retried) return;
+    const lang = normLang(options?.lang || "");
+    // English: never robot — one neural re-fetch then silence.
+    if (lang.startsWith("en") || !lang) {
+      audioUrlCache.delete(cacheKeyFor(value, resolveVoiceKey(options), edgeRateParam(options)));
+      void fetchNeuralUrl(value, resolveVoiceKey(options), options).then((retryUrl) => {
+        if (token !== speakToken || !retryUrl || !pageAllowsSpeech()) return;
+        playBlobUrl(retryUrl, token, value, options, accent, true);
+      });
+      return;
+    }
+    speakBrowserFallback(value, options, accent);
   };
   void audio.play().catch(() => {
-    if (token === speakToken) speakBrowserFallback(value, options, accent);
+    // Autoplay can reject before unlock finishes — retry play once, never robot for EN.
+    if (token !== speakToken) return;
+    void audio.play().catch(() => {
+      const lang = normLang(options?.lang || "");
+      if (lang.startsWith("en") || !lang) return;
+      if (token === speakToken) speakBrowserFallback(value, options, accent);
+    });
   });
 }
 
@@ -429,9 +437,8 @@ async function fetchNeuralUrl(
     const timer = window.setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
     try {
       const response = await fetch(speechUrl(value, voiceKey, rateKey, options?.lang, bill), {
-        // Billed KU: no HTTP cache so each tap hits the quota gate.
-        // Unbilled / Edge: keep warm clips.
-        cache: bill ? "no-store" : "force-cache",
+        // Never HTTP-cache speech — stale 500/JSON from outages became "silent → robot".
+        cache: "no-store",
         signal: controller.signal,
       });
       if (response.status === 402) {
@@ -440,6 +447,9 @@ async function fetchNeuralUrl(
       }
       if (!response.ok) return null;
       const contentType = response.headers.get("content-type") || "";
+      if (!/audio|mpeg|octet-stream/i.test(contentType) && !contentType.includes("wav")) {
+        return null;
+      }
       const blob = await response.blob();
       if (!isAudioBlob(blob, contentType)) return null;
       const url = URL.createObjectURL(blob);
@@ -687,7 +697,11 @@ async function speakSegment(
     await playBlobUrlTight(cached, token, value, options, bridgeAccent);
     return;
   }
-  const url = await fetchNeuralUrl(value, voiceKey, options);
+  let url = await fetchNeuralUrl(value, voiceKey, options);
+  if ((!url || !pageAllowsSpeech()) && token === speakToken && voiceKey !== "KU") {
+    // One retry for Edge voices — avoids a single aborted fetch becoming silence forever.
+    url = await fetchNeuralUrl(value, voiceKey, options);
+  }
   if (token !== speakToken || !pageAllowsSpeech()) return;
   if (url) {
     if (!tight) {
@@ -698,6 +712,8 @@ async function speakSegment(
     return;
   }
   if (token !== speakToken || !pageAllowsSpeech()) return;
+  // English stays silent rather than robotic OS voice.
+  if (voiceKey === "US" || voiceKey === "UK") return;
   speakBrowserFallback(value, options, bridgeAccent);
   await new Promise<void>((resolve) => {
     window.setTimeout(resolve, Math.min(tight ? 1800 : 4000, Math.max(tight ? 280 : 600, value.length * (tight ? 42 : 55))));

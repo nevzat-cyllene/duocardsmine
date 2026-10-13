@@ -302,8 +302,8 @@ function synthesizeViaOneshot(text: string, voice: string, rate: string): Promis
   });
 }
 
-function preferNodeTts() {
-  // Vercel / serverless has no Python — Node WebSocket synth is required.
+function skipPythonTts() {
+  // Vercel / serverless has no Python.
   return Boolean(process.env.VERCEL || process.env.EDGE_TTS_ENGINE === "node");
 }
 
@@ -314,37 +314,30 @@ async function synthesize(
 ): Promise<{ bytes: Buffer; engine: string }> {
   const errors: string[] = [];
 
-  if (preferNodeTts()) {
+  // Node (msedgeservices) first everywhere — faster & works without Python.
+  try {
+    const bytes = await synthesizeEdgeNode(text, voice, rate, SYNTH_TIMEOUT_MS);
+    return { bytes, engine: "node" };
+  } catch (error) {
+    errors.push(`node: ${error instanceof Error ? error.message : String(error)}`);
+    console.error("[speech] node failed", error);
+  }
+
+  if (!skipPythonTts()) {
     try {
-      const bytes = await synthesizeEdgeNode(text, voice, rate, SYNTH_TIMEOUT_MS);
-      return { bytes, engine: "node" };
+      const bytes = await synthesizeViaWorker(text, voice, rate);
+      return { bytes, engine: "worker" };
     } catch (error) {
-      errors.push(`node: ${error instanceof Error ? error.message : String(error)}`);
+      errors.push(`worker: ${error instanceof Error ? error.message : String(error)}`);
+      console.error("[speech] worker failed", error);
     }
-  }
 
-  try {
-    const bytes = await synthesizeViaWorker(text, voice, rate);
-    return { bytes, engine: "worker" };
-  } catch (error) {
-    errors.push(`worker: ${error instanceof Error ? error.message : String(error)}`);
-    console.error("[speech] worker failed", error);
-  }
-
-  try {
-    const bytes = await synthesizeViaOneshot(text, voice, rate);
-    return { bytes, engine: "oneshot" };
-  } catch (error) {
-    errors.push(`oneshot: ${error instanceof Error ? error.message : String(error)}`);
-    console.error("[speech] oneshot failed", error);
-  }
-
-  if (!preferNodeTts()) {
     try {
-      const bytes = await synthesizeEdgeNode(text, voice, rate, SYNTH_TIMEOUT_MS);
-      return { bytes, engine: "node" };
+      const bytes = await synthesizeViaOneshot(text, voice, rate);
+      return { bytes, engine: "oneshot" };
     } catch (error) {
-      errors.push(`node: ${error instanceof Error ? error.message : String(error)}`);
+      errors.push(`oneshot: ${error instanceof Error ? error.message : String(error)}`);
+      console.error("[speech] oneshot failed", error);
     }
   }
 
@@ -417,16 +410,15 @@ function audioResponse(
 }
 
 function warmWorker() {
-  if (preferNodeTts()) {
-    // Warm Node path on serverless — no Python child.
-    void synthesizeEdgeNode("hi", VOICES.US, "-8%", 8_000).catch(() => undefined);
-    return;
-  }
   if (g.__duocardsEdgeWarmed) return;
   g.__duocardsEdgeWarmed = true;
-  void synthesizeViaWorker("hi", VOICES.US, "-8%").catch(() => {
+  // Warm the primary Node path (also used on Vercel).
+  void synthesizeEdgeNode("hi", VOICES.US, "-8%", 8_000).catch(() => {
     g.__duocardsEdgeWarmed = false;
   });
+  if (!skipPythonTts()) {
+    void synthesizeViaWorker("hi", VOICES.US, "-8%").catch(() => undefined);
+  }
 }
 
 warmWorker();
