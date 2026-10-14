@@ -18,6 +18,7 @@ import type { HomePayload } from "@/lib/home-types";
 import { isMainTabPath } from "@/lib/main-tab-routes";
 import { writeLearnCache } from "@/lib/learn-cache";
 import { writePracticeCache } from "@/lib/practice-cache";
+import { warmProfileCache } from "@/lib/profile-cache";
 import { t } from "@/lib/i18n";
 import { stopSpeech } from "@/lib/speech";
 
@@ -83,6 +84,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     router.prefetch("/cards/new");
     router.prefetch("/settings/languages");
     warmHomeCache();
+    // Account plan must be ready before the first Profile tap (no FREE→PREMIUM flash).
+    warmProfileCache();
   }, [router]);
 
   useEffect(() => {
@@ -146,8 +149,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   href={item.href}
                   prefetch
                   aria-label={label}
+                  onPointerDown={() => {
+                    if (item.href === "/") warmHomeCache();
+                    if (item.href === "/profile") warmProfileCache();
+                  }}
                   onClick={() => {
                     if (item.href === "/") warmHomeCache();
+                    if (item.href === "/profile") warmProfileCache();
                   }}
                   className={`relative flex min-w-0 flex-1 flex-col items-center gap-0.5 px-1 py-1 text-[10px] font-medium tracking-wide ${active ? "text-nav-active" : "text-muted"}`}
                 >

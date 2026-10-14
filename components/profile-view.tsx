@@ -10,6 +10,11 @@ import { SupportSheet } from "@/components/support-sheet";
 import { useSaveToast } from "@/components/save-toast";
 import { createClient } from "@/lib/supabase/browser";
 import { resolvePlan } from "@/lib/premium";
+import {
+  readProfileCache,
+  writeProfileCache,
+  type CachedProfile,
+} from "@/lib/profile-cache";
 import { t } from "@/lib/i18n";
 
 type BeforeInstallPromptEvent = Event & {
@@ -23,34 +28,19 @@ declare global {
   }
 }
 
-type ProfileData = {
-  email: string | null;
-  plan: string | null;
-  nativeLanguage: string | null;
-  targetLanguage: string | null;
-  cefrLevel: string | null;
-};
+type ProfileData = CachedProfile;
 
-const PROFILE_CACHE_KEY = "wordnest-profile-v1";
-
-function readProfileCache(): ProfileData | null {
-  if (typeof window === "undefined") return null;
-  try {
-    const raw = window.sessionStorage.getItem(PROFILE_CACHE_KEY);
-    if (!raw) return null;
-    return JSON.parse(raw) as ProfileData;
-  } catch {
-    return null;
-  }
-}
-
-function writeProfileCache(data: ProfileData) {
-  if (typeof window === "undefined") return;
-  try {
-    window.sessionStorage.setItem(PROFILE_CACHE_KEY, JSON.stringify(data));
-  } catch {
-    /* ignore */
-  }
+function emptyProfile(
+  nativeLanguage: string | null,
+  targetLanguage: string | null,
+): ProfileData {
+  return {
+    email: null,
+    plan: null,
+    nativeLanguage,
+    targetLanguage,
+    cefrLevel: "B1",
+  };
 }
 
 export function ProfileView({ profile: initial = null }: { profile?: ProfileData | null }) {
@@ -59,17 +49,19 @@ export function ProfileView({ profile: initial = null }: { profile?: ProfileData
   const [canInstall, setCanInstall] = useState(false);
   const [isApp, setIsApp] = useState(false);
   const [supportOpen, setSupportOpen] = useState(false);
+  // ProfileView only mounts on the client (AppShell tab). Seed from cache so
+  // Account never flashes FREE → PREMIUM on the first paint.
   const [profile, setProfile] = useState<ProfileData>(() => {
     if (initial) return initial;
-    // Never read sessionStorage here — SSR HTML must match the first client paint.
-    return {
-      email: null,
-      plan: null,
-      nativeLanguage,
-      targetLanguage,
-      cefrLevel: "B1",
-    };
+    const cached = readProfileCache();
+    if (cached) return cached;
+    return emptyProfile(nativeLanguage, targetLanguage);
   });
+
+  const planKey = (profile.plan || "").toUpperCase();
+  const isPremium = planKey === "PREMIUM";
+  const isFree = planKey === "FREE";
+  const planKnown = isPremium || isFree;
 
   useEffect(() => {
     if (initial) return;
@@ -115,7 +107,9 @@ export function ProfileView({ profile: initial = null }: { profile?: ProfileData
     void (async () => {
       try {
         const supabase = await createClient();
-        const { data: { user } } = await supabase.auth.getUser();
+        const {
+          data: { user },
+        } = await supabase.auth.getUser();
         if (!user || cancelled) {
           if (!cancelled) {
             setProfile((prev) => ({
@@ -146,7 +140,6 @@ export function ProfileView({ profile: initial = null }: { profile?: ProfileData
         setProfile(next);
         writeProfileCache(next);
 
-        // Don't block UI — sync lifetime premium in the background.
         if (plan === "PREMIUM" && data?.plan !== "PREMIUM") {
           void supabase
             .from("profiles")
@@ -154,7 +147,7 @@ export function ProfileView({ profile: initial = null }: { profile?: ProfileData
             .eq("id", user.id);
         }
       } catch {
-        /* keep optimistic language defaults */
+        /* keep cache / defaults — never flip to FREE on a soft error */
       }
     })();
     return () => {
@@ -178,15 +171,18 @@ export function ProfileView({ profile: initial = null }: { profile?: ProfileData
               {profile.email ?? "\u00a0"}
             </p>
             <p className="text-sm text-muted">
-              {profile.plan ?? "—"} {t(language, "planDot")}{" "}
+              {planKnown ? profile.plan : "\u00a0"}
+              {planKnown ? ` ${t(language, "planDot")} ` : ""}
               {(profile.targetLanguage ?? targetLanguage ?? "EN").toUpperCase()}{" "}
               {t(language, "inProgress")}
             </p>
-            <p className="mt-1 text-[12px] text-[#9AA3AD]">
-              {(profile.plan || "").toUpperCase() === "PREMIUM"
-                ? t(language, "profilePremiumHint")
-                : t(language, "profileFreeHint")}
-            </p>
+            {planKnown ? (
+              <p className="mt-1 text-[12px] text-[#9AA3AD]">
+                {isPremium ? t(language, "profilePremiumHint") : t(language, "profileFreeHint")}
+              </p>
+            ) : (
+              <p className="mt-1 min-h-[1rem] text-[12px] text-[#9AA3AD]">{"\u00a0"}</p>
+            )}
           </div>
         </div>
       </div>
@@ -246,7 +242,8 @@ export function ProfileView({ profile: initial = null }: { profile?: ProfileData
             </p>
           </div>
         </div>
-        {(profile.plan || "").toUpperCase() !== "PREMIUM" ? (
+        {/* Only show upgrade when we know the user is FREE — never while plan is loading. */}
+        {isFree ? (
           <Link
             href="/premium"
             className="app-card flex w-full items-center gap-3 p-4 text-left transition active:scale-[0.99]"
