@@ -125,7 +125,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Keep learn mounted after first open — Start Learning must not remount the deck. */}
       <TabShellPanel active={onLearn}>
         <Suspense fallback={<LearnSkeleton />}>
-          <LearningSessionEntry />
+          <LearningSessionEntry shellActive={onLearn} />
         </Suspense>
       </TabShellPanel>
 

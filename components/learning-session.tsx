@@ -166,12 +166,15 @@ export function LearningSession({
   initialStreak,
   onInteract,
   queueStartedEmpty = false,
+  shellActive = true,
 }: {
   initialCards: Card[];
   initialStreak: StreakStats;
   onInteract?: () => void;
   /** True when this session opened with zero due/new cards (not “finished the pile”). */
   queueStartedEmpty?: boolean;
+  /** False when AppShell hides the learn keep-alive panel — close INFO so it cannot steal taps. */
+  shellActive?: boolean;
 }) {
   const { language, nativeLanguage, targetLanguage } = useLanguage();
   const { flash } = useSaveToast();
@@ -195,7 +198,12 @@ export function LearningSession({
   const [showExampleTranslation, setShowExampleTranslation] = useState(false);
   const [detailOpen, setDetailOpen] = useState(false);
   const [infoOpen, setInfoOpen] = useState(false);
+  const [infoKey, setInfoKey] = useState(0);
   const [optionsOpen, setOptionsOpen] = useState(false);
+
+  useEffect(() => {
+    if (!shellActive && infoOpen) setInfoOpen(false);
+  }, [shellActive, infoOpen]);
   const [undoStack, setUndoStack] = useState<UndoEntry[]>([]);
   const [todayFires, setTodayFires] = useState(initialStreak.todayFires);
   const [streakDays, setStreakDays] = useState(initialStreak.streakDays);
@@ -1090,11 +1098,15 @@ export function LearningSession({
       />
       {infoOpen && card ? (
         <CardInfoChat
+          key={`${card.id}-${infoKey}`}
           cardId={card.id}
           target={card.target}
           translation={card.translation}
           learnCard={card}
-          onClose={() => setInfoOpen(false)}
+          onClose={() => {
+            setInfoOpen(false);
+            setInfoKey((n) => n + 1);
+          }}
         />
       ) : null}
       <LearnOptionsModal

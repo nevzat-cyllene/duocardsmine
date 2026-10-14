@@ -53,7 +53,7 @@ function withFocus(queue: LearnCard[], focusId: string | null, focusCard: LearnC
  * useLayoutEffect seeds from cache before the browser paints — no skeleton flash on
  * "Öğrenmeye başla" when home already warmed the queue.
  */
-export function LearningSessionEntry() {
+export function LearningSessionEntry({ shellActive = true }: { shellActive?: boolean }) {
   const searchParams = useSearchParams();
   const { targetLanguage } = useLanguage();
   const study = (targetLanguage || "en").toLowerCase();
@@ -124,6 +124,7 @@ export function LearningSessionEntry() {
         initialCards={[focusCard]}
         initialStreak={emptyStreak}
         queueStartedEmpty={false}
+        shellActive={shellActive}
         onInteract={() => {
           interacted.current = true;
         }}
@@ -138,6 +139,7 @@ export function LearningSessionEntry() {
         initialCards={[]}
         initialStreak={emptyStreak}
         queueStartedEmpty
+        shellActive={shellActive}
       />
     );
   }
@@ -147,6 +149,7 @@ export function LearningSessionEntry() {
       initialCards={cards}
       initialStreak={payload.streakStats}
       queueStartedEmpty={startedEmpty && cards.length === 0}
+      shellActive={shellActive}
       onInteract={() => {
         interacted.current = true;
       }}

@@ -2,18 +2,14 @@
 
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 
+// display:none when inactive — never leave a fixed full-screen shell that can
+// steal taps (INFO overlay / learn keep-alive used to block bottom nav).
 const hidden: CSSProperties = {
-  position: "fixed",
-  inset: 0,
-  opacity: 0,
-  pointerEvents: "none",
-  zIndex: -1,
-  visibility: "hidden",
+  display: "none",
 };
 
 const shown: CSSProperties = {
-  opacity: 1,
-  transition: "opacity 0.12s ease-out",
+  display: "block",
 };
 
 /**

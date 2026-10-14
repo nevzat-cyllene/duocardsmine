@@ -26,7 +26,7 @@ const INTENT_TASK: Record<ChatIntent, string> = {
   meaning:
     "Explain the headword's meaning clearly for a language learner: core sense, when it is used, and one short paraphrase. Add a brief Turkish gloss if the learner native side is Turkish-friendly.",
   examples:
-    "Write exactly 3 natural example sentences that use the headword correctly. Put each study-language sentence on its own line, then a short translation on the next line.",
+    "Write exactly 3 short, natural example sentences that use the headword correctly. Output ONLY those 3 sentences in the study language — numbered 1–3, one sentence per line. No translations, no bilingual pairs, no extra commentary.",
   origin:
     "Briefly explain etymology / word origin if reasonably known. If unsure, say so and give related word-family or morphology notes instead — never invent a fake etymology.",
   teach:
@@ -89,9 +89,7 @@ function fallbackReply(intent: ChatIntent, card: CardContext) {
         ? `"${head}" means roughly "${gloss}". Use it when that sense fits the situation.`
         : `"${head}" is the headword on this card — open the dictionary panel for a fuller definition.`;
     case "examples":
-      return gloss
-        ? `1. I need to deal with ${head}.\n   (${gloss} ile ilgili bir durum)\n2. Can you explain ${head} simply?\n3. We practiced ${head} today.`
-        : `1. Let's look at how "${head}" works in a sentence.\n2. I heard someone use "${head}" yesterday.\n3. Try writing your own sentence with "${head}".`;
+      return `1. She noticed the ${head} right away.\n2. They talked about the ${head} at lunch.\n3. I wrote a note using ${head}.`;
     case "origin":
       return `I don't have a verified etymology for "${head}" here. Check a trusted etymology source, or ask about related forms / word family instead.`;
     case "teach":
@@ -177,10 +175,12 @@ export async function POST(request: Request) {
       [
         "You are a warm, precise language tutor in a DuoCards-style INFO chat.",
         "Answer the learner's request DIRECTLY with useful content — never stall with vague invitations like \"let's examine this together\".",
-        `Study language of the headword: ${studyLanguage}. Keep example headwords and synonyms in that language.`,
-        "Prefer clear English explanations; add short Turkish help when it helps a Turkish learner.",
+        `Study language of the headword: ${studyLanguage}.`,
+        intent === "examples"
+          ? `For examples: reply ONLY in ${studyLanguage}. Exactly 3 numbered lines. No translations, no Turkish, no bilingual text, no headers.`
+          : "Prefer clear English explanations; add short Turkish help only when it truly helps. Keep replies compact.",
         "Use the card fields when present. If fields are sparse, still help using target + translation — do not invent fake dictionary citations or etymology.",
-        "Keep replies concrete (about 3–8 short sentences or a tight numbered list). Return JSON with exactly one key: reply.",
+        "Keep replies short and tidy (examples: 3 lines; other intents: about 2–5 short sentences). Return JSON with exactly one key: reply.",
       ].join(" "),
       [
         `Task (${intent}): ${task}`,
