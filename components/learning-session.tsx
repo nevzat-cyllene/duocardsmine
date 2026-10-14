@@ -338,7 +338,9 @@ export function LearningSession({
   );
 
   const card = cards[index];
+  // Words stay slightly brisk (-8% Edge). Examples use natural rate to avoid long-line warble.
   const rate = options.slowAudio ? 0.65 : 0.92;
+  const exampleRate = options.slowAudio ? 0.65 : 1;
   const speakLang = appLangToSpeechLang(targetLanguage, options.accent);
   const phonetic = usePhonetic(
     card?.target || "",
@@ -353,28 +355,29 @@ export function LearningSession({
     if (!cards.length) return;
     const current = cards[index];
     if (!current) return;
-    const opts = { lang: speakLang, rate };
+    const wordOpts = { lang: speakLang, rate };
+    const exampleOpts = { lang: speakLang, rate: exampleRate };
     const isKu = String(speakLang || "").toLowerCase().startsWith("ku");
     let cancelled = false;
     void (async () => {
-      const currentWarm = prefetchSpeech(current.target, opts);
+      const currentWarm = prefetchSpeech(current.target, wordOpts);
       if (isKu) {
-        if (current.example) void prefetchSpeech(current.example, opts);
+        if (current.example) void prefetchSpeech(current.example, exampleOpts);
         const next = cards[index + 1];
-        if (next?.target) void prefetchSpeech(next.target, opts);
+        if (next?.target) void prefetchSpeech(next.target, wordOpts);
         await currentWarm;
         return;
       }
       await currentWarm;
       if (cancelled) return;
-      if (current.example) void prefetchSpeech(current.example, opts);
+      if (current.example) void prefetchSpeech(current.example, exampleOpts);
       const next = cards[index + 1];
-      if (next?.target) void prefetchSpeech(next.target, opts);
+      if (next?.target) void prefetchSpeech(next.target, wordOpts);
     })();
     return () => {
       cancelled = true;
     };
-  }, [cards, index, speakLang, rate]);
+  }, [cards, index, speakLang, rate, exampleRate]);
 
   useEffect(() => {
     setShowExampleTranslation(false);
@@ -973,7 +976,7 @@ export function LearningSession({
                   {card.example ? (
                     <CenteredSpeakText
                       text={card.example}
-                      rate={rate}
+                      rate={exampleRate}
                       lang={speakLang}
                       fontSize={14.5}
                       textClassName="font-medium leading-[1.5] tracking-[-0.01em] text-[#4A4A4A]"

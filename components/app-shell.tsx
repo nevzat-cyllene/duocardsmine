@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { Suspense, useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Gamepad2, Library, MessageSquare, UserRound } from "lucide-react";
@@ -9,6 +9,7 @@ import { PracticeTab } from "@/components/practice-tab";
 import { GamesTab } from "@/components/games-tab";
 import { LibraryHub } from "@/components/library-hub";
 import { ProfileView } from "@/components/profile-view";
+import { LearnSkeleton, LearningSessionEntry } from "@/components/learning-session-entry";
 import { TabShellPanel } from "@/components/tab-shell-panel";
 import { PremiumHost } from "@/components/premium-host";
 import { useLanguage } from "@/components/language-provider";
@@ -56,9 +57,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const { language } = useLanguage();
   const isHome = pathname === "/";
+  const onLearn = pathname.startsWith("/learn");
   const onMainTab = isMainTabPath(pathname);
   const hideNav =
-    pathname.startsWith("/learn") ||
+    onLearn ||
     pathname.startsWith("/practice/") ||
     pathname.startsWith("/games/") ||
     /^\/cards\/[^/]+$/.test(pathname);
@@ -117,7 +119,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <ProfileView />
       </TabShellPanel>
 
-      {showSubRoute ? (
+      {/* Keep learn mounted after first open — Start Learning must not remount the deck. */}
+      <TabShellPanel active={onLearn}>
+        <Suspense fallback={<LearnSkeleton />}>
+          <LearningSessionEntry />
+        </Suspense>
+      </TabShellPanel>
+
+      {showSubRoute && !onLearn ? (
         <main className="app-page mx-auto min-h-screen w-full max-w-lg overflow-x-hidden px-3 py-3 sm:px-4">
           {children}
         </main>

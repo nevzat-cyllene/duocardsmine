@@ -22,6 +22,8 @@ import {
   subscribeProgressPatches,
 } from "@/lib/progress-live";
 import type { DashboardCard } from "@/lib/home-types";
+import { readHomeCache } from "@/lib/home-cache";
+import { writeLearnCache } from "@/lib/learn-cache";
 import { isStudyLanguageComingSoon } from "@/lib/study-language-support";
 import { stopSpeech } from "@/lib/speech";
 
@@ -202,7 +204,12 @@ export function DashboardView({
           prefetch
           onPointerDown={() => {
             stopSpeech();
-            if (learnHref === "/learn") router.prefetch("/learn");
+            if (learnHref === "/learn") {
+              // Seed learn cache from home before navigation so the keep-alive panel paints cold.
+              const home = readHomeCache((targetLanguage || "en").toLowerCase());
+              if (home?.learn) writeLearnCache(home.learn);
+              router.prefetch("/learn");
+            }
           }}
           className="duo-btn w-[92%] max-w-md"
         >

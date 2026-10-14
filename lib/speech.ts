@@ -298,6 +298,8 @@ function edgeRateParam(options?: { rate?: number }) {
   const settings = readLearnOptions();
   const requested = options?.rate ?? (settings.slowAudio ? 0.65 : 0.92);
   if (requested <= 0.75 || settings.slowAudio) return "slow";
+  // Near-natural rate for longer lines (examples) — Edge -8% on long MP3s can warble on mobile.
+  if (requested >= 0.98) return "+0%";
   return "-8%";
 }
 

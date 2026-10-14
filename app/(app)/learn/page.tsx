@@ -1,11 +1,7 @@
-import { Suspense } from "react";
-import { LearnSkeleton, LearningSessionEntry } from "@/components/learning-session-entry";
-
-/** Static shell: queue from client cache + /api/learn/queue; ?card= opens that card first. */
+/**
+ * Learn UI lives in AppShell (keep-alive TabShellPanel) so Start Learning is a
+ * CSS show, not a remount. This route only activates that panel.
+ */
 export default function LearnPage() {
-  return (
-    <Suspense fallback={<LearnSkeleton />}>
-      <LearningSessionEntry />
-    </Suspense>
-  );
+  return null;
 }
