@@ -162,6 +162,27 @@ export function CardInfoChat({
     setBubbles((items) => [...items, { id: `u-${Date.now()}`, role: "user", text: shown }]);
     setLoading(true);
     try {
+      const cardPayload = learnCard
+        ? {
+            target: learnCard.target,
+            translation: learnCard.translation,
+            definition: learnCard.definition,
+            example: learnCard.example,
+            example_translation: learnCard.example_translation,
+            phonetic: learnCard.phonetic,
+            synonyms: learnCard.synonyms,
+            usage_note: learnCard.usage_note,
+          }
+        : {
+            target,
+            translation,
+            definition: null,
+            example: null,
+            example_translation: null,
+            phonetic: null,
+            synonyms: null,
+            usage_note: null,
+          };
       const response = await fetch("/api/ai/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -170,6 +191,7 @@ export function CardInfoChat({
           message: clean,
           intent,
           targetLanguage: targetLanguage || "en",
+          card: cardPayload,
         }),
       });
       const data = (await response.json()) as { reply?: string; error?: string };
@@ -318,17 +340,30 @@ export function CardInfoChat({
         ) : null}
 
         {suggestionsVisible && !loading ? (
-          <div className="-mx-3 overflow-x-auto px-3 pb-1 pt-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            <div className="flex w-max snap-x snap-mandatory gap-2">
-              {SUGGESTIONS.map((item) => (
+          <div className="space-y-2 pt-1">
+            <div className="grid grid-cols-3 gap-2">
+              {SUGGESTIONS.slice(0, 3).map((item) => (
                 <button
                   key={item.id}
                   type="button"
                   onClick={() => void ask(item.prompt, { display: item.en, intent: item.id })}
-                  className="w-[min(58vw,210px)] shrink-0 snap-start rounded-[14px] border border-[#E2E8F0] bg-white px-3 py-3 text-left shadow-sm transition active:scale-[.98]"
+                  className="rounded-[14px] border border-[#E2E8F0] bg-white px-2.5 py-3 text-left shadow-sm transition active:scale-[.98]"
                 >
-                  <p className="text-[13px] font-medium leading-snug text-[#333]">{item.en}</p>
-                  <p className="mt-1 text-[11px] leading-snug text-[#9AA3AD]">{item.tr}</p>
+                  <p className="text-[12px] font-medium leading-snug text-[#333] sm:text-[13px]">{item.en}</p>
+                  <p className="mt-1 text-[10px] leading-snug text-[#9AA3AD] sm:text-[11px]">{item.tr}</p>
+                </button>
+              ))}
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              {SUGGESTIONS.slice(3).map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => void ask(item.prompt, { display: item.en, intent: item.id })}
+                  className="rounded-[14px] border border-[#E2E8F0] bg-white px-3 py-3 text-left shadow-sm transition active:scale-[.98]"
+                >
+                  <p className="text-[12px] font-medium leading-snug text-[#333] sm:text-[13px]">{item.en}</p>
+                  <p className="mt-1 text-[10px] leading-snug text-[#9AA3AD] sm:text-[11px]">{item.tr}</p>
                 </button>
               ))}
             </div>

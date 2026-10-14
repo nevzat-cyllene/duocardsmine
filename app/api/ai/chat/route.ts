@@ -6,6 +6,20 @@ export const runtime = "nodejs";
 
 type ChatIntent = "synonyms" | "meaning" | "examples" | "origin" | "teach" | "free";
 
+type CardContext = {
+  target: string;
+  translation: string | null;
+  definition: string | null;
+  example: string | null;
+  example_translation: string | null;
+  part_of_speech: string | null;
+  phonetic: string | null;
+  synonyms: string[] | null;
+  collocations: string[] | null;
+  usage_note: string | null;
+  study_language?: string | null;
+};
+
 const INTENT_TASK: Record<ChatIntent, string> = {
   synonyms:
     "List 3–5 natural synonyms/near-synonyms for the headword. For each, give a one-line nuance note. If the study language is not English, keep synonyms in the study language.",
@@ -29,16 +43,37 @@ function normalizeIntent(value: unknown): ChatIntent {
   return "free";
 }
 
-function fallbackReply(
-  intent: ChatIntent,
-  card: { target?: string | null; translation?: string | null; definition?: string | null; synonyms?: unknown },
-) {
-  const head = String(card.target || "").trim() || "this word";
-  const gloss = String(card.translation || "").trim();
-  const def = String(card.definition || "").trim();
-  const syns = Array.isArray(card.synonyms)
-    ? card.synonyms.map(String).filter(Boolean).slice(0, 5)
-    : [];
+function asStringList(value: unknown): string[] | null {
+  if (!Array.isArray(value)) return null;
+  const list = value.map(String).map((s) => s.trim()).filter(Boolean);
+  return list.length ? list : null;
+}
+
+function snapshotCard(raw: unknown): CardContext | null {
+  if (!raw || typeof raw !== "object") return null;
+  const obj = raw as Record<string, unknown>;
+  const target = String(obj.target || "").trim();
+  if (!target) return null;
+  return {
+    target,
+    translation: obj.translation != null ? String(obj.translation) : null,
+    definition: obj.definition != null ? String(obj.definition) : null,
+    example: obj.example != null ? String(obj.example) : null,
+    example_translation: obj.example_translation != null ? String(obj.example_translation) : null,
+    part_of_speech: obj.part_of_speech != null ? String(obj.part_of_speech) : null,
+    phonetic: obj.phonetic != null ? String(obj.phonetic) : null,
+    synonyms: asStringList(obj.synonyms),
+    collocations: asStringList(obj.collocations),
+    usage_note: obj.usage_note != null ? String(obj.usage_note) : null,
+    study_language: obj.study_language != null ? String(obj.study_language) : null,
+  };
+}
+
+function fallbackReply(intent: ChatIntent, card: CardContext) {
+  const head = card.target.trim() || "this word";
+  const gloss = (card.translation || "").trim();
+  const def = (card.definition || "").trim();
+  const syns = (card.synonyms || []).slice(0, 5);
 
   switch (intent) {
     case "synonyms":
@@ -70,6 +105,9 @@ function fallbackReply(
   }
 }
 
+const CARD_SELECT =
+  "target,translation,definition,example,example_translation,part_of_speech,phonetic,synonyms,collocations,usage_note";
+
 export async function POST(request: Request) {
   try {
     const supabase = await createClient();
@@ -83,26 +121,55 @@ export async function POST(request: Request) {
       message?: string;
       intent?: string;
       targetLanguage?: string;
+      card?: unknown;
     };
     const cardId = body.cardId?.trim();
     const message = body.message?.trim().slice(0, 600);
     const intent = normalizeIntent(body.intent);
     const clientStudy = String(body.targetLanguage || "").trim().toLowerCase();
-    if (!cardId || !message) {
+    if (!message) {
       return NextResponse.json({ error: "Kart ve soru gerekli." }, { status: 400 });
     }
 
-    const { data: card, error } = await supabase
-      .from("cards")
-      .select(
-        "target,translation,definition,example,example_translation,part_of_speech,phonetic,synonyms,collocations,usage_note,study_language",
-      )
-      .eq("id", cardId)
-      .eq("user_id", user.id)
-      .maybeSingle();
-    if (error || !card) return NextResponse.json({ error: "Kart bulunamadı." }, { status: 404 });
+    let card: CardContext | null = null;
 
-    const studyLanguage = String(card.study_language || clientStudy || "en").toLowerCase() || "en";
+    if (cardId) {
+      // Avoid study_language in SELECT — missing column / schema-cache errors used to
+      // surface as a false "Kart bulunamadı" on every chip tap.
+      const { data, error } = await supabase
+        .from("cards")
+        .select(CARD_SELECT)
+        .eq("id", cardId)
+        .eq("user_id", user.id)
+        .maybeSingle();
+      if (!error && data) {
+        card = {
+          target: String(data.target || ""),
+          translation: data.translation ?? null,
+          definition: data.definition ?? null,
+          example: data.example ?? null,
+          example_translation: data.example_translation ?? null,
+          part_of_speech: data.part_of_speech ?? null,
+          phonetic: data.phonetic ?? null,
+          synonyms: asStringList(data.synonyms),
+          collocations: asStringList(data.collocations),
+          usage_note: data.usage_note ?? null,
+        };
+      } else if (error) {
+        console.error("card tutor lookup", error.message);
+      }
+    }
+
+    // Overlay already has the learn card — never fail the chat for a transient DB miss.
+    if (!card?.target) {
+      card = snapshotCard(body.card);
+    }
+    if (!card?.target) {
+      return NextResponse.json({ error: "Kart bulunamadı." }, { status: 404 });
+    }
+
+    const studyLanguage =
+      String(card.study_language || clientStudy || "en").toLowerCase() || "en";
     const task = INTENT_TASK[intent];
 
     // groqJson coerces { reply } → { answer }; read both.
