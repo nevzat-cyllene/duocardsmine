@@ -340,30 +340,20 @@ export function CardInfoChat({
         ) : null}
 
         {suggestionsVisible && !loading ? (
-          <div className="space-y-2 pt-1">
-            <div className="grid grid-cols-3 gap-2">
-              {SUGGESTIONS.slice(0, 3).map((item) => (
+          <div
+            className="-mx-3 overflow-x-auto overscroll-x-contain px-3 pb-1 pt-1 touch-pan-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            style={{ WebkitOverflowScrolling: "touch" }}
+          >
+            <div className="flex w-max snap-x snap-mandatory gap-2.5 pr-3">
+              {SUGGESTIONS.map((item) => (
                 <button
                   key={item.id}
                   type="button"
                   onClick={() => void ask(item.prompt, { display: item.en, intent: item.id })}
-                  className="rounded-[14px] border border-[#E2E8F0] bg-white px-2.5 py-3 text-left shadow-sm transition active:scale-[.98]"
+                  className="w-[11.5rem] shrink-0 snap-start rounded-[14px] border border-[#E2E8F0] bg-white px-3.5 py-3.5 text-left shadow-sm transition active:scale-[.98]"
                 >
-                  <p className="text-[12px] font-medium leading-snug text-[#333] sm:text-[13px]">{item.en}</p>
-                  <p className="mt-1 text-[10px] leading-snug text-[#9AA3AD] sm:text-[11px]">{item.tr}</p>
-                </button>
-              ))}
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              {SUGGESTIONS.slice(3).map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => void ask(item.prompt, { display: item.en, intent: item.id })}
-                  className="rounded-[14px] border border-[#E2E8F0] bg-white px-3 py-3 text-left shadow-sm transition active:scale-[.98]"
-                >
-                  <p className="text-[12px] font-medium leading-snug text-[#333] sm:text-[13px]">{item.en}</p>
-                  <p className="mt-1 text-[10px] leading-snug text-[#9AA3AD] sm:text-[11px]">{item.tr}</p>
+                  <p className="text-[14px] font-medium leading-snug text-[#333]">{item.en}</p>
+                  <p className="mt-1.5 text-[12px] leading-snug text-[#9AA3AD]">{item.tr}</p>
                 </button>
               ))}
             </div>
