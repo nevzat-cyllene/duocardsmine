@@ -460,8 +460,10 @@ export async function GET(request: Request) {
           return NextResponse.json({ error: "Sign in required", code: "AUTH" }, { status: 401 });
         }
         kuUserId = user.id;
-        kuPlan = await loadUserPlan(supabase, user.id, user.email);
+        // Free prefetch/auto: skip plan + quota DB — auth alone is enough.
+        // Billed taps still need plan + quota check before spending API credit.
         if (billKu) {
+          kuPlan = await loadUserPlan(supabase, user.id, user.email);
           const quota = await checkKuQuota(supabase, user.id, kuPlan);
           if (!quota.ok) {
             return NextResponse.json(
@@ -485,6 +487,19 @@ export async function GET(request: Request) {
     const existing = pending.get(cacheKey);
     if (existing) {
       const shared = await existing;
+      // Prefetch already paid the synth cost — still count a manual tap once.
+      if (billKu && kuUserId) {
+        const uid = kuUserId;
+        const plan = kuPlan;
+        void (async () => {
+          try {
+            const supabase = await createClient();
+            await consumeKuQuota(supabase, uid, plan);
+          } catch {
+            /* ignore */
+          }
+        })();
+      }
       return audioResponse(shared.bytes, shared.contentType, "shared", {
         engine: shared.engine,
         ms: shared.ms,
@@ -497,14 +512,6 @@ export async function GET(request: Request) {
       let engine = "ku";
       if (voiceKey === "KU") {
         bytes = await synthesizeKurmanji(text, rateParam, kuSpeaker);
-        if (billKu && kuUserId) {
-          try {
-            const supabase = await createClient();
-            await consumeKuQuota(supabase, kuUserId, kuPlan);
-          } catch {
-            /* don't fail audio if counter write fails */
-          }
-        }
       } else {
         const synth = await synthesize(text, VOICES[voiceKey], rate);
         bytes = synth.bytes;
@@ -517,6 +524,19 @@ export async function GET(request: Request) {
 
     pending.set(cacheKey, work);
     const result = await work;
+    // Return MP3 first; debit quota after so billed KU TTFB matches free path.
+    if (billKu && kuUserId && voiceKey === "KU") {
+      const uid = kuUserId;
+      const plan = kuPlan;
+      void (async () => {
+        try {
+          const supabase = await createClient();
+          await consumeKuQuota(supabase, uid, plan);
+        } catch {
+          /* don't fail audio if counter write fails */
+        }
+      })();
+    }
     return audioResponse(result.bytes, result.contentType, "miss", {
       engine: result.engine,
       ms: result.ms,

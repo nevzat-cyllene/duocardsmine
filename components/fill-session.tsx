@@ -20,6 +20,13 @@ import {
   type FillSlot,
   type FillTile,
 } from "@/lib/fill-puzzle";
+import {
+  formatFillDuration,
+  readFillStats,
+  recordFillRound,
+  type FillRoundResult,
+  type FillStats,
+} from "@/lib/fill-stats";
 import { prefetchSpeech, prefetchSpeechQueue, speakText, unlockSpeech } from "@/lib/speech";
 import { appLangToSpeechLang } from "@/lib/speech-lang";
 
@@ -222,6 +229,9 @@ export function FillSession({ cards }: { cards: PracticeCard[] }) {
   const cardsRef = useRef(cards);
   cardsRef.current = cards;
   const winPlayed = useRef(false);
+  const roundStartedAt = useRef(Date.now());
+  const hintsUsedRef = useRef(0);
+  const recordedRef = useRef(false);
 
   const initial = useMemo(() => buildRound(pickPool(cards)), []);
   const [round, setRound] = useState<RoundItem[]>(initial);
@@ -238,6 +248,8 @@ export function FillSession({ cards }: { cards: PracticeCard[] }) {
   const [status, setStatus] = useState<"play" | "reveal" | "wrong">("play");
   const [locked, setLocked] = useState(false);
   const [solvedCount, setSolvedCount] = useState(0);
+  const [roundResult, setRoundResult] = useState<FillRoundResult | null>(null);
+  const [fillStats, setFillStats] = useState<FillStats>(() => readFillStats());
   const revealTimers = useRef<number[]>([]);
 
   const total = round.length;
@@ -275,6 +287,10 @@ export function FillSession({ cards }: { cards: PracticeCard[] }) {
   function applyRound(items: RoundItem[]) {
     previousIds.current = items.map((r) => r.card.id);
     winPlayed.current = false;
+    recordedRef.current = false;
+    hintsUsedRef.current = 0;
+    roundStartedAt.current = Date.now();
+    setRoundResult(null);
     setRound(items);
     setIndex(0);
     setSolvedCount(0);
@@ -286,10 +302,32 @@ export function FillSession({ cards }: { cards: PracticeCard[] }) {
 
   useEffect(() => {
     const texts = initial.map((r) => r.card.target).filter(Boolean);
-    // Current word first (not buried behind a sequential Edge queue)
-    if (texts[0]) void prefetchSpeech(texts[0], { lang: speechLang });
-    if (texts.length > 1) void prefetchSpeechQueue(texts.slice(1), { lang: speechLang });
-    return () => clearRevealTimers();
+    // Defer TTS warm until after first paint so Fill opens instantly.
+    let idleId = 0;
+    let timeoutId = 0;
+    const warm = () => {
+      if (texts[0]) void prefetchSpeech(texts[0], { lang: speechLang });
+      if (texts.length > 1) void prefetchSpeechQueue(texts.slice(1), { lang: speechLang });
+    };
+    const ric = (
+      window as Window & {
+        requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+        cancelIdleCallback?: (id: number) => void;
+      }
+    ).requestIdleCallback;
+    if (typeof ric === "function") {
+      idleId = ric(() => warm(), { timeout: 600 });
+    } else {
+      timeoutId = window.setTimeout(warm, 0);
+    }
+    return () => {
+      clearRevealTimers();
+      const cancel = (
+        window as Window & { cancelIdleCallback?: (id: number) => void }
+      ).cancelIdleCallback;
+      if (idleId && typeof cancel === "function") cancel(idleId);
+      if (timeoutId) window.clearTimeout(timeoutId);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -298,7 +336,18 @@ export function FillSession({ cards }: { cards: PracticeCard[] }) {
       winPlayed.current = true;
       playWin();
     }
-  }, [done, total]);
+    if (done && total > 0 && !recordedRef.current) {
+      recordedRef.current = true;
+      const result = recordFillRound({
+        solved: solvedCount,
+        total,
+        hintsUsed: hintsUsedRef.current,
+        durationMs: Date.now() - roundStartedAt.current,
+      });
+      setRoundResult(result);
+      setFillStats(readFillStats());
+    }
+  }, [done, total, solvedCount]);
 
   function restart() {
     applyRound(buildRound(pickPool(cardsRef.current, previousIds.current)));
@@ -407,6 +456,7 @@ export function FillSession({ cards }: { cards: PracticeCard[] }) {
     setSlots(nextSlots);
     setTiles(taken.tiles);
     setPlacements(nextPlacements);
+    hintsUsedRef.current += 1;
     setHintsLeft((h) => h - 1);
     setActiveSlot(nextFillSlotIndex(nextSlots, nextPlacements));
   }
@@ -487,9 +537,33 @@ export function FillSession({ cards }: { cards: PracticeCard[] }) {
 
       {done ? (
         <div className="relative z-[1] flex flex-1 flex-col items-center justify-center text-center">
-          <div className="rounded-[20px] bg-white px-8 py-10 shadow-[0_10px_40px_rgba(15,23,42,0.08)]">
+          <div className="w-full max-w-sm rounded-[20px] bg-white px-6 py-8 shadow-[0_10px_40px_rgba(15,23,42,0.08)]">
             <p className="text-[22px] font-bold text-[#333]">{t(language, "fillAllDone")}</p>
-            <p className="mt-2 text-sm text-muted">{t(language, "fillNewRoundHint")}</p>
+            <p className="mt-1 text-[28px] leading-none tracking-wide text-[#F59E0B]" aria-hidden>
+              {"★".repeat(roundResult?.stars ?? 0)}
+              {"☆".repeat(Math.max(0, 3 - (roundResult?.stars ?? 0)))}
+            </p>
+            <div className="mt-5 grid grid-cols-2 gap-2 text-left text-[13px]">
+              <div className="rounded-[14px] bg-[#F8FAFC] px-3 py-2.5">
+                <p className="text-[11px] uppercase tracking-wide text-[#94A3B8]">{t(language, "fillScore")}</p>
+                <p className="mt-0.5 text-[18px] font-bold text-[#0F172A]">{roundResult?.score ?? 0}</p>
+              </div>
+              <div className="rounded-[14px] bg-[#F8FAFC] px-3 py-2.5">
+                <p className="text-[11px] uppercase tracking-wide text-[#94A3B8]">{t(language, "fillBest")}</p>
+                <p className="mt-0.5 text-[18px] font-bold text-[#0F172A]">{fillStats.bestScore}</p>
+              </div>
+              <div className="rounded-[14px] bg-[#F8FAFC] px-3 py-2.5">
+                <p className="text-[11px] uppercase tracking-wide text-[#94A3B8]">{t(language, "fillHintsUsed")}</p>
+                <p className="mt-0.5 text-[18px] font-bold text-[#0F172A]">{roundResult?.hintsUsed ?? 0}</p>
+              </div>
+              <div className="rounded-[14px] bg-[#F8FAFC] px-3 py-2.5">
+                <p className="text-[11px] uppercase tracking-wide text-[#94A3B8]">{t(language, "fillTime")}</p>
+                <p className="mt-0.5 text-[18px] font-bold text-[#0F172A]">
+                  {formatFillDuration(roundResult?.durationMs ?? 0)}
+                </p>
+              </div>
+            </div>
+            <p className="mt-4 text-sm text-muted">{t(language, "fillNewRoundHint")}</p>
             <button type="button" onClick={restart} className="duo-btn mt-6 w-48">
               {t(language, "playAgain")}
             </button>

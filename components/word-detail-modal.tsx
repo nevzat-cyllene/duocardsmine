@@ -14,7 +14,8 @@ import {
   type EnrichedPayload,
   type WordDetail,
 } from "@/lib/card-dictionary";
-import { t } from "@/lib/i18n";
+import { t, type UiLanguage } from "@/lib/i18n";
+import { isUiLanguage } from "@/lib/language-boot";
 import { APP_LANGUAGE_LABELS, appLanguageLabel } from "@/lib/language-labels";
 import { appLangToSpeechLang } from "@/lib/speech-lang";
 import { prefetchSpeech, prefetchSpeechQueue } from "@/lib/speech";
@@ -235,6 +236,10 @@ export function WordDetailModal({
   const showBody = usable && !loading;
   const showSpinner = loading && !usable;
   const reportDefinition = pane === "native" ? meaning : meaning;
+  // Pane language drives dictionary chrome: TR pane → Turkish labels, EN → English.
+  const paneLangRaw = pane === "native" ? nativeCode : studyCode;
+  const dictLang: UiLanguage = isUiLanguage(paneLangRaw) ? paneLangRaw : language;
+  const meaningTitle = t(dictLang, "meaningOfWord").replaceAll("{w}", word.target);
 
   return (
     <div
@@ -242,7 +247,7 @@ export function WordDetailModal({
       onClick={onClose}
       role="dialog"
       aria-modal="true"
-      aria-label={`Understanding ${word.target}`}
+      aria-label={meaningTitle}
     >
       <div
         className="relative flex h-[min(78vh,620px)] w-full max-w-md flex-col overflow-hidden rounded-[14px] bg-white shadow-2xl"
@@ -261,7 +266,7 @@ export function WordDetailModal({
         <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-7 pt-6">
           <div className="flex items-start justify-between gap-2 pr-8">
             <h2 className="text-[16px] font-medium leading-snug text-[#555]">
-              Understanding &quot;{word.target}&quot;
+              {meaningTitle}
             </h2>
             <div className="flex shrink-0 gap-1.5 pt-0.5">
               <button
@@ -312,17 +317,17 @@ export function WordDetailModal({
               <div className="mt-4 space-y-3 text-[13px] leading-5 text-[#555]">
                 {pos ? (
                   <p>
-                    <span className="font-bold text-[#444]">{t(language, "structure")}</span>{" "}
+                    <span className="font-bold text-[#444]">{t(dictLang, "structure")}</span>{" "}
                     {pos}
                   </p>
                 ) : null}
                 <p>
-                  <span className="font-bold text-[#444]">{t(language, "meaningLabel")}</span>{" "}
+                  <span className="font-bold text-[#444]">{t(dictLang, "meaningLabel")}</span>{" "}
                   {meaning}
                 </p>
                 {pane === "study" ? (
                   <div>
-                    <p className="font-bold text-[#444]">{t(language, "synonymsLabel")}</p>
+                    <p className="font-bold text-[#444]">{t(dictLang, "synonymsLabel")}</p>
                     {synonyms.length > 0 ? (
                       <ul className="mt-1 list-disc space-y-0.5 pl-5">
                         {synonyms.map((item) => (
@@ -337,14 +342,14 @@ export function WordDetailModal({
               </div>
 
               <h3 className="mt-5 text-[15px] font-medium leading-snug text-[#555]">
-                {t(language, "howToUseLabel")} &quot;{word.target}&quot;
+                {t(dictLang, "howToUseWord").replaceAll("{w}", word.target)}
               </h3>
               <p className="mt-2 text-[13px] leading-5 text-[#555]">
                 {usage || "—"}
               </p>
 
               <h3 className="mt-5 text-[15px] font-medium leading-snug text-[#555]">
-                {t(language, "examplesLabel")}
+                {t(dictLang, "examplesLabel")}
               </h3>
               <div className="mt-2.5 space-y-3">
                 {examples.length > 0 ? (

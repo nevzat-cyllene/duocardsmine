@@ -449,9 +449,14 @@ async function fetchNeuralUrl(
   const hit = audioUrlCache.get(key);
   if (hit) return hit;
 
-  // Billed KU requests must not share an unbilled in-flight prefetch — otherwise
-  // a speaker tap could ride a free auto-play fetch and skip the quota gate.
+  // KU manual tap (bill): join an in-flight free prefetch instead of starting a
+  // second kurdishtts synth. Same as a cache hit — no duplicate API wait.
+  // EN / other voices: unchanged keys and fetch behavior.
   const bill = Boolean(options?.bill && voiceKey === "KU");
+  if (bill) {
+    const freeInflight = inflight.get(key);
+    if (freeInflight) return freeInflight;
+  }
   const inflightKey = bill ? `${key}|bill` : key;
   const existing = inflight.get(inflightKey);
   if (existing) return existing;

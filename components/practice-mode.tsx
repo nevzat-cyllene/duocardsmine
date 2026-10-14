@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowLeft, Send } from "lucide-react";
 import { AskSession } from "@/components/ask-session";
 import { FillSession } from "@/components/fill-session";
+import { LinkSession } from "@/components/link-session";
 import { ListenSession } from "@/components/listen-session";
 import { MatchSession } from "@/components/match-session";
 import { RoleplaySession } from "@/components/roleplay-session";
@@ -26,6 +27,7 @@ export function PracticeMode({ mode, cards }: { mode: string; cards: PracticeCar
   if (mode === "test") return <TestSession cards={cards} />;
   if (mode === "match") return <MatchSession cards={cards} />;
   if (mode === "fill") return <FillSession cards={cards} />;
+  if (mode === "link") return <LinkSession cards={cards} />;
   if (mode === "ask") return <AskSession cards={cards} />;
   if (mode === "listen") return <ListenSession cards={cards} />;
   if (mode === "speak") return <SpeakSession cards={cards} />;

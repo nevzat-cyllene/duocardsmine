@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from "react";
 
-export const BOOT_SPLASH_KEY = "cyllene-boot-splash-seen-v5";
-const HOLD_MS = 900;
+export const BOOT_SPLASH_KEY = "cyllene-boot-splash-seen-v6";
+const HOLD_MS = 1100;
 const FADE_MS = 380;
 
 type Phase = "show" | "out" | "gone";
@@ -71,20 +71,19 @@ export function BootSplash() {
 
   return (
     <div id="boot-splash" aria-hidden="true" className={classes || undefined}>
-      <div className="boot-splash-by">
-        <span className="boot-splash-by-prefix">by</span>
+      <div className="boot-splash-stack">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
-          className="boot-splash-by-logo"
-          src="/brand/cyllene-tech-wordmark.png"
+          className="boot-splash-logo"
+          src="/brand/cyllene-tech-wordmark.svg"
           alt="Cyllene Tech"
-          width={172}
-          height={78}
+          width={240}
+          height={110}
           decoding="async"
           fetchPriority="high"
         />
+        <p className="boot-splash-loading">Yükleniyor…</p>
       </div>
-      <span className="boot-splash-line" />
     </div>
   );
 }

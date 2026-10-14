@@ -191,17 +191,17 @@ export function PwaUpdater() {
 
     function onControllerChange() {
       if (!hadController) {
-        if (sessionStorage.getItem(FIRST_CLAIM_KEY) === "1") {
-          // #region agent log
-          dbg("E", "pwa-updater.tsx:controllerchange", "first-claim-already-done", {});
-          // #endregion
-          return;
+        // First SW claim: do NOT hard-reload. A reload here races auth cookies +
+        // in-flight navigations and briefly shows Offline / access errors on cold start.
+        // clients.claim() already controls the page; BIP still fires without a bounce.
+        try {
+          sessionStorage.setItem(FIRST_CLAIM_KEY, "1");
+        } catch {
+          /* ignore */
         }
-        sessionStorage.setItem(FIRST_CLAIM_KEY, "1");
         // #region agent log
-        dbg("A", "pwa-updater.tsx:controllerchange", "first-claim-reload", {});
+        dbg("A", "pwa-updater.tsx:controllerchange", "first-claim-skip-reload", {});
         // #endregion
-        hardReload("first-claim");
         return;
       }
       // #region agent log

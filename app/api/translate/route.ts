@@ -38,9 +38,11 @@ export async function POST(request: Request) {
       }
     }
 
+    // Gloss is cheap — always allow Groq when MyMemory misses so the new-card
+    // field fills as soon as the user types (not only after tapping the icon).
     const lookup = await lookupTranslation(text, from, to, {
       email,
-      allowGroq: plan === "PREMIUM" || from === "ku" || to === "ku",
+      allowGroq: true,
     });
     if (lookup.translation) {
       return NextResponse.json({ translation: lookup.translation, via: lookup.via });

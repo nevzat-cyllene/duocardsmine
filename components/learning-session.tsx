@@ -346,14 +346,24 @@ export function LearningSession({
   const enriched = card ? dictByTarget[card.target] : undefined;
 
   // Warm current first (shares in-flight with autoplay), then example + next card.
+  // KU: start example/next in parallel — kurdishtts is slow; EN stays sequential.
   useEffect(() => {
     if (!cards.length) return;
     const current = cards[index];
     if (!current) return;
     const opts = { lang: speakLang, rate };
+    const isKu = String(speakLang || "").toLowerCase().startsWith("ku");
     let cancelled = false;
     void (async () => {
-      await prefetchSpeech(current.target, opts);
+      const currentWarm = prefetchSpeech(current.target, opts);
+      if (isKu) {
+        if (current.example) void prefetchSpeech(current.example, opts);
+        const next = cards[index + 1];
+        if (next?.target) void prefetchSpeech(next.target, opts);
+        await currentWarm;
+        return;
+      }
+      await currentWarm;
       if (cancelled) return;
       if (current.example) void prefetchSpeech(current.example, opts);
       const next = cards[index + 1];

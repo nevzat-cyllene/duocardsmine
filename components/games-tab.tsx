@@ -1,24 +1,50 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Shuffle, Type } from "lucide-react";
+import { Link2, Shuffle, Type } from "lucide-react";
 import { useLanguage } from "@/components/language-provider";
+import { readFillStats, type FillStats } from "@/lib/fill-stats";
+import { readLinkStats, type LinkStats } from "@/lib/link-stats";
+import {
+  readPracticeCache,
+  readPracticeCacheSync,
+  writePracticeCache,
+} from "@/lib/practice-cache";
+import type { PracticeCard } from "@/lib/practice-types";
 import { t, type MessageKey } from "@/lib/i18n";
 
 const modes: Array<{ title: string; blurbKey: MessageKey; icon: typeof Shuffle }> = [
   { title: "MATCH", blurbKey: "practiceMatch", icon: Shuffle },
   { title: "FILL", blurbKey: "practiceFill", icon: Type },
+  { title: "LINK", blurbKey: "practiceLink", icon: Link2 },
 ];
+
+function warmPracticeCards() {
+  if (readPracticeCacheSync()?.length || readPracticeCache()?.length) return;
+  void fetch("/api/practice/cards", { cache: "no-store" })
+    .then(async (response) => {
+      if (!response.ok) return;
+      const data = (await response.json()) as { cards?: PracticeCard[] };
+      if (data.cards?.length) writePracticeCache(data.cards);
+    })
+    .catch(() => undefined);
+}
 
 export function GamesTab() {
   const { language } = useLanguage();
   const router = useRouter();
+  const [fillStats, setFillStats] = useState<FillStats | null>(null);
+  const [linkStats, setLinkStats] = useState<LinkStats | null>(null);
 
   useEffect(() => {
     router.prefetch("/games/match");
     router.prefetch("/games/fill");
+    router.prefetch("/games/link");
+    warmPracticeCards();
+    setFillStats(readFillStats());
+    setLinkStats(readLinkStats());
   }, [router]);
 
   return (
@@ -45,6 +71,52 @@ export function GamesTab() {
           </Link>
         ))}
       </div>
+
+      {fillStats && fillStats.roundsPlayed > 0 ? (
+        <div className="rounded-[16px] bg-white px-4 py-3.5 shadow-soft">
+          <p className="text-[12px] font-semibold uppercase tracking-wide text-[#94A3B8]">
+            FILL · {t(language, "fillPersonalBoard")}
+          </p>
+          <div className="mt-2 flex items-end justify-between gap-3">
+            <div>
+              <p className="text-[11px] text-[#94A3B8]">{t(language, "fillBest")}</p>
+              <p className="text-[22px] font-bold text-[#0F172A]">{fillStats.bestScore}</p>
+            </div>
+            <div className="text-right">
+              <p className="text-[20px] leading-none text-[#F59E0B]" aria-hidden>
+                {"★".repeat(fillStats.bestStars)}
+                {"☆".repeat(Math.max(0, 3 - fillStats.bestStars))}
+              </p>
+              <p className="mt-1 text-[12px] text-[#64748B]">
+                {fillStats.roundsPlayed} {t(language, "fillRounds").toLowerCase()}
+              </p>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {linkStats && linkStats.roundsPlayed > 0 ? (
+        <div className="rounded-[16px] bg-white px-4 py-3.5 shadow-soft">
+          <p className="text-[12px] font-semibold uppercase tracking-wide text-[#94A3B8]">
+            LINK · {t(language, "linkPersonalBoard")}
+          </p>
+          <div className="mt-2 flex items-end justify-between gap-3">
+            <div>
+              <p className="text-[11px] text-[#94A3B8]">{t(language, "fillBest")}</p>
+              <p className="text-[22px] font-bold text-[#0F172A]">{linkStats.bestScore}</p>
+            </div>
+            <div className="text-right">
+              <p className="text-[20px] leading-none text-[#F59E0B]" aria-hidden>
+                {"★".repeat(linkStats.bestStars)}
+                {"☆".repeat(Math.max(0, 3 - linkStats.bestStars))}
+              </p>
+              <p className="mt-1 text-[12px] text-[#64748B]">
+                {linkStats.roundsPlayed} {t(language, "fillRounds").toLowerCase()}
+              </p>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

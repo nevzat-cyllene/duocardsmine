@@ -7,7 +7,7 @@ import { createClient } from "@/lib/supabase/browser";
 import { useLanguage } from "@/components/language-provider";
 import { CardEditorLayout } from "@/components/card-editor-layout";
 import { useCardImage } from "@/components/use-card-image";
-import { GENERIC_CARD_IMAGE, isLongPhrase, resolveCardImage } from "@/lib/card-image";
+import { cardImageUrl, GENERIC_CARD_IMAGE, isLongPhrase } from "@/lib/card-image";
 import { writeClientDict } from "@/lib/card-dictionary";
 import { prioritizeLearnCard, writeFocusCard } from "@/lib/focus-card";
 import { readHomeCache, writeHomeCache } from "@/lib/home-cache";
@@ -90,6 +90,12 @@ export function NewCardForm() {
     return sessionRef.current;
   }
 
+  // Warm auth + prefetch learn so Save → card is one hop, not a cold start.
+  useEffect(() => {
+    void session();
+    router.prefetch("/learn");
+  }, [router]);
+
   async function findDuplicate(value: string): Promise<string | null> {
     const normalized = normalizeTarget(value);
     if (!normalized) return null;
@@ -133,7 +139,8 @@ export function NewCardForm() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [target, targetLanguage]);
 
-  // Translation + dictionary enrich fire together (same debounce) so chips/meaning land with the gloss.
+  // Translation + dictionary enrich fire together. Spinner stays until a gloss lands
+  // (or both requests finish) — never dies early on an empty MyMemory response.
   useEffect(() => {
     const value = target.trim();
     if (value.length < 2) {
@@ -149,6 +156,16 @@ export function NewCardForm() {
     setExamplesLoading(true);
     const timer = window.setTimeout(async () => {
       setError("");
+      const applyGloss = (gloss: string | undefined) => {
+        const text = (gloss || "").trim();
+        if (!text) return false;
+        if (translateRequestId !== translateId.current) return false;
+        if (translationEdited.current) return false;
+        setTranslation(text);
+        setLookingUp(false);
+        return true;
+      };
+
       const translatePromise = fetch("/api/translate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -156,13 +173,9 @@ export function NewCardForm() {
       })
         .then((response) => response.json())
         .then((data) => {
-          if (translateRequestId !== translateId.current) return;
-          if (!translationEdited.current && data.translation) setTranslation(data.translation);
+          applyGloss(data.translation);
         })
-        .catch(() => undefined)
-        .finally(() => {
-          if (translateRequestId === translateId.current) setLookingUp(false);
-        });
+        .catch(() => undefined);
 
       const studySpeech = appLangToSpeechLang(targetLanguage || "en", readLearnOptions().accent);
       const enrichBody = {
@@ -182,7 +195,7 @@ export function NewCardForm() {
           if (!response.ok) throw new Error(data.error || "Enrich failed");
           setEnriched(data);
           writeClientDict(value, nativeLanguage || "tr", targetLanguage || "en", data);
-          if (!translationEdited.current && data.translation) setTranslation(data.translation);
+          applyGloss(data.translation);
           const exampleCount = Array.isArray(data.examples) ? data.examples.length : 0;
           if (exampleCount === 0) {
             // Soft hint only — don't scare; user can tap translate to retry.
@@ -210,7 +223,8 @@ export function NewCardForm() {
       })();
 
       await Promise.all([translatePromise, enrichPromise]);
-    }, 100);
+      if (translateRequestId === translateId.current) setLookingUp(false);
+    }, 80);
     return () => window.clearTimeout(timer);
   }, [target, language, nativeLanguage, targetLanguage]);
 
@@ -223,6 +237,12 @@ export function NewCardForm() {
     setError("");
     const translateRequestId = ++translateId.current;
     const enrichRequestId = ++enrichId.current;
+    const applyGloss = (gloss: string | undefined) => {
+      const text = (gloss || "").trim();
+      if (!text || translateRequestId !== translateId.current) return;
+      setTranslation(text);
+      setLookingUp(false);
+    };
     try {
       const [translateRes, enrichRes] = await Promise.all([
         fetch("/api/translate", {
@@ -243,15 +263,16 @@ export function NewCardForm() {
       const translateData = await translateRes.json();
       const enrichData = await enrichRes.json();
       if (translateRequestId !== translateId.current) return;
+      applyGloss(translateData.translation);
       if (enrichRes.ok) {
         if (enrichRequestId === enrichId.current) setEnriched(enrichData);
-        if (enrichData.translation) setTranslation(enrichData.translation);
-        else if (translateData.translation) setTranslation(translateData.translation);
+        applyGloss(enrichData.translation);
         if (!Array.isArray(enrichData.examples) || enrichData.examples.length === 0) {
           setError(t(language, "examplesMissing"));
+        } else {
+          setError("");
         }
       } else {
-        if (translateData.translation) setTranslation(translateData.translation);
         setError(enrichData.error || t(language, "examplesFailed"));
       }
     } catch {
@@ -342,19 +363,8 @@ export function NewCardForm() {
       if (!isStudyLanguageReady(targetLanguage)) {
         throw new Error(t(language, "studyLangSoonHint"));
       }
-      const current = await session();
-      if (!current) throw new Error(t(language, "signInToAdd"));
-      const { supabase, userId, email } = current;
-      try {
-        await assertCanAddCard(supabase, userId, email, language);
-      } catch (limitErr) {
-        window.dispatchEvent(new CustomEvent("duocards:quota-exceeded"));
-        throw limitErr;
-      }
       const trimmed = target.trim();
-      const existing = await findDuplicate(trimmed);
-      if (existing) {
-        setDuplicateId(existing);
+      if (duplicateId) {
         throw new Error(t(language, "wordAlreadyInCards"));
       }
       if (isUnsafeLearnerText(trimmed) || isUnsafeLearnerText(translation)) {
@@ -364,6 +374,30 @@ export function NewCardForm() {
             : "That phrase isn't classroom-safe. Please enter a different word or sentence.",
         );
       }
+
+      const current = await session();
+      if (!current) throw new Error(t(language, "signInToAdd"));
+      const { supabase, userId, email } = current;
+
+      // Quota + duplicate in parallel (live check already ran; this is a race-safe confirm).
+      const [gateResult, existing] = await Promise.all([
+        assertCanAddCard(supabase, userId, email, language).then(
+          (ok) => ({ ok: true as const, value: ok }),
+          (err: unknown) => ({ ok: false as const, error: err }),
+        ),
+        findDuplicate(trimmed),
+      ]);
+      if (!gateResult.ok) {
+        window.dispatchEvent(new CustomEvent("duocards:quota-exceeded"));
+        throw gateResult.error instanceof Error
+          ? gateResult.error
+          : new Error(String(gateResult.error || "Quota"));
+      }
+      if (existing) {
+        setDuplicateId(existing);
+        throw new Error(t(language, "wordAlreadyInCards"));
+      }
+
       const match = enriched?.examples.find((item) => item.english === sentence.trim());
       const rawExample = sentence.trim();
       const rawExampleTr = match?.turkish || "";
@@ -377,21 +411,17 @@ export function NewCardForm() {
         example: safeExample.english || null,
         example_translation: safeExample.turkish || null,
       });
-      let imageUrl: string | null = null;
       const imageMeaning =
         translation.trim()
         || enriched?.translation?.trim()
         || enriched?.definitionTurkish?.trim()
         || enriched?.definition?.trim()
         || "";
-      // Prefer AI scene; else gloss/meaning is enough (KU "mışk" → fare/mouse illustration).
+      // Sync URL only — never block save on image generation.
+      let imageUrl: string | null = null;
       if (trimmed && !isLongPhrase(trimmed) && (enriched?.imageScene || imageMeaning)) {
-        imageUrl = await resolveCardImage(
-          trimmed,
-          enriched?.imageScene || undefined,
-          imageMeaning,
-        );
-        if (imageUrl === GENERIC_CARD_IMAGE) imageUrl = null;
+        const url = cardImageUrl(trimmed, 512, enriched?.imageScene || undefined, imageMeaning);
+        imageUrl = url === GENERIC_CARD_IMAGE ? null : url;
       }
       const studyLanguage = (targetLanguage || "en").toLowerCase();
       const cardPayload = {
@@ -458,10 +488,10 @@ export function NewCardForm() {
         usage_note: `${enriched?.usageNote || ""}\n${enriched?.usageNoteTurkish || ""}`.trim() || null,
         progress: { state: "NEW", review_box: 0, due_at: null },
       };
+      // Seed caches first so /learn paints the card instantly — then navigate (toast rides along).
       seedAfterSave(learnCard, studyLanguage);
-      flash(t(language, "saved"));
-      // replace so Close → home (not back to the empty new-card form).
       router.replace(`/learn?card=${encodeURIComponent(card.id)}`);
+      flash(t(language, "saved"));
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Kart oluşturulamadı.");
       setSaving(false);

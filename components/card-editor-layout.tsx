@@ -6,8 +6,9 @@ import { SpeakButton } from "@/components/speak-button";
 import { LanguageFlag } from "@/components/language-flag";
 import { CardFaceIcon } from "@/components/card-face-icon";
 import { useLanguage, type AppLanguage } from "@/components/language-provider";
-import { t } from "@/lib/i18n";
+import { t, type UiLanguage } from "@/lib/i18n";
 import { APP_LANGUAGE_LABELS } from "@/lib/language-labels";
+import { isUiLanguage } from "@/lib/language-boot";
 import { prefetchSpeechQueue } from "@/lib/speech";
 import { appLangToSpeechLang } from "@/lib/speech-lang";
 import { readLearnOptions } from "@/lib/learn-options";
@@ -144,20 +145,23 @@ export function CardEditorLayout({
   }
 
   const titleWord = target.trim() || "…";
-  const meaningTitle = t(language, "meaningOfWord").replaceAll("{w}", titleWord);
-  const meaningLabel = t(language, "meaningColon");
-  const synonymsLabel = t(language, "synonymsColon");
-  const howToUseTitle = t(language, "howToUseWord").replaceAll("{w}", titleWord);
-  const examplesTitle = t(language, "examplesOfUsage");
-  const featuresTitle = t(language, "features");
-  const typeLabel = t(language, "typeColon");
-  const usageLabel = t(language, "commonUsageColon");
-  const phoneticLabel = t(language, "pronunciationColon");
   // meaningTr = native-language explanation; meaningEn = study/target-language explanation.
   const meaningBody = pane === "native" ? (meaningTr || meaningEn) : (meaningEn || meaningTr);
   const commonUse = pane === "native" ? (commonUseTr || commonUseEn) : (commonUseEn || commonUseTr);
   const nativeCode = (nativeLanguage || "tr") as AppLanguage;
   const studyCode = (targetLanguage || "en") as AppLanguage;
+  // Dictionary chrome follows the selected pane (TR info → Turkish labels, EN → English), not UI lang.
+  const paneLangRaw = pane === "native" ? nativeCode : studyCode;
+  const dictLang: UiLanguage = isUiLanguage(paneLangRaw) ? paneLangRaw : language;
+  const meaningTitle = t(dictLang, "meaningOfWord").replaceAll("{w}", titleWord);
+  const meaningLabel = t(dictLang, "meaningColon");
+  const synonymsLabel = t(dictLang, "synonymsColon");
+  const howToUseTitle = t(dictLang, "howToUseWord").replaceAll("{w}", titleWord);
+  const examplesTitle = t(dictLang, "examplesOfUsage");
+  const featuresTitle = t(dictLang, "features");
+  const typeLabel = t(dictLang, "typeColon");
+  const usageLabel = t(dictLang, "commonUsageColon");
+  const phoneticLabel = t(dictLang, "pronunciationColon");
   const visibleSynonyms = synonyms.filter(Boolean).slice(0, 8);
   const visibleExamples = dictionaryExamples.filter((item) => item.english).slice(0, 3);
   const examplePrefetchKey = visibleExamples.map((item) => item.english).join("\n");
@@ -411,7 +415,7 @@ export function CardEditorLayout({
           </ul>
 
           <p className="mt-5 text-center text-[11px] text-[#B0B8C1]">
-            {t(language, "aiDictionaryDetails")}
+            {t(dictLang, "aiDictionaryDetails")}
           </p>
         </section>
       )}

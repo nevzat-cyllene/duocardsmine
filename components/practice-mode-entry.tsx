@@ -29,15 +29,20 @@ function PracticeSkeleton() {
   );
 }
 
-/** Instant paint from cache (seeded on home/practice), then soft-refresh from API. */
+/** Instant paint from cache (seeded on home/practice/games), then soft-refresh from API. */
 export function PracticeModeEntry({ mode }: { mode: string }) {
-  const [cards, setCards] = useState<PracticeCard[] | null>(() => readPracticeCacheSync());
-  const [settled, setSettled] = useState(false);
+  const [cards, setCards] = useState<PracticeCard[] | null>(() => {
+    return readPracticeCacheSync() || readPracticeCache();
+  });
+  const [settled, setSettled] = useState(() => Boolean(readPracticeCacheSync()?.length || readPracticeCache()?.length));
 
   useEffect(() => {
-    if (!readPracticeCacheSync()) {
-      const stored = readPracticeCache();
-      if (stored) setCards(stored);
+    if (!cards?.length) {
+      const stored = readPracticeCacheSync() || readPracticeCache();
+      if (stored?.length) {
+        setCards(stored);
+        setSettled(true);
+      }
     }
     let cancelled = false;
     void (async () => {
@@ -48,7 +53,7 @@ export function PracticeModeEntry({ mode }: { mode: string }) {
         if (cancelled) return;
         const next = data.cards || [];
         writePracticeCache(next);
-        // Only swap if empty → filled. Avoid remounting Match mid-round.
+        // Only swap if empty → filled. Avoid remounting Match/Fill mid-round.
         setCards((prev) => (prev && prev.length > 0 ? prev : next));
       } catch {
         /* keep cache */
@@ -62,10 +67,10 @@ export function PracticeModeEntry({ mode }: { mode: string }) {
     };
   }, []);
 
-  if (!cards) {
-    if (!settled) return <PracticeSkeleton />;
-    return <PracticeMode mode={mode} cards={[]} />;
+  // Cache hit → never show skeleton (paint Fill/Match immediately).
+  if (cards?.length) {
+    return <PracticeMode mode={mode} cards={cards} />;
   }
-
-  return <PracticeMode mode={mode} cards={cards} />;
+  if (!settled) return <PracticeSkeleton />;
+  return <PracticeMode mode={mode} cards={cards || []} />;
 }

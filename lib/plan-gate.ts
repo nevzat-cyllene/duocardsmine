@@ -22,10 +22,12 @@ export async function loadUserPlan(
 }
 
 export async function loadToLearnCount(supabase: SupabaseClient, userId: string) {
+  // Only NEW/LEARNING can sit in To Learn — skip LEARNED/KNOWN rows for a faster gate.
   const { data } = await supabase
     .from("card_progress")
     .select("state,review_box,due_at")
-    .eq("user_id", userId);
+    .eq("user_id", userId)
+    .or("state.eq.NEW,state.eq.LEARNING,state.is.null");
   return countToLearn(data || []);
 }
 
@@ -37,6 +39,8 @@ export async function assertCanAddCard(
   lang: UiLanguage,
 ) {
   const plan = await loadUserPlan(supabase, userId, email);
+  // Premium never hits the free To Learn cap — skip the progress scan.
+  if (plan === "PREMIUM") return { plan, toLearn: 0 };
   const toLearn = await loadToLearnCount(supabase, userId);
   const gate = canAddCard(plan, toLearn);
   if (!gate.ok) {

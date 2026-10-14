@@ -91,7 +91,10 @@ export async function lookupTranslation(
   const primary = await translateWithMyMemory(trimmed, fromLang, toLang, options?.email);
   if (primary.ok) return { translation: primary.translation, via: "mymemory" };
 
-  const needsGroq = allowGroq && (fromLang === "ku" || toLang === "ku" || primary.code === "QUOTA");
+  // Groq when MyMemory misses (EMPTY) or is rate-limited — KU especially, but any pair.
+  const needsGroq =
+    allowGroq
+    && (fromLang === "ku" || toLang === "ku" || primary.code === "QUOTA" || primary.code === "EMPTY");
   if (needsGroq) {
     try {
       const fallback = await translateWithGroq(trimmed, fromLang, toLang);
