@@ -6,7 +6,9 @@ import { ArrowLeft, Info, Languages, Mic, Send, Settings } from "lucide-react";
 import { MammothAvatar } from "@/components/mammoth-avatar";
 import { SpeakButton } from "@/components/speak-button";
 import { useLanguage } from "@/components/language-provider";
+import { writeFocusCard } from "@/lib/focus-card";
 import { t } from "@/lib/i18n";
+import type { LearnCard } from "@/lib/learn-types";
 
 type Bubble = {
   id: string;
@@ -16,8 +18,10 @@ type Bubble = {
   showTranslation?: boolean;
 };
 
+type ChatIntent = "synonyms" | "meaning" | "examples" | "origin" | "teach" | "free";
+
 type Suggestion = {
-  id: string;
+  id: ChatIntent;
   en: string;
   tr: string;
   prompt: string;
@@ -40,13 +44,19 @@ const SUGGESTIONS: Suggestion[] = [
     id: "examples",
     en: "Write down examples of usage",
     tr: "Kullanım örneklerini yaz",
-    prompt: "Write 3 natural English example sentences using this card word, each with a Turkish translation.",
+    prompt: "Write 3 natural example sentences using this card word, each with a short translation.",
   },
   {
     id: "origin",
     en: "What is the word's origin?",
     tr: "Kelimenin kökeni nedir?",
     prompt: "Explain the word's origin / etymology briefly if known; if unsure, say so and give related word-family notes instead.",
+  },
+  {
+    id: "teach",
+    en: "Teach me something about it",
+    tr: "Bu kelime hakkında bir şey öğret",
+    prompt: "Teach me one useful, memorable tip about this word — collocation, register, or a common mistake to avoid.",
   },
 ];
 
@@ -75,13 +85,18 @@ export function CardInfoChat({
   cardId,
   target,
   translation,
+  learnCard,
+  onClose,
 }: {
   cardId: string;
   target: string;
   translation: string | null;
+  /** When opened from learn overlay, closing is instant (no route). */
+  learnCard?: LearnCard | null;
+  onClose?: () => void;
 }) {
   const router = useRouter();
-  const { language } = useLanguage();
+  const { language, targetLanguage } = useLanguage();
   const endRef = useRef<HTMLDivElement | null>(null);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
@@ -113,22 +128,54 @@ export function CardInfoChat({
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [bubbles.length, loading, suggestionsVisible]);
 
-  async function ask(message: string, options?: { display?: string }) {
+  function leave() {
+    if (onClose) {
+      onClose();
+      return;
+    }
+    // Deep-link /cards/[id]: seed focus so /learn paints the same card instantly.
+    if (learnCard?.id) writeFocusCard(learnCard);
+    else {
+      writeFocusCard({
+        id: cardId,
+        target,
+        translation,
+        definition: null,
+        example: null,
+        example_translation: null,
+        phonetic: null,
+        image_url: null,
+        synonyms: null,
+        usage_note: null,
+        progress: { state: "NEW", review_box: 0, due_at: null },
+      });
+    }
+    router.replace(`/learn?card=${encodeURIComponent(cardId)}`);
+  }
+
+  async function ask(message: string, options?: { display?: string; intent?: ChatIntent }) {
     const clean = message.trim();
     if (!clean || loading) return;
     setSuggestionsVisible(false);
     const shown = (options?.display || clean).trim();
+    const intent = options?.intent || "free";
     setBubbles((items) => [...items, { id: `u-${Date.now()}`, role: "user", text: shown }]);
     setLoading(true);
     try {
       const response = await fetch("/api/ai/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ cardId, message: clean }),
+        body: JSON.stringify({
+          cardId,
+          message: clean,
+          intent,
+          targetLanguage: targetLanguage || "en",
+        }),
       });
       const data = (await response.json()) as { reply?: string; error?: string };
       if (!response.ok) throw new Error(data.error || "AI yanıt veremedi.");
-      const reply = data.reply || "Bu kelimeyi birlikte inceleyelim.";
+      const reply = String(data.reply || "").trim();
+      if (!reply) throw new Error(t(language, "aiNoAnswer"));
       const tr = await translateToTr(reply);
       setBubbles((items) => [
         ...items,
@@ -153,14 +200,14 @@ export function CardInfoChat({
     event.preventDefault();
     const value = input;
     setInput("");
-    void ask(value);
+    void ask(value, { intent: "free" });
   }
 
   function startVoice() {
     if (input.trim()) {
       const value = input;
       setInput("");
-      void ask(value);
+      void ask(value, { intent: "free" });
       return;
     }
     const SpeechRecognition =
@@ -173,7 +220,7 @@ export function CardInfoChat({
             .webkitSpeechRecognition
         : undefined;
     if (!SpeechRecognition) {
-      void ask("Explain this card briefly.");
+      void ask("Explain this card briefly.", { intent: "meaning", display: "Explain meaning" });
       return;
     }
     const recognition = new SpeechRecognition();
@@ -184,7 +231,7 @@ export function CardInfoChat({
     recognition.onresult = (event: SpeechRecognitionEvent) => {
       const transcript = event.results[0]?.[0]?.transcript || "";
       setListening(false);
-      if (transcript) void ask(transcript);
+      if (transcript) void ask(transcript, { intent: "free" });
     };
     recognition.onerror = () => setListening(false);
     recognition.onend = () => setListening(false);
@@ -197,7 +244,7 @@ export function CardInfoChat({
         <button
           type="button"
           aria-label="Geri"
-          onClick={() => router.back()}
+          onClick={leave}
           className="flex h-10 w-10 items-center justify-start text-[#555]"
         >
           <ArrowLeft size={22} />
@@ -226,7 +273,7 @@ export function CardInfoChat({
               <MammothAvatar size={40} />
               <div className="min-w-0 max-w-[82%] overflow-hidden rounded-[18px] bg-white shadow-[0_2px_10px_rgba(38,50,56,0.08)]">
                 <div className="px-3.5 py-3">
-                  <p className="prose-sentence text-[15px] leading-6 text-[#333]">
+                  <p className="prose-sentence whitespace-pre-wrap text-[15px] leading-6 text-[#333]">
                     {renderBubbleText(bubble.text)}
                   </p>
                   <div className="mt-2.5 flex items-center gap-3 text-[#64B5F6]">
@@ -271,18 +318,20 @@ export function CardInfoChat({
         ) : null}
 
         {suggestionsVisible && !loading ? (
-          <div className="grid grid-cols-2 gap-2 pt-1">
-            {SUGGESTIONS.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => void ask(item.prompt, { display: item.en })}
-                className="rounded-[14px] border border-[#E2E8F0] bg-white px-3 py-3 text-left shadow-sm transition active:scale-[.98]"
-              >
-                <p className="text-[13px] font-medium leading-snug text-[#333]">{item.en}</p>
-                <p className="mt-1 text-[11px] leading-snug text-[#9AA3AD]">{item.tr}</p>
-              </button>
-            ))}
+          <div className="-mx-3 overflow-x-auto px-3 pb-1 pt-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <div className="flex w-max snap-x snap-mandatory gap-2">
+              {SUGGESTIONS.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => void ask(item.prompt, { display: item.en, intent: item.id })}
+                  className="w-[min(58vw,210px)] shrink-0 snap-start rounded-[14px] border border-[#E2E8F0] bg-white px-3 py-3 text-left shadow-sm transition active:scale-[.98]"
+                >
+                  <p className="text-[13px] font-medium leading-snug text-[#333]">{item.en}</p>
+                  <p className="mt-1 text-[11px] leading-snug text-[#9AA3AD]">{item.tr}</p>
+                </button>
+              ))}
+            </div>
           </div>
         ) : null}
 

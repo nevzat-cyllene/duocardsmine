@@ -30,6 +30,7 @@ import {
   WordDetailModal,
   type EnrichedPayload,
 } from "@/components/word-detail-modal";
+import { CardInfoChat } from "@/components/card-info-chat";
 import { LearnOptionsModal } from "@/components/learn-options-modal";
 import { PronunciationResult } from "@/components/pronunciation-result";
 import { StreakFlameBadge } from "@/components/streak-flame-badge";
@@ -193,6 +194,7 @@ export function LearningSession({
   const [message, setMessage] = useState("");
   const [showExampleTranslation, setShowExampleTranslation] = useState(false);
   const [detailOpen, setDetailOpen] = useState(false);
+  const [infoOpen, setInfoOpen] = useState(false);
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [undoStack, setUndoStack] = useState<UndoEntry[]>([]);
   const [todayFires, setTodayFires] = useState(initialStreak.todayFires);
@@ -654,6 +656,7 @@ export function LearningSession({
     setDragX(0);
     setExiting(null);
     setDetailOpen(false);
+    setInfoOpen(false);
     setShowExampleTranslation(false);
 
     try {
@@ -993,6 +996,7 @@ export function LearningSession({
                   onTranslation={() => {
                     void toggleExampleTranslation();
                   }}
+                  onInfo={() => setInfoOpen(true)}
                 />
               </div>
             </div>
@@ -1081,6 +1085,15 @@ export function LearningSession({
           setDictByTarget((current) => ({ ...current, [target]: data }));
         }}
       />
+      {infoOpen && card ? (
+        <CardInfoChat
+          cardId={card.id}
+          target={card.target}
+          translation={card.translation}
+          learnCard={card}
+          onClose={() => setInfoOpen(false)}
+        />
+      ) : null}
       <LearnOptionsModal
         open={optionsOpen}
         onClose={() => setOptionsOpen(false)}
@@ -1160,11 +1173,13 @@ function CardIcons({
   translating,
   onDefinition,
   onTranslation,
+  onInfo,
 }: {
   cardId: string;
   translating?: boolean;
   onDefinition: () => void;
   onTranslation: () => void;
+  onInfo: () => void;
 }) {
   function stop(event: SyntheticEvent) {
     event.stopPropagation();
@@ -1209,16 +1224,18 @@ function CardIcons({
           <Languages size={20} strokeWidth={1.7} />
         )}
       </button>
-      <Link
-        href={`/cards/${cardId}`}
-        prefetch
+      <button
+        type="button"
         aria-label="Yorum"
         onPointerDown={stop}
-        onClick={stop}
+        onClick={(event) => {
+          stop(event);
+          onInfo();
+        }}
         className="flex h-10 w-10 items-center justify-center transition active:scale-85"
       >
         <MessageCircleMore size={20} strokeWidth={1.7} />
-      </Link>
+      </button>
       <Link
         href={`/cards/${cardId}/edit`}
         aria-label="Düzenle"
