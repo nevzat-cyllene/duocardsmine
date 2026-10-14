@@ -15,12 +15,13 @@ import { t } from "@/lib/i18n";
 function HomeBrandedFallback() {
   const { language } = useLanguage();
   return (
-    <div className="flex min-h-[70vh] flex-col items-center justify-center gap-3 bg-[#F5F7FA] px-6">
-      <AppWordmark />
-      {/* Optical center under wordmark — only the loading line moves, logo untouched */}
-      <p className="m-0 text-center text-sm text-muted" style={{ letterSpacing: "0.04em", paddingInlineStart: "0.04em" }}>
-        {t(language, "loading")}
-      </p>
+    <div className="flex min-h-[70vh] flex-col items-center justify-center bg-[#F5F7FA] px-6">
+      <div className="flex flex-col items-center text-center">
+        <AppWordmark className="justify-center" />
+        <p className="m-0 mt-3 w-full text-center text-sm leading-none text-muted">
+          {t(language, "loading")}
+        </p>
+      </div>
     </div>
   );
 }
