@@ -1,6 +1,6 @@
 /* Stamped at build — bytes change every deploy. */
-/* build:local-1791947908734 */
-const BUILD_ID = "local-1791947908734";
+/* build:local-1791949546005 */
+const BUILD_ID = "local-1791949546005";
 const CACHE_NAME = "cyllenecards-shell-" + BUILD_ID;
 
 const PRECACHE = [
@@ -55,30 +55,18 @@ self.addEventListener("fetch", (event) => {
   }
 
   // HTML: always network. respondWith keeps BIP installable; no HTML cache = no stuck shell.
-  // Retry briefly — SW claim / tab resume often aborts the first navigate once.
+  // Promise must NEVER reject — a rejected respondWith becomes Chrome "This site can't be reached".
   if (event.request.mode === "navigate") {
-    const reqUrl = event.request.url;
     const navOpts = { cache: "no-store", credentials: "same-origin", redirect: "follow" };
+    const holding = () =>
+      new Response(
+        `<!doctype html><html lang="tr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Bağlanıyor…</title><style>body{margin:0;min-height:100dvh;display:grid;place-items:center;background:#F5F7FA;color:#607080;font:500 15px system-ui,sans-serif;text-align:center;padding:1.5rem}</style><body><p>Bağlantı kuruluyor…</p><p style="font-size:13px;opacity:.75;margin-top:.5rem">Çevrimiçi olunca otomatik yenilenecek.</p><script>window.addEventListener("online",function(){location.reload();});</script></body></html>`,
+        { status: 503, headers: { "Content-Type": "text/html; charset=utf-8" } },
+      );
     event.respondWith(
-      (async () => {
-        for (let attempt = 0; attempt < 3; attempt++) {
-          try {
-            return await fetch(reqUrl, navOpts);
-          } catch {
-            if (attempt < 2) {
-              await new Promise((resolve) => setTimeout(resolve, 220 * (attempt + 1)));
-            }
-          }
-        }
-        // Soft holding page — auto-retry instead of a dead "Offline" screen.
-        return new Response(
-          `<!doctype html><html lang="tr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Bağlanıyor…</title><style>body{margin:0;min-height:100dvh;display:grid;place-items:center;background:#F5F7FA;color:#607080;font:500 15px system-ui,sans-serif;text-align:center;padding:1.5rem}</style><body><p id="m">Bağlantı kuruluyor…</p><script>(function(){var n=0;function go(){n++;if(n>5){var el=document.getElementById("m");if(el)el.textContent="Çevrimiçi olunca yenilenecek.";return;}location.reload();}window.addEventListener("online",go);setTimeout(go,700);setTimeout(go,2000);})();</script></body></html>`,
-          {
-            status: 503,
-            headers: { "Content-Type": "text/html; charset=utf-8" },
-          },
-        );
-      })(),
+      fetch(event.request, navOpts)
+        .catch(() => fetch(event.request.url, navOpts))
+        .catch(() => holding()),
     );
     return;
   }
@@ -106,7 +94,9 @@ self.addEventListener("fetch", (event) => {
           }
           return response;
         })
-        .catch(() => caches.match(event.request).then((cached) => cached || Response.error())),
+        .catch(() =>
+          caches.match(event.request).then((cached) => cached || new Response("", { status: 504 })),
+        ),
     );
   }
 });

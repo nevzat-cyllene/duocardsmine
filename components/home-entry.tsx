@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { AppWordmark } from "@/components/app-logo";
 import { AutoImportDuo } from "@/components/auto-import-duo";
 import { DashboardView } from "@/components/dashboard-view";
 import { LearnQueuePrefetch } from "@/components/learn-queue-prefetch";
@@ -14,25 +15,12 @@ import { t } from "@/lib/i18n";
 function HomeBrandedFallback() {
   const { language } = useLanguage();
   return (
-    <div className="flex min-h-[70vh] flex-col items-center justify-center bg-[#F5F7FA] px-6">
-      <div className="flex w-[min(72vw,240px)] flex-col items-center gap-[1.15rem] text-center">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src="/brand/cyllene-tech-wordmark.svg"
-          alt="Cyllene Tech"
-          width={240}
-          height={110}
-          decoding="async"
-          className="h-auto w-full max-w-[240px] object-contain"
-          style={{ aspectRatio: "1000 / 456" }}
-        />
-        <p
-          className="m-0 w-full text-center text-[0.8125rem] font-medium uppercase text-[#8B95A1]"
-          style={{ letterSpacing: "0.12em", paddingInlineStart: "0.12em" }}
-        >
-          {t(language, "loading")}
-        </p>
-      </div>
+    <div className="flex min-h-[70vh] flex-col items-center justify-center gap-3 bg-[#F5F7FA] px-6">
+      <AppWordmark />
+      {/* Optical center under wordmark — only the loading line moves, logo untouched */}
+      <p className="m-0 text-center text-sm text-muted" style={{ letterSpacing: "0.04em", paddingInlineStart: "0.04em" }}>
+        {t(language, "loading")}
+      </p>
     </div>
   );
 }
