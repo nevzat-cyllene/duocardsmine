@@ -1,3 +1,4 @@
+import { readClientDict } from "@/lib/card-dictionary";
 import { softShuffle } from "@/lib/practice-priority";
 import type { PracticeCard } from "@/lib/practice-types";
 
@@ -18,7 +19,13 @@ export type LinkPuzzle = {
   tiles: LinkTile[];
   answerNorm: string;
   displaySentence: string;
+  /** Turkish example sentence — never the single-word gloss. */
   clue: string;
+};
+
+export type LinkLangOpts = {
+  nativeLanguage?: string | null;
+  targetLanguage?: string | null;
 };
 
 const TOKEN_RE = /[^\s]+/gu;
@@ -27,9 +34,22 @@ export function normalizeLinkAnswer(value: string) {
   return value.trim().toLocaleLowerCase().replace(/\s+/g, " ");
 }
 
+/**
+ * Proper sentence for the rail: First capital + trailing . ! ? …
+ * (keeps existing terminal punctuation).
+ */
+export function formatLinkSentence(raw: string) {
+  let text = raw.trim().replace(/\s+/g, " ");
+  if (!text) return "";
+  const first = text.charAt(0);
+  text = first.toLocaleUpperCase("en-US") + text.slice(1);
+  if (!/[.!?…]$/u.test(text)) text += ".";
+  return text;
+}
+
 /** Split example into word tokens (punctuation stays attached to words). */
 export function tokenizeLinkExample(example: string): string[] {
-  const text = example.trim().replace(/\s+/g, " ");
+  const text = formatLinkSentence(example);
   if (!text) return [];
   return text.match(TOKEN_RE) || [];
 }
@@ -44,23 +64,64 @@ export function isLinkEligibleExample(example: string) {
   return unique.size >= 2;
 }
 
-export function isLinkEligibleCard(card: PracticeCard) {
-  const example = (card.example || "").trim();
-  if (!isLinkEligibleExample(example)) return false;
-  const clue = (card.example_translation || card.translation || "").trim();
-  return Boolean(clue);
+type ExamplePair = { english: string; turkish: string };
+
+/**
+ * Prefer dictionary enrich examples (up to 3) with Turkish lines;
+ * fall back to the card's saved example + example_translation.
+ * Never use the single-word gloss as the Turkish clue.
+ */
+export function collectLinkExamplePairs(
+  card: PracticeCard,
+  opts: LinkLangOpts = {},
+): ExamplePair[] {
+  const pairs: ExamplePair[] = [];
+  const seen = new Set<string>();
+
+  const push = (englishRaw: string, turkishRaw: string) => {
+    const english = formatLinkSentence(englishRaw);
+    const turkish = turkishRaw.trim().replace(/\s+/g, " ");
+    if (!english || !turkish) return;
+    if (!isLinkEligibleExample(english)) return;
+    const key = normalizeLinkAnswer(english);
+    if (seen.has(key)) return;
+    seen.add(key);
+    pairs.push({ english, turkish });
+  };
+
+  const native = (opts.nativeLanguage || "tr").toLowerCase();
+  const study = (opts.targetLanguage || "en").toLowerCase();
+  if (typeof window !== "undefined" && card.target) {
+    const dict = readClientDict(card.target, native, study);
+    for (const ex of dict?.examples || []) {
+      push(String(ex.english || ""), String(ex.turkish || ""));
+    }
+  }
+
+  push(card.example || "", card.example_translation || "");
+  return pairs;
 }
 
-export function linkClueForCard(card: PracticeCard) {
-  return (card.example_translation || card.translation || "").trim();
+export function pickLinkExamplePair(
+  card: PracticeCard,
+  opts: LinkLangOpts = {},
+): ExamplePair | null {
+  const pairs = collectLinkExamplePairs(card, opts);
+  if (!pairs.length) return null;
+  return pairs[Math.floor(Math.random() * pairs.length)] || null;
+}
+
+export function isLinkEligibleCard(card: PracticeCard, opts: LinkLangOpts = {}) {
+  return Boolean(pickLinkExamplePair(card, opts));
 }
 
 /**
- * Build scrambled word tiles for one example sentence.
- * Ensures shuffle differs from the correct order when possible.
+ * Build scrambled word tiles for one dictionary-style example sentence.
+ * Clue = Turkish example (not the headword gloss).
  */
-export function buildLinkPuzzle(card: PracticeCard): LinkPuzzle {
-  const displaySentence = (card.example || "").trim().replace(/\s+/g, " ");
+export function buildLinkPuzzle(card: PracticeCard, opts: LinkLangOpts = {}): LinkPuzzle {
+  const pair = pickLinkExamplePair(card, opts);
+  const displaySentence = pair?.english || formatLinkSentence(card.example || "");
   const tokens = tokenizeLinkExample(displaySentence);
   const answerNorm = normalizeLinkAnswer(tokens.join(" "));
   const ordered: LinkTile[] = tokens.map((text, order) => ({
@@ -85,7 +146,7 @@ export function buildLinkPuzzle(card: PracticeCard): LinkPuzzle {
     tiles,
     answerNorm,
     displaySentence,
-    clue: linkClueForCard(card),
+    clue: (pair?.turkish || "").trim(),
   };
 }
 

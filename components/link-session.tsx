@@ -50,8 +50,12 @@ type RoundItem = {
   puzzle: LinkPuzzle;
 };
 
-function pickPool(cards: PracticeCard[], excludeIds: string[] = []) {
-  const eligible = cards.filter(isLinkEligibleCard);
+function pickPool(
+  cards: PracticeCard[],
+  lang: { nativeLanguage?: string | null; targetLanguage?: string | null },
+  excludeIds: string[] = [],
+) {
+  const eligible = cards.filter((card) => isLinkEligibleCard(card, lang));
   return pickPracticeSet(eligible, LINK_ROUND_SIZE, {
     excludeIds,
     requireTranslation: false,
@@ -59,10 +63,13 @@ function pickPool(cards: PracticeCard[], excludeIds: string[] = []) {
   });
 }
 
-function buildRound(pool: PracticeCard[]): RoundItem[] {
+function buildRound(
+  pool: PracticeCard[],
+  lang: { nativeLanguage?: string | null; targetLanguage?: string | null },
+): RoundItem[] {
   return pool.map((card) => ({
     card,
-    puzzle: buildLinkPuzzle(card),
+    puzzle: buildLinkPuzzle(card, lang),
   }));
 }
 
@@ -153,7 +160,11 @@ function playWin() {
 }
 
 export function LinkSession({ cards }: { cards: PracticeCard[] }) {
-  const { language, targetLanguage } = useLanguage();
+  const { language, nativeLanguage, targetLanguage } = useLanguage();
+  const langOpts = useMemo(
+    () => ({ nativeLanguage, targetLanguage }),
+    [nativeLanguage, targetLanguage],
+  );
   const previousIds = useRef<string[]>([]);
   const cardsRef = useRef(cards);
   cardsRef.current = cards;
@@ -163,7 +174,12 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
   const recordedRef = useRef(false);
   const revealTimers = useRef<number[]>([]);
 
-  const initial = useMemo(() => buildRound(pickPool(cards)), []);
+  const initial = useMemo(
+    () => buildRound(pickPool(cards, langOpts), langOpts),
+    // First paint only — later rounds use startFresh with current langOpts.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
   const [round, setRound] = useState<RoundItem[]>(initial);
   const [index, setIndex] = useState(0);
   const [placements, setPlacements] = useState<(LinkTile | null)[]>(() =>
@@ -263,7 +279,9 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
   }, [done, total, solvedCount]);
 
   function restart() {
-    applyRound(buildRound(pickPool(cardsRef.current, previousIds.current)));
+    applyRound(
+      buildRound(pickPool(cardsRef.current, langOpts, previousIds.current), langOpts),
+    );
   }
 
   function placeTile(tile: LinkTile) {

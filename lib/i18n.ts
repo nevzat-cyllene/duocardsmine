@@ -2505,12 +2505,12 @@ const messages = {
     fr: "Reconstruis la phrase d'exemple avec des mots mélangés",
   },
   linkClue: {
-    tr: "Anlam",
-    en: "Meaning",
-    ku: "Wate",
-    es: "Significado",
-    de: "Bedeutung",
-    fr: "Sens",
+    tr: "Türkçe cümle",
+    en: "Turkish sentence",
+    ku: "Hevoka tirkî",
+    es: "Frase en turco",
+    de: "Türkischer Satz",
+    fr: "Phrase en turc",
   },
   linkHint: { tr: "İpucu", en: "Hint", ku: "Serişte", es: "Pista", de: "Hinweis", fr: "Indice" },
   linkWrong: {
