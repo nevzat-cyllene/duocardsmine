@@ -6,7 +6,7 @@ import { CardEditorLayout } from "@/components/card-editor-layout";
 import { useCardImage } from "@/components/use-card-image";
 import { useLanguage, type AppLanguage } from "@/components/language-provider";
 import { GENERIC_CARD_IMAGE, isAiIllustration, isGenericCardImage, isJunkImage, isLongPhrase, resolveCardImage } from "@/lib/card-image";
-import { clearLearnCache } from "@/lib/learn-cache";
+import { notifyCardUpdated } from "@/lib/learn-cache";
 import { t } from "@/lib/i18n";
 import { appLanguageLabel } from "@/lib/language-labels";
 import type { EnrichedWord } from "@/lib/ai/schemas";
@@ -176,7 +176,21 @@ export function EditCardForm({ card }: { card: Card }) {
       setSaving(false);
       return;
     }
-    clearLearnCache();
+    // Keep-alive /learn still holds the old card in memory — patch it before going back.
+    notifyCardUpdated({
+      id: card.id,
+      target: payload.target.trim(),
+      translation: payload.translation?.trim() || null,
+      definition: payload.definition?.trim() || null,
+      example: payload.example?.trim() || null,
+      example_translation: payload.example_translation?.trim() || null,
+      phonetic: typeof payload.phonetic === "string" ? payload.phonetic : undefined,
+      image_url: payload.image_url ?? null,
+      synonyms: enriched?.synonyms?.length ? enriched.synonyms : undefined,
+      usage_note: enriched?.usageNote
+        ? [enriched.usageNote, enriched.usageNoteTurkish].filter(Boolean).join("\n") || null
+        : undefined,
+    });
     // `/cards/[id]` is the INFO chat — never send users there after edit.
     // Return to the previous screen (learn card / library) where they tapped edit.
     if (typeof window !== "undefined" && window.history.length > 1) {

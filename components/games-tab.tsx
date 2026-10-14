@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Link2, Shuffle, Type } from "lucide-react";
+import { ListOrdered, Shuffle, Type } from "lucide-react";
 import { useLanguage } from "@/components/language-provider";
 import { readFillStats, type FillStats } from "@/lib/fill-stats";
 import { readLinkStats, type LinkStats } from "@/lib/link-stats";
@@ -15,10 +15,16 @@ import {
 import type { PracticeCard } from "@/lib/practice-types";
 import { t, type MessageKey } from "@/lib/i18n";
 
-const modes: Array<{ title: string; blurbKey: MessageKey; icon: typeof Shuffle }> = [
-  { title: "MATCH", blurbKey: "practiceMatch", icon: Shuffle },
-  { title: "FILL", blurbKey: "practiceFill", icon: Type },
-  { title: "LINK", blurbKey: "practiceLink", icon: Link2 },
+const modes: Array<{
+  title: string;
+  href: string;
+  blurbKey: MessageKey;
+  icon: typeof Shuffle;
+}> = [
+  { title: "MATCH", href: "/games/match", blurbKey: "practiceMatch", icon: Shuffle },
+  { title: "FILL", href: "/games/fill", blurbKey: "practiceFill", icon: Type },
+  // Route stays /games/link; brand label is ORDER (word-order scramble).
+  { title: "ORDER", href: "/games/link", blurbKey: "practiceLink", icon: ListOrdered },
 ];
 
 function warmPracticeCards() {
@@ -54,10 +60,10 @@ export function GamesTab() {
       </header>
 
       <div className="space-y-2.5">
-        {modes.map(({ title, blurbKey, icon: Icon }) => (
+        {modes.map(({ title, href, blurbKey, icon: Icon }) => (
           <Link
-            href={`/games/${title.toLowerCase()}`}
-            key={title}
+            href={href}
+            key={href}
             prefetch
             className="flex items-center gap-4 rounded-[16px] bg-white px-4 py-3.5 shadow-soft transition active:scale-[.99]"
           >
@@ -98,7 +104,7 @@ export function GamesTab() {
       {linkStats && linkStats.roundsPlayed > 0 ? (
         <div className="rounded-[16px] bg-white px-4 py-3.5 shadow-soft">
           <p className="text-[12px] font-semibold uppercase tracking-wide text-[#94A3B8]">
-            LINK · {t(language, "linkPersonalBoard")}
+            ORDER · {t(language, "linkPersonalBoard")}
           </p>
           <div className="mt-2 flex items-end justify-between gap-3">
             <div>

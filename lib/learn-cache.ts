@@ -72,6 +72,42 @@ export function updateLearnCacheQueue(queue: LearnCard[]) {
   writeLearnCache({ ...current, queue: sanitizeQueue(queue) });
 }
 
+/** Merge edited fields into a cached queue card (learn keep-alive must see saves). */
+export function patchLearnCacheCard(id: string, patch: Partial<LearnCard>) {
+  const current = memory || readLearnCache();
+  if (!current?.queue?.length) return;
+  let touched = false;
+  const queue = current.queue.map((card) => {
+    if (card.id !== id) return card;
+    touched = true;
+    const merged = { ...card, ...patch };
+    return { ...merged, ...sanitizeCardTextFields(merged) };
+  });
+  if (!touched) return;
+  writeLearnCache({ ...current, queue });
+}
+
+export type CardUpdatedDetail = {
+  id: string;
+  target?: string;
+  translation?: string | null;
+  definition?: string | null;
+  example?: string | null;
+  example_translation?: string | null;
+  phonetic?: string | null;
+  image_url?: string | null;
+  synonyms?: string[] | null;
+  usage_note?: string | null;
+};
+
+/** Patch learn cache + notify keep-alive LearningSession (and any other listeners). */
+export function notifyCardUpdated(detail: CardUpdatedDetail) {
+  if (!detail?.id) return;
+  patchLearnCacheCard(detail.id, detail);
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new CustomEvent("wordnest:card-updated", { detail }));
+}
+
 export function clearLearnCache() {
   memory = null;
   if (typeof window === "undefined") return;

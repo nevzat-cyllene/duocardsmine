@@ -14,7 +14,6 @@ import {
 } from "react";
 import {
   BookOpen,
-  Check,
   ChevronLeft,
   Keyboard,
   Languages,
@@ -64,6 +63,7 @@ import {
 import { DAILY_FIRE_GOAL, type StreakStats } from "@/lib/streak";
 import { enrichFromLearnCard, writeClientDict } from "@/lib/card-dictionary";
 import { clearLearnCache, updateLearnCacheQueue } from "@/lib/learn-cache";
+import { requeueAgainCard } from "@/lib/learn-queue";
 import type { LearnCard } from "@/lib/learn-types";
 import { clearPracticeCache } from "@/lib/practice-cache";
 import { publishProgressPatch } from "@/lib/progress-live";
@@ -200,6 +200,9 @@ export function LearningSession({
   const [infoOpen, setInfoOpen] = useState(false);
   const [infoKey, setInfoKey] = useState(0);
   const [optionsOpen, setOptionsOpen] = useState(false);
+  const [refilling, setRefilling] = useState(false);
+  const [deckExhausted, setDeckExhausted] = useState(false);
+  const seenIdsRef = useRef(new Set(initialCards.map((item) => item.id)));
 
   useEffect(() => {
     if (!shellActive && infoOpen) setInfoOpen(false);
@@ -282,7 +285,110 @@ export function LearningSession({
     setAllCards(initialCards);
     setIndex(0);
     setFlipped(false);
+    setDeckExhausted(false);
+    seenIdsRef.current = new Set(initialCards.map((item) => item.id));
   }, [initialCards]);
+
+  // Never park on "Daily done" — if this batch is empty, pull more due/new cards.
+  const refillInFlight = useRef(false);
+  useEffect(() => {
+    if (queueStartedEmpty || allCards.length > 0 || deckExhausted || refillInFlight.current) {
+      return;
+    }
+    let cancelled = false;
+    refillInFlight.current = true;
+    setRefilling(true);
+    void (async () => {
+      try {
+        const study = (targetLanguage || "en").toLowerCase();
+        const response = await fetch(
+          `/api/learn/queue?lang=${encodeURIComponent(study)}`,
+          { cache: "no-store" },
+        );
+        if (!response.ok) throw new Error("queue");
+        const fresh = (await response.json()) as {
+          queue?: Card[];
+          streakStats?: StreakStats;
+        };
+        if (cancelled) return;
+        const more = (fresh.queue || []).filter((item) => !seenIdsRef.current.has(item.id));
+        if (!more.length) {
+          setDeckExhausted(true);
+          return;
+        }
+        for (const item of more) seenIdsRef.current.add(item.id);
+        setAllCards(more);
+        if (fresh.streakStats) {
+          setTodayFires(fresh.streakStats.todayFires);
+          setStreakDays(fresh.streakStats.streakDays);
+        }
+      } catch {
+        if (!cancelled) setDeckExhausted(true);
+      } finally {
+        refillInFlight.current = false;
+        setRefilling(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+      refillInFlight.current = false;
+    };
+  }, [allCards.length, deckExhausted, queueStartedEmpty, targetLanguage]);
+
+  // Edit → Save returns via router.back() while this session stays mounted — apply patches live.
+  useEffect(() => {
+    function onCardUpdated(ev: Event) {
+      const detail = (ev as CustomEvent<{
+        id: string;
+        target?: string;
+        translation?: string | null;
+        definition?: string | null;
+        example?: string | null;
+        example_translation?: string | null;
+        phonetic?: string | null;
+        image_url?: string | null;
+        synonyms?: string[] | null;
+        usage_note?: string | null;
+      }>).detail;
+      if (!detail?.id) return;
+      setAllCards((items) => {
+        const prev = items.find((item) => item.id === detail.id);
+        if (prev && detail.target && detail.target !== prev.target) {
+          fetchedDict.current.delete(prev.target);
+          queueMicrotask(() => {
+            setDictByTarget((current) => {
+              if (!(prev.target in current)) return current;
+              const copy = { ...current };
+              delete copy[prev.target];
+              return copy;
+            });
+          });
+        }
+        return items.map((item) => {
+          if (item.id !== detail.id) return item;
+          return {
+            ...item,
+            ...(detail.target !== undefined ? { target: detail.target } : null),
+            ...(detail.translation !== undefined ? { translation: detail.translation } : null),
+            ...(detail.definition !== undefined ? { definition: detail.definition } : null),
+            ...(detail.example !== undefined ? { example: detail.example } : null),
+            ...(detail.example_translation !== undefined
+              ? { example_translation: detail.example_translation }
+              : null),
+            ...(detail.phonetic !== undefined ? { phonetic: detail.phonetic } : null),
+            ...(detail.image_url !== undefined ? { image_url: detail.image_url } : null),
+            ...(detail.synonyms !== undefined ? { synonyms: detail.synonyms } : null),
+            ...(detail.usage_note !== undefined ? { usage_note: detail.usage_note } : null),
+          };
+        });
+      });
+      setExampleTranslation("");
+      setShowExampleTranslation(false);
+      setFlipped(false);
+    }
+    window.addEventListener("wordnest:card-updated", onCardUpdated);
+    return () => window.removeEventListener("wordnest:card-updated", onCardUpdated);
+  }, []);
 
   // Keep the client cache in sync so coming back to /learn shows the true remaining queue.
   useEffect(() => {
@@ -660,7 +766,20 @@ export function LearningSession({
 
     await new Promise((resolve) => window.setTimeout(resolve, 160));
     setUndoStack((stack) => [...stack.slice(-19), { card: reviewed, result }]);
-    setAllCards((items) => items.filter((item) => item.id !== reviewedId));
+    // Left ("again"): reinsert as the ~20th upcoming card — never front of deck.
+    // Right ("correct"): drop from this session queue.
+    setAllCards((items) => {
+      const without = items.filter((item) => item.id !== reviewedId);
+      if (result !== "again") return without;
+      return requeueAgainCard(without, {
+        ...reviewed,
+        progress: {
+          state: "LEARNING",
+          review_box: 0,
+          due_at: reviewed.progress?.due_at ?? null,
+        },
+      });
+    });
     bumpFire();
     setIndex(0);
     setFlipped(false);
@@ -681,7 +800,20 @@ export function LearningSession({
         review_box,
         due_at,
       });
+      if (result === "again") {
+        setAllCards((items) =>
+          items.map((item) =>
+            item.id === reviewedId
+              ? {
+                  ...item,
+                  progress: { state, review_box, due_at },
+                }
+              : item,
+          ),
+        );
+      }
       if (
+        result === "correct" &&
         metricBucket({
           state: reviewed.progress?.state || "NEW",
           due_at: reviewed.progress?.due_at ?? null,
@@ -693,7 +825,11 @@ export function LearningSession({
       // Roll back optimistic UI so the card is not lost from the session.
       setMessage(t(language, "progressSaveFail"));
       setAllCards((items) => {
-        if (items.some((item) => item.id === reviewedId)) return items;
+        if (items.some((item) => item.id === reviewedId)) {
+          // again-path already requeued — pull it back to front so the miss isn't buried.
+          const rest = items.filter((item) => item.id !== reviewedId);
+          return [reviewed, ...rest];
+        }
         return [reviewed, ...items];
       });
       setUndoStack((stack) => {
@@ -765,21 +901,28 @@ export function LearningSession({
   }
 
   if (!card) {
-    const emptyDeck = queueStartedEmpty && allCards.length === 0;
+    // Still pulling the next batch — never flash "Daily done".
+    if (refilling || (!queueStartedEmpty && allCards.length === 0 && !deckExhausted)) {
+      return (
+        <div className="flex min-h-[70vh] flex-col items-center justify-center px-6 text-center">
+          <LoaderCircle className="animate-spin text-[#9AA3AD]" size={32} strokeWidth={1.8} />
+          <p className="mt-4 text-sm text-muted">{t(language, "loading")}</p>
+        </div>
+      );
+    }
+
+    const emptyDeck = allCards.length === 0;
+    const filteredOut = !emptyDeck && cards.length === 0;
     return (
       <div className="flex min-h-[70vh] flex-col items-center justify-center px-6 text-center">
-        <div
-          className={`flex h-20 w-20 items-center justify-center rounded-3xl ${
-            emptyDeck ? "bg-[#EEF2F6] text-[#6B7280]" : "bg-accent/10 text-accent"
-          }`}
-        >
-          {emptyDeck ? <BookOpen size={36} strokeWidth={1.7} /> : <Check size={38} />}
+        <div className="flex h-20 w-20 items-center justify-center rounded-3xl bg-[#EEF2F6] text-[#6B7280]">
+          <BookOpen size={36} strokeWidth={1.7} />
         </div>
         <h1 className="mt-6 text-2xl font-bold text-[#1A2332]">
-          {emptyDeck ? t(language, "learnQueueEmptyTitle") : t(language, "dailyDone")}
+          {t(language, "learnQueueEmptyTitle")}
         </h1>
         <p className="mt-2 max-w-xs text-muted">
-          {emptyDeck ? t(language, "learnQueueEmptyHint") : t(language, "dailyDoneHint")}
+          {t(language, "learnQueueEmptyHint")}
         </p>
         <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
           {emptyDeck ? (
@@ -790,7 +933,8 @@ export function LearningSession({
             >
               {t(language, "addWordsCta")}
             </button>
-          ) : (
+          ) : null}
+          {filteredOut ? (
             <button
               type="button"
               onClick={() => setOptionsOpen(true)}
@@ -799,7 +943,7 @@ export function LearningSession({
               <Settings size={18} className="mr-2 inline" />
               {t(language, "options")}
             </button>
-          )}
+          ) : null}
           <button type="button" onClick={goHome} className="duo-btn !mt-0 w-40">
             {t(language, "home")}
           </button>

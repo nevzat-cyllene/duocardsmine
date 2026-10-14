@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import Link from "next/link";
-import { ArrowLeft, Lightbulb, Link2, Settings } from "lucide-react";
+import { ArrowLeft, Eye, Lightbulb, ListOrdered, Settings } from "lucide-react";
 import { useLanguage } from "@/components/language-provider";
-import { t } from "@/lib/i18n";
+import { t, tFill } from "@/lib/i18n";
 import type { PracticeCard } from "@/lib/practice-types";
 import { pickPracticeSet } from "@/lib/practice-priority";
 import {
@@ -31,6 +31,8 @@ import { appLangToSpeechLang } from "@/lib/speech-lang";
 const REVEAL_MS = 2800;
 const WRONG_MS = 420;
 const HINTS_PER_SENTENCE = 1;
+/** Genre standard (Connections / language drills): 3 misses → reveal answer & move on. */
+const MAX_WRONGS_PER_SENTENCE = 3;
 
 const UI = {
   bg: "#F5F7FA",
@@ -187,19 +189,39 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
   );
   const [bank, setBank] = useState<LinkTile[]>(() => initial[0]?.puzzle.tiles ?? []);
   const [hintsLeft, setHintsLeft] = useState(HINTS_PER_SENTENCE);
+  const [wrongs, setWrongs] = useState(0);
   const [status, setStatus] = useState<"play" | "reveal" | "wrong">("play");
   const [locked, setLocked] = useState(false);
   const [solvedCount, setSolvedCount] = useState(0);
+  const [failedCount, setFailedCount] = useState(0);
+  const [finished, setFinished] = useState(false);
   const [shake, setShake] = useState(false);
   const [roundResult, setRoundResult] = useState<LinkRoundResult | null>(null);
   const [linkStats, setLinkStats] = useState<LinkStats>(() => readLinkStats());
+  const [drag, setDrag] = useState<{
+    tile: LinkTile;
+    origin: { kind: "bank" } | { kind: "slot"; index: number };
+    x: number;
+    y: number;
+    grabX: number;
+    grabY: number;
+    moved: boolean;
+  } | null>(null);
+  const [dropHover, setDropHover] = useState<number | null>(null);
+  const slotRefs = useRef<(HTMLElement | null)[]>([]);
+  const bankDropRef = useRef<HTMLDivElement | null>(null);
+  const dragLiveRef = useRef<typeof drag>(null);
+  const suppressClickRef = useRef(false);
 
   const total = round.length;
   const current = round[index];
-  const done = total > 0 && solvedCount >= total;
+  const done = finished;
   const speechLang = appLangToSpeechLang(targetLanguage);
-  const progress = total ? Math.min(1, solvedCount / total) : 0;
+  const progressed = solvedCount + failedCount;
+  const progress = total ? Math.min(1, progressed / total) : 0;
   const revealing = status === "reveal";
+  const triesLeft = Math.max(0, MAX_WRONGS_PER_SENTENCE - wrongs);
+  const canShowAnswer = wrongs > 0 || hintsLeft <= 0;
 
   function clearRevealTimers() {
     for (const id of revealTimers.current) window.clearTimeout(id);
@@ -212,6 +234,7 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
     setPlacements(emptyPlacements(item.puzzle.tokens.length));
     setBank(item.puzzle.tiles);
     setHintsLeft(HINTS_PER_SENTENCE);
+    setWrongs(0);
     setStatus("play");
     setLocked(false);
     setShake(false);
@@ -228,10 +251,52 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
     setRound(items);
     setIndex(0);
     setSolvedCount(0);
+    setFailedCount(0);
+    setFinished(false);
     loadItem(items[0]);
     const texts = items.map((r) => r.puzzle.displaySentence).filter(Boolean);
     if (texts[0]) void prefetchSpeech(texts[0], { lang: speechLang });
     if (texts.length > 1) void prefetchSpeechQueue(texts.slice(1), { lang: speechLang });
+  }
+
+  function finishSentence(success: boolean) {
+    const nextSolved = success ? solvedCount + 1 : solvedCount;
+    const nextFailed = success ? failedCount : failedCount + 1;
+    if (success) setSolvedCount(nextSolved);
+    else setFailedCount(nextFailed);
+    if (index + 1 >= total) {
+      setFinished(true);
+      setLocked(false);
+      return;
+    }
+    const nextIndex = index + 1;
+    setIndex(nextIndex);
+    loadItem(round[nextIndex]);
+  }
+
+  function revealAnswerThenAdvance() {
+    if (!current) return;
+    unlockSpeech();
+    speakText(current.puzzle.displaySentence, { lang: speechLang, force: true });
+    setLocked(true);
+    setShake(false);
+    setStatus("reveal");
+    setPlacements(
+      current.puzzle.tokens.map((text, order) => ({
+        id: `reveal-${order}`,
+        text,
+        order,
+      })),
+    );
+    setBank([]);
+    const upcoming = round[index + 1]?.puzzle.displaySentence;
+    if (upcoming) void prefetchSpeech(upcoming, { lang: speechLang });
+    clearRevealTimers();
+    revealTimers.current.push(
+      window.setTimeout(() => {
+        finishSentence(false);
+      }, REVEAL_MS),
+    );
   }
 
   useEffect(() => {
@@ -284,6 +349,17 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
     );
   }
 
+  type DragOrigin = { kind: "bank" } | { kind: "slot"; index: number };
+
+  function commitPlacements(nextPlacements: (LinkTile | null)[], nextBank: LinkTile[]) {
+    setPlacements(nextPlacements);
+    setBank(nextBank);
+    setStatus("play");
+    if (current && isLinkComplete(nextPlacements, current.puzzle.tokens.length)) {
+      checkAnswer(nextPlacements);
+    }
+  }
+
   function placeTile(tile: LinkTile) {
     if (locked || status !== "play" || !current) return;
     const slot = nextLinkSlotIndex(placements);
@@ -292,23 +368,125 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
     const nextPlacements = [...placements];
     nextPlacements[slot] = tile;
     const nextBank = bank.filter((t) => t.id !== tile.id);
-    setPlacements(nextPlacements);
-    setBank(nextBank);
-    if (isLinkComplete(nextPlacements, current.puzzle.tokens.length)) {
-      checkAnswer(nextPlacements);
+    commitPlacements(nextPlacements, nextBank);
+  }
+
+  function placeIntoSlot(slotIndex: number, tile: LinkTile, origin: DragOrigin) {
+    if (locked || status !== "play" || !current) return;
+    if (slotIndex < 0 || slotIndex >= placements.length) return;
+    if (origin.kind === "slot" && origin.index === slotIndex) return;
+
+    playSelect();
+    const nextPlacements = [...placements];
+    const displaced = nextPlacements[slotIndex];
+    nextPlacements[slotIndex] = tile;
+
+    let nextBank = bank.filter((t) => t.id !== tile.id);
+    if (origin.kind === "slot") {
+      nextPlacements[origin.index] = displaced;
+    } else if (displaced) {
+      nextBank = [...nextBank, displaced];
     }
+    commitPlacements(nextPlacements, nextBank);
+  }
+
+  function returnToBank(tile: LinkTile, origin: DragOrigin) {
+    if (locked || status !== "play") return;
+    if (origin.kind === "bank") return;
+    playSelect();
+    const nextPlacements = [...placements];
+    nextPlacements[origin.index] = null;
+    commitPlacements(nextPlacements, softShuffleBank([...bank.filter((t) => t.id !== tile.id), tile]));
   }
 
   function clearSlot(slotIndex: number) {
     if (locked || status !== "play") return;
     const tile = placements[slotIndex];
     if (!tile) return;
-    playSelect();
-    const nextPlacements = [...placements];
-    nextPlacements[slotIndex] = null;
-    setPlacements(nextPlacements);
-    setBank((prev) => softShuffleBank([...prev, tile]));
-    setStatus("play");
+    returnToBank(tile, { kind: "slot", index: slotIndex });
+  }
+
+  function hitTestSlot(clientX: number, clientY: number): number | null {
+    for (let i = 0; i < slotRefs.current.length; i += 1) {
+      const el = slotRefs.current[i];
+      if (!el) continue;
+      const r = el.getBoundingClientRect();
+      if (clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom) {
+        return i;
+      }
+    }
+    return null;
+  }
+
+  function hitTestBank(clientX: number, clientY: number) {
+    const el = bankDropRef.current;
+    if (!el) return false;
+    const r = el.getBoundingClientRect();
+    return clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom;
+  }
+
+  function beginDrag(event: ReactPointerEvent, tile: LinkTile, origin: DragOrigin) {
+    if (locked || status !== "play") return;
+    event.preventDefault();
+    (event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
+    const next = {
+      tile,
+      origin,
+      x: event.clientX,
+      y: event.clientY,
+      grabX: event.clientX,
+      grabY: event.clientY,
+      moved: false,
+    };
+    dragLiveRef.current = next;
+    setDrag(next);
+    setDropHover(null);
+  }
+
+  function moveDrag(event: ReactPointerEvent) {
+    const currentDrag = dragLiveRef.current;
+    if (!currentDrag) return;
+    const dx = event.clientX - currentDrag.grabX;
+    const dy = event.clientY - currentDrag.grabY;
+    const moved = currentDrag.moved || Math.hypot(dx, dy) > 8;
+    const next = {
+      ...currentDrag,
+      x: event.clientX,
+      y: event.clientY,
+      moved,
+    };
+    dragLiveRef.current = next;
+    setDrag(next);
+    if (moved) setDropHover(hitTestSlot(event.clientX, event.clientY));
+  }
+
+  function endDrag(event: ReactPointerEvent) {
+    const currentDrag = dragLiveRef.current;
+    dragLiveRef.current = null;
+    setDrag(null);
+    setDropHover(null);
+    if (!currentDrag) return;
+
+    if (!currentDrag.moved) {
+      // Tap: bank → next empty slot; filled slot → return to bank.
+      if (currentDrag.origin.kind === "bank") placeTile(currentDrag.tile);
+      else clearSlot(currentDrag.origin.index);
+      return;
+    }
+
+    suppressClickRef.current = true;
+    window.setTimeout(() => {
+      suppressClickRef.current = false;
+    }, 0);
+
+    const slot = hitTestSlot(event.clientX, event.clientY);
+    if (slot != null) {
+      placeIntoSlot(slot, currentDrag.tile, currentDrag.origin);
+      return;
+    }
+    if (hitTestBank(event.clientX, event.clientY) && currentDrag.origin.kind === "slot") {
+      returnToBank(currentDrag.tile, currentDrag.origin);
+    }
   }
 
   function checkAnswer(nextPlacements = placements) {
@@ -325,22 +503,23 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
       clearRevealTimers();
       revealTimers.current.push(
         window.setTimeout(() => {
-          const nextSolved = solvedCount + 1;
-          setSolvedCount(nextSolved);
-          if (nextSolved >= total) {
-            setLocked(false);
-            return;
-          }
-          const nextIndex = index + 1;
-          setIndex(nextIndex);
-          loadItem(round[nextIndex]);
+          finishSentence(true);
         }, REVEAL_MS),
       );
       return;
     }
+    const nextWrongs = wrongs + 1;
+    setWrongs(nextWrongs);
     playWrong();
     setStatus("wrong");
     setShake(true);
+    if (nextWrongs >= MAX_WRONGS_PER_SENTENCE) {
+      window.setTimeout(() => {
+        setShake(false);
+        revealAnswerThenAdvance();
+      }, WRONG_MS);
+      return;
+    }
     window.setTimeout(() => {
       const returned = nextPlacements.filter(Boolean) as LinkTile[];
       setPlacements(emptyPlacements(current.puzzle.tokens.length));
@@ -372,7 +551,7 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
           <ArrowLeft size={18} /> {t(language, "games")}
         </Link>
         <div className="rounded-[16px] bg-white px-6 py-12 shadow-soft">
-          <h1 className="text-2xl font-bold">LINK</h1>
+          <h1 className="text-2xl font-bold">ORDER</h1>
           <p className="mt-3 text-sm text-muted">{t(language, "linkNeedExamples")}</p>
           <Link href="/cards/new" className="duo-btn mt-6">
             {t(language, "addWordCta")}
@@ -404,20 +583,30 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
         </Link>
         <div className="flex items-center gap-2">
           <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#EDE9FE] text-[#6D28D9]">
-            <Link2 size={15} />
+            <ListOrdered size={15} />
           </span>
-          <h1 className="text-[18px] font-bold tracking-wide text-[#333]">LINK</h1>
+          <h1 className="text-[18px] font-bold tracking-wide text-[#333]">ORDER</h1>
         </div>
         <button type="button" aria-label="Settings" className="text-[#555]">
           <Settings size={20} strokeWidth={1.7} />
         </button>
       </header>
 
+      {drag?.moved ? (
+        <div
+          className="pointer-events-none fixed z-[80] -translate-x-1/2 -translate-y-1/2 rounded-[14px] border border-violet-300 bg-white px-3.5 py-2.5 text-[15px] font-bold text-[#4C1D95] shadow-[0_12px_28px_rgba(91,33,182,0.28)]"
+          style={{ left: drag.x, top: drag.y }}
+          aria-hidden
+        >
+          {drag.tile.text}
+        </div>
+      ) : null}
+
       <div className="relative z-[1] mb-2 flex shrink-0 items-center justify-between gap-3 px-1">
         <div className="min-w-0 flex-1">
           <div className="mb-1 flex items-center justify-between text-[12px] text-muted">
             <span>
-              {t(language, "link")} · {solvedCount}/{total}
+              {t(language, "link")} · {progressed}/{total}
             </span>
             <button type="button" onClick={restart} className="font-medium text-accent" disabled={revealing}>
               {t(language, "newRound")}
@@ -492,33 +681,61 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
             style={{ background: revealing ? UI.surface : UI.railBg }}
           >
             {revealing ? (
-              <p className="link-reveal-sentence text-center text-[22px] font-bold leading-snug text-[#5B21B6]">
-                {current?.puzzle.displaySentence}
-              </p>
+              <div className="text-center">
+                <p className="mb-2 text-[12px] font-semibold uppercase tracking-wide text-[#94A3B8]">
+                  {t(language, "linkRevealed")}
+                </p>
+                <p className="link-reveal-sentence text-[22px] font-bold leading-snug text-[#5B21B6]">
+                  {current?.puzzle.displaySentence}
+                </p>
+              </div>
             ) : (
               <div className="flex flex-wrap justify-center gap-2">
-                {placements.map((tile, i) => (
-                  <button
-                    key={`slot-${i}`}
-                    type="button"
-                    onClick={() => clearSlot(i)}
-                    disabled={locked || !tile}
-                    className={[
-                      "link-slot min-h-[44px] min-w-[52px] rounded-[12px] border px-2.5 text-[15px] font-semibold transition active:scale-[.97]",
-                      tile
-                        ? "border-violet-300 bg-white text-[#4C1D95] shadow-sm"
-                        : "border-dashed border-[#CBD5E1] bg-white/60 text-[#94A3B8]",
-                    ].join(" ")}
-                    aria-label={tile?.text || t(language, "linkEmptySlot")}
-                  >
-                    {tile?.text || "·"}
-                  </button>
-                ))}
+                {placements.map((tile, i) => {
+                  const draggingThis =
+                    drag?.moved &&
+                    drag.origin.kind === "slot" &&
+                    drag.origin.index === i;
+                  const hovered = dropHover === i;
+                  return (
+                    <button
+                      key={`slot-${i}`}
+                      type="button"
+                      ref={(el) => {
+                        slotRefs.current[i] = el;
+                      }}
+                      onPointerDown={(event) => {
+                        if (!tile || locked || status !== "play") return;
+                        beginDrag(event, tile, { kind: "slot", index: i });
+                      }}
+                      onPointerMove={moveDrag}
+                      onPointerUp={endDrag}
+                      onPointerCancel={endDrag}
+                      onClick={() => {
+                        if (suppressClickRef.current) return;
+                        if (tile) clearSlot(i);
+                      }}
+                      disabled={locked || status !== "play"}
+                      className={[
+                        "link-slot min-h-[44px] min-w-[52px] touch-none rounded-[12px] border px-2.5 text-[15px] font-semibold transition",
+                        tile && !draggingThis
+                          ? "border-violet-300 bg-white text-[#4C1D95] shadow-sm"
+                          : "border-dashed border-[#CBD5E1] bg-white/60 text-[#94A3B8]",
+                        hovered ? "ring-2 ring-[#7C3AED] ring-offset-1" : "",
+                        draggingThis ? "opacity-30" : "",
+                      ].join(" ")}
+                      aria-label={tile?.text || t(language, "linkEmptySlot")}
+                    >
+                      {draggingThis ? "·" : tile?.text || "·"}
+                    </button>
+                  );
+                })}
               </div>
             )}
             {status === "wrong" && (
               <p className="mt-3 text-center text-[13px] font-semibold text-[#DC2626]">
                 {t(language, "linkWrong")}
+                {triesLeft > 0 ? ` · ${tFill(language, "linkTriesLeft", { n: triesLeft })}` : ""}
               </p>
             )}
           </div>
@@ -530,24 +747,37 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
             ].join(" ")}
             aria-hidden={revealing}
           >
-            <div className="flex flex-wrap justify-center gap-2">
-              {bank.map((tile) => (
-                <button
-                  key={tile.id}
-                  type="button"
-                  onClick={() => placeTile(tile)}
-                  disabled={locked || status !== "play"}
-                  className="link-chip tap-target flex min-h-[46px] items-center justify-center rounded-[14px] border px-3.5 text-[15px] font-bold transition active:scale-[.96] disabled:opacity-40"
-                  style={{
-                    background: UI.surface,
-                    borderColor: UI.slotBorder,
-                    color: UI.ink,
-                    boxShadow: UI.tileShadow,
-                  }}
-                >
-                  {tile.text}
-                </button>
-              ))}
+            <div
+              ref={bankDropRef}
+              className="flex min-h-[52px] flex-wrap justify-center gap-2 rounded-[14px] border border-transparent px-1 py-1"
+            >
+              {bank.map((tile) => {
+                const draggingThis =
+                  drag?.moved && drag.origin.kind === "bank" && drag.tile.id === tile.id;
+                return (
+                  <button
+                    key={tile.id}
+                    type="button"
+                    onPointerDown={(event) => beginDrag(event, tile, { kind: "bank" })}
+                    onPointerMove={moveDrag}
+                    onPointerUp={endDrag}
+                    onPointerCancel={endDrag}
+                    disabled={locked || status !== "play"}
+                    className={[
+                      "link-chip tap-target flex min-h-[46px] touch-none items-center justify-center rounded-[14px] border px-3.5 text-[15px] font-bold transition active:scale-[.96] disabled:opacity-40",
+                      draggingThis ? "opacity-30" : "",
+                    ].join(" ")}
+                    style={{
+                      background: UI.surface,
+                      borderColor: UI.slotBorder,
+                      color: UI.ink,
+                      boxShadow: UI.tileShadow,
+                    }}
+                  >
+                    {tile.text}
+                  </button>
+                );
+              })}
             </div>
 
             <div className="flex items-center gap-2">
@@ -560,6 +790,18 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
                 <Lightbulb size={16} className="text-[#F59E0B]" />
                 {t(language, "linkHint")}
                 {hintsLeft > 0 ? ` (${hintsLeft})` : ""}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (!canShowAnswer || locked || status !== "play") return;
+                  revealAnswerThenAdvance();
+                }}
+                disabled={locked || status !== "play" || !canShowAnswer}
+                className="flex h-12 flex-1 items-center justify-center gap-2 rounded-[14px] border border-[#E2E8F0] bg-white text-[14px] font-semibold text-[#475569] transition active:scale-[.99] disabled:opacity-40"
+              >
+                <Eye size={16} className="text-[#7C3AED]" />
+                {t(language, "linkShowAnswer")}
               </button>
             </div>
             <p className="text-center text-[11px] text-[#9AA3AD]">{t(language, "linkTapHint")}</p>

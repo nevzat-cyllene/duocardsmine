@@ -5,7 +5,8 @@ import type { LearnCard, LearnProgress, LearnQueuePayload } from "@/lib/learn-ty
 import { fetchAllPages } from "@/lib/supabase/paginate";
 import { normalizeStudyLanguage, resolveStudyLanguage } from "@/lib/study-language";
 
-export const LEARN_QUEUE_SIZE = 20;
+/** Cap only for pathological decks — users may study as long as they want in-session. */
+export const LEARN_QUEUE_SIZE = 500;
 export const LEARN_CARD_FIELDS =
   "id,target,translation,definition,example,example_translation,phonetic,image_url,synonyms,usage_note,study_language,created_at";
 const LEGACY_CARD_FIELDS =
@@ -50,15 +51,30 @@ export type RawProgress = {
 function learnUrgency(item: RawProgress | undefined, createdAt: string, nowMs: number) {
   if (!item || item.state === "NEW") return 50_000_000 + (Date.parse(createdAt || "") || 0);
   const box = item.review_box || 0;
-  const incorrect = item.incorrect_reviews || 0;
   const total = item.total_reviews || 0;
-  // Left-swipe "again" → box 0 + miss count: always top of queue.
-  if (incorrect > 0 && box === 0) return 1_000_000_000 + incorrect * 1000 + nowMs;
-  if (item.state === "LEARNING" && box === 0 && total > 0) return 900_000_000 + nowMs;
+  // Due / learning cards only — left-swipe "again" is requeued +20 in-session, not forced to front.
+  if (item.state === "LEARNING" && box === 0 && total > 0) {
+    const dueMs = item.due_at ? new Date(item.due_at).getTime() : nowMs;
+    if (dueMs <= nowMs) return 100_000_000 + (nowMs - dueMs);
+  }
   const dueMs = item.due_at ? new Date(item.due_at).getTime() : Number.POSITIVE_INFINITY;
   if (dueMs <= nowMs) return 100_000_000 + (nowMs - dueMs);
   const reviewed = item.last_reviewed_at ? new Date(item.last_reviewed_at).getTime() : 0;
   return reviewed;
+}
+
+/** After left-swipe "again": show this many other cards first, then the missed one. */
+export const AGAIN_REQUEUE_OFFSET = 20;
+
+/** Insert `card` so it becomes the Nth upcoming card (1-based). Fewer left → append. */
+export function requeueAgainCard<T extends { id: string }>(
+  remaining: T[],
+  card: T,
+  offset = AGAIN_REQUEUE_OFFSET,
+): T[] {
+  const without = remaining.filter((item) => item.id !== card.id);
+  const at = Math.min(Math.max(0, offset - 1), without.length);
+  return [...without.slice(0, at), card, ...without.slice(at)];
 }
 
 /** Pure: due / NEW / reset (left-swipe) cards, urgency-sorted, capped to session size. */
@@ -75,10 +91,12 @@ export function buildLearnQueue(
       const item = progressById.get(card.id);
       if (!item || item.state === "NEW") return true;
       const box = item.review_box || 0;
-      const incorrect = item.incorrect_reviews || 0;
-      // Always include left-swiped / reset cards even if due_at is in the future.
-      if (incorrect > 0 && box === 0) return true;
-      if (item.state === "LEARNING" && box === 0 && (item.total_reviews || 0) > 0) return true;
+      // Only when due — in-session "again" is handled by requeueAgainCard (+20), not queue-front.
+      if (item.state === "LEARNING" && box === 0 && (item.total_reviews || 0) > 0) {
+        if (item.due_at && new Date(item.due_at).getTime() <= nowMs) return true;
+        if (!item.due_at) return true;
+        return false;
+      }
       if (item.due_at && new Date(item.due_at).getTime() <= nowMs) return true;
       return false;
     })
