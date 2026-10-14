@@ -340,22 +340,34 @@ export function CardInfoChat({
         ) : null}
 
         {suggestionsVisible && !loading ? (
-          <div
-            className="-mx-3 overflow-x-auto overscroll-x-contain px-3 pb-1 pt-1 touch-pan-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-            style={{ WebkitOverflowScrolling: "touch" }}
-          >
-            <div className="flex w-max snap-x snap-mandatory gap-2.5 pr-3">
-              {SUGGESTIONS.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => void ask(item.prompt, { display: item.en, intent: item.id })}
-                  className="w-[11.5rem] shrink-0 snap-start rounded-[14px] border border-[#E2E8F0] bg-white px-3.5 py-3.5 text-left shadow-sm transition active:scale-[.98]"
-                >
-                  <p className="text-[14px] font-medium leading-snug text-[#333]">{item.en}</p>
-                  <p className="mt-1.5 text-[12px] leading-snug text-[#9AA3AD]">{item.tr}</p>
-                </button>
-              ))}
+          <div className="-mx-3 overflow-x-auto overscroll-x-contain px-3 pb-1 pt-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <div className="mx-auto flex w-max flex-col items-center gap-2.5">
+              <div className="flex gap-2.5">
+                {SUGGESTIONS.slice(0, 3).map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => void ask(item.prompt, { display: item.en, intent: item.id })}
+                    className="w-[11.5rem] shrink-0 rounded-[14px] border border-[#E2E8F0] bg-white px-3.5 py-3.5 text-left shadow-sm transition active:scale-[.98]"
+                  >
+                    <p className="text-[14px] font-medium leading-snug text-[#333]">{item.en}</p>
+                    <p className="mt-1.5 text-[12px] leading-snug text-[#9AA3AD]">{item.tr}</p>
+                  </button>
+                ))}
+              </div>
+              <div className="flex gap-2.5">
+                {SUGGESTIONS.slice(3).map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => void ask(item.prompt, { display: item.en, intent: item.id })}
+                    className="w-[11.5rem] shrink-0 rounded-[14px] border border-[#E2E8F0] bg-white px-3.5 py-3.5 text-left shadow-sm transition active:scale-[.98]"
+                  >
+                    <p className="text-[14px] font-medium leading-snug text-[#333]">{item.en}</p>
+                    <p className="mt-1.5 text-[12px] leading-snug text-[#9AA3AD]">{item.tr}</p>
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
         ) : null}
