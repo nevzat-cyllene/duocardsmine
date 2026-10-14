@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import Link from "next/link";
-import { ArrowLeft, Eye, Lightbulb, ListOrdered, Settings } from "lucide-react";
+import { ArrowLeft, Eye, Lightbulb, ListOrdered, Settings, Volume2, X } from "lucide-react";
 import { useLanguage } from "@/components/language-provider";
 import { t, tFill } from "@/lib/i18n";
 import type { PracticeCard } from "@/lib/practice-types";
@@ -50,6 +50,11 @@ const UI = {
 type RoundItem = {
   card: PracticeCard;
   puzzle: LinkPuzzle;
+};
+
+type HistoryEntry = {
+  item: RoundItem;
+  success: boolean;
 };
 
 function pickPool(
@@ -196,8 +201,12 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
   const [failedCount, setFailedCount] = useState(0);
   const [finished, setFinished] = useState(false);
   const [shake, setShake] = useState(false);
+  const [revealSuccess, setRevealSuccess] = useState(true);
+  const [history, setHistory] = useState<HistoryEntry[]>([]);
+  const [reviewEntry, setReviewEntry] = useState<HistoryEntry | null>(null);
   const [roundResult, setRoundResult] = useState<LinkRoundResult | null>(null);
   const [linkStats, setLinkStats] = useState<LinkStats>(() => readLinkStats());
+  const revealOutcomeRef = useRef(true);
   const [drag, setDrag] = useState<{
     tile: LinkTile;
     origin: { kind: "bank" } | { kind: "slot"; index: number };
@@ -253,6 +262,8 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
     setSolvedCount(0);
     setFailedCount(0);
     setFinished(false);
+    setHistory([]);
+    setReviewEntry(null);
     loadItem(items[0]);
     const texts = items.map((r) => r.puzzle.displaySentence).filter(Boolean);
     if (texts[0]) void prefetchSpeech(texts[0], { lang: speechLang });
@@ -260,6 +271,10 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
   }
 
   function finishSentence(success: boolean) {
+    clearRevealTimers();
+    if (current) {
+      setHistory((prev) => [...prev, { item: current, success }]);
+    }
     const nextSolved = success ? solvedCount + 1 : solvedCount;
     const nextFailed = success ? failedCount : failedCount + 1;
     if (success) setSolvedCount(nextSolved);
@@ -267,6 +282,7 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
     if (index + 1 >= total) {
       setFinished(true);
       setLocked(false);
+      setStatus("play");
       return;
     }
     const nextIndex = index + 1;
@@ -274,29 +290,33 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
     loadItem(round[nextIndex]);
   }
 
-  function revealAnswerThenAdvance() {
+  function startReveal(success: boolean) {
     if (!current) return;
+    revealOutcomeRef.current = success;
+    setRevealSuccess(success);
     unlockSpeech();
     speakText(current.puzzle.displaySentence, { lang: speechLang, force: true });
     setLocked(true);
     setShake(false);
     setStatus("reveal");
-    setPlacements(
-      current.puzzle.tokens.map((text, order) => ({
-        id: `reveal-${order}`,
-        text,
-        order,
-      })),
-    );
     setBank([]);
     const upcoming = round[index + 1]?.puzzle.displaySentence;
     if (upcoming) void prefetchSpeech(upcoming, { lang: speechLang });
     clearRevealTimers();
     revealTimers.current.push(
       window.setTimeout(() => {
-        finishSentence(false);
+        finishSentence(revealOutcomeRef.current);
       }, REVEAL_MS),
     );
+  }
+
+  function revealAnswerThenAdvance() {
+    startReveal(false);
+  }
+
+  function listenAgain(text: string) {
+    unlockSpeech();
+    speakText(text, { lang: speechLang, force: true });
   }
 
   useEffect(() => {
@@ -494,18 +514,8 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
     const ok = isLinkCorrect(nextPlacements, current.puzzle.answerNorm);
     setLocked(true);
     if (ok) {
-      unlockSpeech();
-      speakText(current.puzzle.displaySentence, { lang: speechLang, force: true });
       playCorrect();
-      setStatus("reveal");
-      const upcoming = round[index + 1]?.puzzle.displaySentence;
-      if (upcoming) void prefetchSpeech(upcoming, { lang: speechLang });
-      clearRevealTimers();
-      revealTimers.current.push(
-        window.setTimeout(() => {
-          finishSentence(true);
-        }, REVEAL_MS),
-      );
+      startReveal(true);
       return;
     }
     const nextWrongs = wrongs + 1;
@@ -653,6 +663,32 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
               </div>
             </div>
             <p className="mt-4 text-sm text-muted">{t(language, "linkNewRoundHint")}</p>
+            {history.length > 0 ? (
+              <div className="mt-5 max-h-40 space-y-2 overflow-y-auto text-left">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-[#94A3B8]">
+                  {t(language, "linkRecent")}
+                </p>
+                {history.map((entry, i) => (
+                  <button
+                    key={`done-${entry.item.card.id}-${i}`}
+                    type="button"
+                    onClick={() => setReviewEntry(entry)}
+                    className="flex w-full items-start gap-2 rounded-[12px] bg-[#F8FAFC] px-3 py-2.5 text-left transition active:scale-[.99]"
+                  >
+                    <span
+                      className={`mt-0.5 h-2 w-2 shrink-0 rounded-full ${entry.success ? "bg-[#22C55E]" : "bg-[#A78BFA]"}`}
+                      aria-hidden
+                    />
+                    <span className="min-w-0 flex-1 text-[13px] font-medium leading-snug text-[#334155]">
+                      {entry.item.puzzle.displaySentence}
+                    </span>
+                    <span className="shrink-0 text-[11px] font-semibold text-accent">
+                      {t(language, "linkReview")}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            ) : null}
             <button type="button" onClick={restart} className="duo-btn mt-6 w-48">
               {t(language, "playAgain")}
             </button>
@@ -661,8 +697,63 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
             {t(language, "games")}
           </Link>
         </div>
+      ) : revealing && current ? (
+        <div className="relative z-[1] flex min-h-0 flex-1 flex-col items-center justify-center px-4 pb-4 text-center">
+          <p className="text-[12px] font-semibold uppercase tracking-wide text-[#94A3B8]">
+            {revealSuccess ? t(language, "linkNailed") : t(language, "linkRevealed")}
+          </p>
+          <p className="link-reveal-sentence mt-5 max-w-[22rem] text-[26px] font-bold leading-snug text-[#5B21B6]">
+            {current.puzzle.displaySentence}
+          </p>
+          <p className="mt-4 max-w-[22rem] text-[15px] leading-snug text-[#64748B]">
+            {current.puzzle.clue}
+          </p>
+          <div className="mt-7 flex w-full max-w-xs flex-col gap-2">
+            <button
+              type="button"
+              onClick={() => listenAgain(current.puzzle.displaySentence)}
+              className="flex h-12 items-center justify-center gap-2 rounded-[14px] border border-[#E2E8F0] bg-white text-[14px] font-semibold text-[#475569] transition active:scale-[.99]"
+            >
+              <Volume2 size={16} className="text-[#7C3AED]" />
+              {t(language, "linkListenAgain")}
+            </button>
+            <button
+              type="button"
+              onClick={() => finishSentence(revealOutcomeRef.current)}
+              className="duo-btn !mt-0 h-12 w-full"
+            >
+              {t(language, "linkContinue")}
+            </button>
+          </div>
+        </div>
       ) : (
         <div className="relative z-[1] flex min-h-0 flex-1 flex-col px-1 pb-2">
+          {history.length > 0 ? (
+            <div className="mb-2">
+              <p className="mb-1 px-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#94A3B8]">
+                {t(language, "linkRecent")}
+              </p>
+              <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                {history.map((entry, i) => (
+                  <button
+                    key={`hist-${entry.item.card.id}-${i}`}
+                    type="button"
+                    onClick={() => setReviewEntry(entry)}
+                    className="max-w-[9.5rem] shrink-0 rounded-full border border-[#E2E8F0] bg-white px-3 py-1.5 text-left text-[11px] font-semibold leading-tight text-[#475569] shadow-sm transition active:scale-[.98]"
+                  >
+                    <span
+                      className={`mr-1.5 inline-block h-1.5 w-1.5 rounded-full align-middle ${entry.success ? "bg-[#22C55E]" : "bg-[#A78BFA]"}`}
+                      aria-hidden
+                    />
+                    <span className="line-clamp-1 align-middle">
+                      {entry.item.puzzle.displaySentence}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
           <div className="mb-3 rounded-[16px] bg-white px-4 py-3 shadow-soft">
             <p className="text-[11px] font-semibold uppercase tracking-wide text-[#94A3B8]">
               {t(language, "linkClue")}
@@ -673,65 +764,50 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
           </div>
 
           <div
-            className={[
-              "mb-4 rounded-[18px] px-3 py-4 transition-colors",
-              revealing ? "bg-white shadow-soft" : "",
-              shake ? "link-rail-shake" : "",
-            ].join(" ")}
-            style={{ background: revealing ? UI.surface : UI.railBg }}
-          >
-            {revealing ? (
-              <div className="text-center">
-                <p className="mb-2 text-[12px] font-semibold uppercase tracking-wide text-[#94A3B8]">
-                  {t(language, "linkRevealed")}
-                </p>
-                <p className="link-reveal-sentence text-[22px] font-bold leading-snug text-[#5B21B6]">
-                  {current?.puzzle.displaySentence}
-                </p>
-              </div>
-            ) : (
-              <div className="flex flex-wrap justify-center gap-2">
-                {placements.map((tile, i) => {
-                  const draggingThis =
-                    drag?.moved &&
-                    drag.origin.kind === "slot" &&
-                    drag.origin.index === i;
-                  const hovered = dropHover === i;
-                  return (
-                    <button
-                      key={`slot-${i}`}
-                      type="button"
-                      ref={(el) => {
-                        slotRefs.current[i] = el;
-                      }}
-                      onPointerDown={(event) => {
-                        if (!tile || locked || status !== "play") return;
-                        beginDrag(event, tile, { kind: "slot", index: i });
-                      }}
-                      onPointerMove={moveDrag}
-                      onPointerUp={endDrag}
-                      onPointerCancel={endDrag}
-                      onClick={() => {
-                        if (suppressClickRef.current) return;
-                        if (tile) clearSlot(i);
-                      }}
-                      disabled={locked || status !== "play"}
-                      className={[
-                        "link-slot min-h-[44px] min-w-[52px] touch-none rounded-[12px] border px-2.5 text-[15px] font-semibold transition",
-                        tile && !draggingThis
-                          ? "border-violet-300 bg-white text-[#4C1D95] shadow-sm"
-                          : "border-dashed border-[#CBD5E1] bg-white/60 text-[#94A3B8]",
-                        hovered ? "ring-2 ring-[#7C3AED] ring-offset-1" : "",
-                        draggingThis ? "opacity-30" : "",
-                      ].join(" ")}
-                      aria-label={tile?.text || t(language, "linkEmptySlot")}
-                    >
-                      {draggingThis ? "·" : tile?.text || "·"}
-                    </button>
-                  );
-                })}
-              </div>
+            className={["mb-4 rounded-[18px] px-3 py-4 transition-colors", shake ? "link-rail-shake" : ""].join(
+              " ",
             )}
+            style={{ background: UI.railBg }}
+          >
+            <div className="flex flex-wrap justify-center gap-2">
+              {placements.map((tile, i) => {
+                const draggingThis =
+                  drag?.moved && drag.origin.kind === "slot" && drag.origin.index === i;
+                const hovered = dropHover === i;
+                return (
+                  <button
+                    key={`slot-${i}`}
+                    type="button"
+                    ref={(el) => {
+                      slotRefs.current[i] = el;
+                    }}
+                    onPointerDown={(event) => {
+                      if (!tile || locked || status !== "play") return;
+                      beginDrag(event, tile, { kind: "slot", index: i });
+                    }}
+                    onPointerMove={moveDrag}
+                    onPointerUp={endDrag}
+                    onPointerCancel={endDrag}
+                    onClick={() => {
+                      if (suppressClickRef.current) return;
+                      if (tile) clearSlot(i);
+                    }}
+                    disabled={locked || status !== "play"}
+                    className={[
+                      "link-slot min-h-[44px] min-w-[52px] touch-none rounded-[12px] border px-2.5 text-[15px] font-semibold transition",
+                      tile && !draggingThis
+                        ? "border-violet-300 bg-white text-[#4C1D95] shadow-sm"
+                        : "border-dashed border-[#CBD5E1] bg-white/60 text-[#94A3B8]",
+                      hovered ? "ring-2 ring-[#7C3AED] ring-offset-1" : "",
+                      draggingThis ? "opacity-30" : "",
+                    ].join(" ")}
+                    aria-label={tile?.text || t(language, "linkEmptySlot")}
+                  >
+                    {draggingThis ? "·" : tile?.text || "·"}
+                  </button>
+                );
+              })}
+            </div>
             {status === "wrong" && (
               <p className="mt-3 text-center text-[13px] font-semibold text-[#DC2626]">
                 {t(language, "linkWrong")}
@@ -740,13 +816,7 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
             )}
           </div>
 
-          <div
-            className={[
-              "mt-auto flex flex-col gap-3 transition-all duration-400",
-              revealing ? "pointer-events-none translate-y-2 opacity-0" : "opacity-100",
-            ].join(" ")}
-            aria-hidden={revealing}
-          >
+          <div className="mt-auto flex flex-col gap-3">
             <div
               ref={bankDropRef}
               className="flex min-h-[52px] flex-wrap justify-center gap-2 rounded-[14px] border border-transparent px-1 py-1"
@@ -808,6 +878,48 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
           </div>
         </div>
       )}
+
+      {reviewEntry ? (
+        <div
+          className="fixed inset-0 z-[70] flex items-end justify-center bg-black/35 p-3 sm:items-center"
+          onClick={() => setReviewEntry(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal
+            className="w-full max-w-sm overflow-hidden rounded-[22px] bg-white shadow-xl"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="relative px-5 pb-5 pt-4">
+              <button
+                type="button"
+                aria-label="Close"
+                onClick={() => setReviewEntry(null)}
+                className="absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-full text-[#9AA3AD]"
+              >
+                <X size={18} />
+              </button>
+              <p className="pr-8 text-[12px] font-semibold uppercase tracking-wide text-[#94A3B8]">
+                {reviewEntry.success ? t(language, "linkNailed") : t(language, "linkRevealed")}
+              </p>
+              <p className="mt-3 text-[22px] font-bold leading-snug text-[#5B21B6]">
+                {reviewEntry.item.puzzle.displaySentence}
+              </p>
+              <p className="mt-3 text-[14px] leading-snug text-[#64748B]">
+                {reviewEntry.item.puzzle.clue}
+              </p>
+              <button
+                type="button"
+                onClick={() => listenAgain(reviewEntry.item.puzzle.displaySentence)}
+                className="mt-5 flex h-12 w-full items-center justify-center gap-2 rounded-[14px] border border-[#E2E8F0] bg-[#F8FAFC] text-[14px] font-semibold text-[#475569] transition active:scale-[.99]"
+              >
+                <Volume2 size={16} className="text-[#7C3AED]" />
+                {t(language, "linkListenAgain")}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
