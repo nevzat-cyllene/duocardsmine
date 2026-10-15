@@ -232,8 +232,8 @@ function computeFillSlotMetrics(slots: FillSlot[], avail: number, revealing: boo
   const width = Math.max(0, avail);
 
   let gap = revealing ? 2 : 6;
-  let spaceW = revealing ? 6 : 12;
-  let tileW = revealing ? 30 : 40;
+  const spaceW = revealing ? 6 : 12;
+  let tileW = revealing ? 30 : 40
 
   const totalW = (tw: number, g: number, sw: number) =>
     unitCount * tw + spaces * sw + Math.max(0, n - 1) * g;
