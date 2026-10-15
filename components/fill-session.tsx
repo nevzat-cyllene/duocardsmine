@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Lightbulb, Settings, Type } from "lucide-react";
 import { useLanguage } from "@/components/language-provider";
@@ -223,6 +223,42 @@ function emptyPlacements(slots: FillSlot[]) {
   return slots.map(() => null as string | null);
 }
 
+/** Shrink tile geometry so every letter stays on one row inside `avail` px. */
+function computeFillSlotMetrics(slots: FillSlot[], avail: number, revealing: boolean) {
+  const units = slots.filter((s) => s.kind !== "space").length;
+  const spaces = slots.filter((s) => s.kind === "space").length;
+  const n = Math.max(1, slots.length);
+  const unitCount = Math.max(1, units);
+  const width = Math.max(0, avail);
+
+  let gap = revealing ? 2 : 6;
+  let spaceW = revealing ? 6 : 12;
+  let tileW = revealing ? 30 : 40;
+
+  const totalW = (tw: number, g: number, sw: number) =>
+    unitCount * tw + spaces * sw + Math.max(0, n - 1) * g;
+
+  while (tileW > 14 && totalW(tileW, gap, spaceW) > width) {
+    tileW -= 1;
+    if (!revealing) {
+      if (tileW < 30) gap = 4;
+      if (tileW < 26) gap = 3;
+      if (tileW < 22) gap = 2;
+    }
+  }
+  if (totalW(tileW, gap, spaceW) > width) {
+    const budget = width - spaces * spaceW - Math.max(0, n - 1) * gap;
+    tileW = Math.max(14, Math.floor(budget / unitCount));
+  }
+
+  const tileH = revealing ? Math.max(28, Math.round(tileW * 1.2)) : Math.round(tileW * (44 / 36));
+  const font = revealing
+    ? Math.max(16, Math.min(36, tileW + 6))
+    : Math.max(11, Math.min(18, Math.round(tileW * 0.5)));
+
+  return { tileW, tileH, font, gap, spaceW };
+}
+
 export function FillSession({ cards }: { cards: PracticeCard[] }) {
   const { language, targetLanguage } = useLanguage();
   const previousIds = useRef<string[]>([]);
@@ -251,11 +287,28 @@ export function FillSession({ cards }: { cards: PracticeCard[] }) {
   const [roundResult, setRoundResult] = useState<FillRoundResult | null>(null);
   const [fillStats, setFillStats] = useState<FillStats>(() => readFillStats());
   const revealTimers = useRef<number[]>([]);
+  const slotsRowRef = useRef<HTMLDivElement>(null);
+  const [slotMetrics, setSlotMetrics] = useState(() =>
+    computeFillSlotMetrics(initial[0]?.puzzle.slots ?? [], 360, false),
+  );
 
   const total = round.length;
   const current = round[index];
   const done = total > 0 && solvedCount >= total;
   const speechLang = appLangToSpeechLang(targetLanguage);
+  const revealing = status === "reveal";
+
+  useLayoutEffect(() => {
+    const el = slotsRowRef.current;
+    if (!el) return;
+    const update = () => {
+      setSlotMetrics(computeFillSlotMetrics(slots, el.clientWidth, revealing));
+    };
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [slots, revealing]);
 
   function speakWord(text: string) {
     unlockSpeech();
@@ -480,7 +533,6 @@ export function FillSession({ cards }: { cards: PracticeCard[] }) {
 
   const progress = Math.min(1, solvedCount / total);
   const clue = (current?.card.translation || "").trim();
-  const revealing = status === "reveal";
 
   return (
     <div
@@ -602,13 +654,15 @@ export function FillSession({ cards }: { cards: PracticeCard[] }) {
             )}
           </div>
 
-          {/* Same slot nodes — morph into the final word look */}
+          {/* Same slot nodes — morph into the final word look (always one row). */}
           <div
+            ref={slotsRowRef}
             className={[
-              "mt-5 flex min-h-[72px] flex-wrap content-center items-center justify-center px-1",
-              revealing ? "fill-slots-reveal gap-0.5" : "gap-1.5",
+              "mt-5 flex min-h-[72px] w-full flex-nowrap items-center justify-center overflow-x-hidden px-1",
+              revealing ? "fill-slots-reveal" : "",
               status === "wrong" ? "animate-[shake_0.28s_ease-in-out]" : "",
             ].join(" ")}
+            style={{ gap: slotMetrics.gap }}
             aria-live={revealing ? "polite" : undefined}
           >
             {slots.map((slot, i) => {
@@ -616,7 +670,8 @@ export function FillSession({ cards }: { cards: PracticeCard[] }) {
                 return (
                   <span
                     key={`sp-${i}`}
-                    className={revealing ? "inline-block w-[0.35em]" : "w-3"}
+                    className="inline-block shrink-0"
+                    style={{ width: slotMetrics.spaceW }}
                     aria-hidden
                   />
                 );
@@ -626,11 +681,14 @@ export function FillSession({ cards }: { cards: PracticeCard[] }) {
                   <span
                     key={`pu-${i}`}
                     className={[
-                      "fill-slot-tile flex items-end justify-center font-semibold text-[#64748B]",
-                      revealing
-                        ? "h-10 pb-1 text-[32px] text-[#0E7490] sm:text-[36px]"
-                        : "h-11 w-6 pb-2 text-[18px]",
+                      "fill-slot-tile flex shrink-0 items-end justify-center font-semibold",
+                      revealing ? "text-[#0E7490]" : "pb-2 text-[#64748B]",
                     ].join(" ")}
+                    style={{
+                      width: Math.max(10, Math.round(slotMetrics.tileW * 0.55)),
+                      height: slotMetrics.tileH,
+                      fontSize: slotMetrics.font,
+                    }}
                   >
                     {slot.char}
                   </span>
@@ -677,12 +735,13 @@ export function FillSession({ cards }: { cards: PracticeCard[] }) {
                   onClick={() => clearSlot(i)}
                   disabled={locked || isRevealed || revealing}
                   className={[
-                    "fill-slot-tile flex items-center justify-center border font-bold disabled:cursor-default",
-                    revealing
-                      ? ""
-                      : "h-11 w-9 rounded-[12px] text-[18px] active:scale-[.96] sm:w-10",
+                    "fill-slot-tile flex shrink-0 items-center justify-center border font-bold disabled:cursor-default",
+                    revealing ? "" : "rounded-[12px] active:scale-[.96]",
                   ].join(" ")}
                   style={{
+                    width: slotMetrics.tileW,
+                    height: slotMetrics.tileH,
+                    fontSize: slotMetrics.font,
                     background: bg,
                     borderColor: border,
                     color,
