@@ -14,7 +14,8 @@ let audioUnlocked = false;
 const audioUrlCache = new Map<string, string>();
 const inflight = new Map<string, Promise<string | null>>();
 const MAX_AUDIO_CACHE = 80;
-const SPEECH_VERSION = "v26-mpeg-trim";
+// Bump when Edge rate baking changes so old warbly -8% MP3s are dropped.
+const SPEECH_VERSION = "v27-rate0";
 const FETCH_TIMEOUT_MS = 16_000;
 const SILENT_WAV =
   "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
@@ -297,10 +298,9 @@ function playbackRate(_options?: { rate?: number }) {
 function edgeRateParam(options?: { rate?: number }) {
   const settings = readLearnOptions();
   const requested = options?.rate ?? (settings.slowAudio ? 0.65 : 0.92);
+  // Slow mode only — any baked negative Edge rate warbles on mobile MP3 playback.
   if (requested <= 0.75 || settings.slowAudio) return "slow";
-  // Near-natural rate for longer lines (examples) — Edge -8% on long MP3s can warble on mobile.
-  if (requested >= 0.98) return "+0%";
-  return "-8%";
+  return "+0%";
 }
 
 function getSharedAudio() {

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { AppWordmark } from "@/components/app-logo";
+import { AppLogo } from "@/components/app-logo";
 import { AutoImportDuo } from "@/components/auto-import-duo";
 import { DashboardView } from "@/components/dashboard-view";
 import { LearnQueuePrefetch } from "@/components/learn-queue-prefetch";
@@ -16,10 +16,14 @@ function HomeBrandedFallback() {
   const { language } = useLanguage();
   return (
     <div className="flex min-h-[70vh] flex-col items-center justify-center bg-[#F5F7FA] px-6">
-      {/* Wordmark row: icon + CylleneCards share one baseline; loading under that row */}
-      <div className="inline-flex flex-col items-center">
-        <AppWordmark />
-        <p className="m-0 mt-3 self-stretch text-center text-sm leading-none text-muted">
+      {/* Col1 logo · Col2 CylleneCards + loading centered under the wordmark */}
+      <div className="grid grid-cols-[auto_auto] items-center gap-x-1.5 gap-y-3">
+        <AppLogo size={28} className="shrink-0" />
+        <span className="text-[15px] font-semibold leading-none tracking-wide text-[#1A1A1A]">
+          Cyllene<span className="text-[#1565C0]">Cards</span>
+        </span>
+        <span aria-hidden className="block" />
+        <p className="m-0 text-center text-sm leading-none text-muted">
           {t(language, "loading")}
         </p>
       </div>

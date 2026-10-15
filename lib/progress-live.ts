@@ -1,5 +1,7 @@
 /** Live SRS patches so home metrics update as soon as each card is reviewed. */
 
+import { readHomeCache, readHomeCacheSync, writeHomeCache } from "@/lib/home-cache";
+
 export type ProgressPatch = {
   cardId: string;
   state: string;
@@ -44,6 +46,24 @@ function writeAll(map: PatchMap) {
 export function publishProgressPatch(patch: ProgressPatch) {
   const map = { ...readAll(), [patch.cardId]: patch };
   writeAll(map);
+  // Keep home cache in sync — otherwise LEARNING→home still shows stale NEW counts.
+  const home = readHomeCacheSync() || readHomeCache();
+  if (home?.cards?.length) {
+    writeHomeCache({
+      ...home,
+      cards: home.cards.map((card) =>
+        card.id === patch.cardId
+          ? {
+              ...card,
+              state: patch.state,
+              review_box: patch.review_box,
+              due_at: patch.due_at,
+            }
+          : card,
+      ),
+      fetchedAt: Date.now(),
+    });
+  }
   if (typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent(PROGRESS_EVENT, { detail: patch }));
   }
