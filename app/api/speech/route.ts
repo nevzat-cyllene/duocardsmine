@@ -112,8 +112,7 @@ function remember(key: string, bytes: Buffer, contentType: string) {
 
 function resolveEdgeRate(raw: string | null): string {
   const value = (raw || "").trim();
-  // Default natural rate — negative Edge rates warble on mobile MP3 playback.
-  if (!value) return "+0%";
+  if (!value) return "-8%";
   if (value === "slow") return "-30%";
   if (/^[+-]?\d+%$/.test(value)) return value;
   const num = Number(value);
@@ -121,7 +120,7 @@ function resolveEdgeRate(raw: string | null): string {
     const pct = Math.round((num - 1) * 100);
     return `${pct > 0 ? "+" : ""}${pct}%`;
   }
-  return "+0%";
+  return "-8%";
 }
 
 function resolveVoiceKey(searchParams: URLSearchParams): VoiceKey | "KU" {
@@ -414,11 +413,11 @@ function warmWorker() {
   if (g.__duocardsEdgeWarmed) return;
   g.__duocardsEdgeWarmed = true;
   // Warm the primary Node path (also used on Vercel).
-  void synthesizeEdgeNode("hi", VOICES.US, "+0%", 8_000).catch(() => {
+  void synthesizeEdgeNode("hi", VOICES.US, "-8%", 8_000).catch(() => {
     g.__duocardsEdgeWarmed = false;
   });
   if (!skipPythonTts()) {
-    void synthesizeViaWorker("hi", VOICES.US, "+0%").catch(() => undefined);
+    void synthesizeViaWorker("hi", VOICES.US, "-8%").catch(() => undefined);
   }
 }
 

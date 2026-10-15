@@ -12,17 +12,20 @@ export type MetricBucket = "toLearn" | "practiced" | "learned";
 
 /**
  * Home counters:
- * - toLearn: never studied (NEW)
- * - practiced: in the SRS pipeline (LEARNING) — due or waiting
- * - learned: LEARNED / KNOWN (top Leitner box)
+ * - toLearn: NEW, or LEARNING and due now (needs study)
+ * - practiced: LEARNING but waiting for the next SRS interval
+ * - learned: LEARNED / KNOWN
  *
- * Note: due LEARNING cards still appear in Start Learning; they must not
- * bounce back into “toLearn” or practiced stays empty after every short interval.
+ * When a practiced card’s due time arrives it moves back to toLearn automatically.
  */
-export function metricBucket(card: ProgressLike, _now = Date.now()): MetricBucket {
+export function metricBucket(card: ProgressLike, now = Date.now()): MetricBucket {
   const state = (card.state || "NEW").toUpperCase();
   if (state === "LEARNED" || state === "KNOWN") return "learned";
   if (state === "NEW" || !state) return "toLearn";
+  // LEARNING
+  if (!card.due_at) return "toLearn";
+  const due = Date.parse(card.due_at);
+  if (!Number.isFinite(due) || due <= now) return "toLearn";
   return "practiced";
 }
 
