@@ -177,6 +177,29 @@ export function nextLinkSlotIndex(placements: (LinkTile | null)[], from = 0) {
   return -1;
 }
 
+/** Fill every rail slot with the correct tiles (Show answer) — no speech / no round skip. */
+export function applyLinkFullAnswer(
+  tokens: string[],
+  placements: (LinkTile | null)[],
+  bank: LinkTile[],
+): { placements: LinkTile[]; bank: LinkTile[] } {
+  const pool = [...(placements.filter(Boolean) as LinkTile[]), ...bank];
+  const remaining = [...pool];
+  const filled = tokens.map((want, slot) => {
+    const wantNorm = want.toLocaleLowerCase();
+    let idx = remaining.findIndex((tile) => tile.order === slot);
+    if (idx < 0) {
+      idx = remaining.findIndex((tile) => tile.text.toLocaleLowerCase() === wantNorm);
+    }
+    if (idx < 0) {
+      return { id: `answer-${slot}`, text: want, order: slot };
+    }
+    const [tile] = remaining.splice(idx, 1);
+    return tile;
+  });
+  return { placements: filled, bank: [] };
+}
+
 /**
  * Hint: place the correct next token into the first empty slot.
  * Returns updated placements/bank and whether a hint was applied.

@@ -6,9 +6,10 @@ import { ArrowLeft, Eye, Lightbulb, ListOrdered, Settings, Volume2, X } from "lu
 import { useLanguage } from "@/components/language-provider";
 import { t, tFill } from "@/lib/i18n";
 import type { PracticeCard } from "@/lib/practice-types";
-import { pickPracticeSet } from "@/lib/practice-priority";
+import { pickExpandingPracticeSet } from "@/lib/practice-priority";
 import {
   LINK_ROUND_SIZE,
+  applyLinkFullAnswer,
   applyLinkHint,
   buildLinkPuzzle,
   isLinkComplete,
@@ -25,6 +26,7 @@ import {
   type LinkRoundResult,
   type LinkStats,
 } from "@/lib/link-stats";
+import { readLinkSeenIds, rememberLinkSeenIds } from "@/lib/link-seen";
 import { prefetchSpeech, prefetchSpeechQueue, speakText, unlockSpeech } from "@/lib/speech";
 import { appLangToSpeechLang } from "@/lib/speech-lang";
 
@@ -63,10 +65,10 @@ function pickPool(
   excludeIds: string[] = [],
 ) {
   const eligible = cards.filter((card) => isLinkEligibleCard(card, lang));
-  return pickPracticeSet(eligible, LINK_ROUND_SIZE, {
+  // Near (recent) first → then distant / learned once those examples are used.
+  return pickExpandingPracticeSet(eligible, LINK_ROUND_SIZE, {
     excludeIds,
     requireTranslation: false,
-    bandMultiplier: 2.4,
   });
 }
 
@@ -172,7 +174,9 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
     () => ({ nativeLanguage, targetLanguage }),
     [nativeLanguage, targetLanguage],
   );
-  const previousIds = useRef<string[]>([]);
+  const seenIds = useRef<string[]>(
+    typeof window !== "undefined" ? readLinkSeenIds() : [],
+  );
   const cardsRef = useRef(cards);
   cardsRef.current = cards;
   const winPlayed = useRef(false);
@@ -182,8 +186,8 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
   const revealTimers = useRef<number[]>([]);
 
   const initial = useMemo(
-    () => buildRound(pickPool(cards, langOpts), langOpts),
-    // First paint only — later rounds use startFresh with current langOpts.
+    () => buildRound(pickPool(cards, langOpts, readLinkSeenIds()), langOpts),
+    // First paint only — later rounds use restart with accumulated seen ids.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   );
@@ -195,7 +199,7 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
   const [bank, setBank] = useState<LinkTile[]>(() => initial[0]?.puzzle.tiles ?? []);
   const [hintsLeft, setHintsLeft] = useState(HINTS_PER_SENTENCE);
   const [wrongs, setWrongs] = useState(0);
-  const [status, setStatus] = useState<"play" | "reveal" | "wrong">("play");
+  const [status, setStatus] = useState<"play" | "reveal" | "wrong" | "shown">("play");
   const [locked, setLocked] = useState(false);
   const [solvedCount, setSolvedCount] = useState(0);
   const [failedCount, setFailedCount] = useState(0);
@@ -251,7 +255,8 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
   }
 
   function applyRound(items: RoundItem[]) {
-    previousIds.current = items.map((r) => r.card.id);
+    const roundIds = items.map((r) => r.card.id);
+    seenIds.current = rememberLinkSeenIds(roundIds);
     winPlayed.current = false;
     recordedRef.current = false;
     hintsUsedRef.current = 0;
@@ -310,8 +315,23 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
     );
   }
 
-  function revealAnswerThenAdvance() {
-    startReveal(false);
+  /** Fill slots with the solution — stay on the board; do not jump to spoken full-sentence reveal. */
+  function showAnswerOnBoard(force = false) {
+    if (!current) return;
+    if (!force && (locked || (status !== "play" && status !== "wrong"))) return;
+    const result = applyLinkFullAnswer(current.puzzle.tokens, placements, bank);
+    playSelect();
+    setPlacements(result.placements);
+    setBank(result.bank);
+    setShake(false);
+    setLocked(true);
+    setStatus("shown");
+    revealOutcomeRef.current = false;
+    setRevealSuccess(false);
+  }
+
+  function continueAfterShownAnswer() {
+    finishSentence(false);
   }
 
   function listenAgain(text: string) {
@@ -365,7 +385,7 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
 
   function restart() {
     applyRound(
-      buildRound(pickPool(cardsRef.current, langOpts, previousIds.current), langOpts),
+      buildRound(pickPool(cardsRef.current, langOpts, seenIds.current), langOpts),
     );
   }
 
@@ -525,8 +545,7 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
     setShake(true);
     if (nextWrongs >= MAX_WRONGS_PER_SENTENCE) {
       window.setTimeout(() => {
-        setShake(false);
-        revealAnswerThenAdvance();
+        showAnswerOnBoard(true);
       }, WRONG_MS);
       return;
     }
@@ -698,17 +717,22 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
           </Link>
         </div>
       ) : revealing && current ? (
-        <div className="relative z-[1] flex min-h-0 flex-1 flex-col items-center justify-center px-4 pb-4 text-center">
-          <p className="text-[12px] font-semibold uppercase tracking-wide text-[#94A3B8]">
-            {revealSuccess ? t(language, "linkNailed") : t(language, "linkRevealed")}
-          </p>
-          <p className="link-reveal-sentence mt-5 max-w-[22rem] text-[26px] font-bold leading-snug text-[#5B21B6]">
-            {current.puzzle.displaySentence}
-          </p>
-          <p className="mt-4 max-w-[22rem] text-[15px] leading-snug text-[#64748B]">
-            {current.puzzle.clue}
-          </p>
-          <div className="mt-7 flex w-full max-w-xs flex-col gap-2">
+        <div className="relative z-[1] flex min-h-0 flex-1 flex-col px-4 pb-4 text-center">
+          {/* Sentence sits in the true middle of the play area; actions stay below */}
+          <div className="flex min-h-0 flex-1 flex-col items-center justify-center pt-6">
+            <div className="translate-y-4">
+              <p className="text-[12px] font-semibold uppercase tracking-wide text-[#94A3B8]">
+                {revealSuccess ? t(language, "linkNailed") : t(language, "linkRevealed")}
+              </p>
+              <p className="link-reveal-sentence mt-4 max-w-[22rem] text-[26px] font-bold leading-snug text-[#5B21B6]">
+                {current.puzzle.displaySentence}
+              </p>
+              <p className="mt-3 max-w-[22rem] text-[15px] leading-snug text-[#64748B]">
+                {current.puzzle.clue}
+              </p>
+            </div>
+          </div>
+          <div className="mx-auto flex w-full max-w-xs shrink-0 flex-col gap-2 pt-2">
             <button
               type="button"
               onClick={() => listenAgain(current.puzzle.displaySentence)}
@@ -764,16 +788,19 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
           </div>
 
           <div
-            className={["mb-4 rounded-[18px] px-3 py-4 transition-colors", shake ? "link-rail-shake" : ""].join(
-              " ",
-            )}
-            style={{ background: UI.railBg }}
+            className={[
+              "mb-4 rounded-[18px] px-3 py-4 transition-colors",
+              shake ? "link-rail-shake" : "",
+              status === "shown" ? "bg-white shadow-soft ring-1 ring-[#DDD6FE]" : "",
+            ].join(" ")}
+            style={{ background: status === "shown" ? UI.surface : UI.railBg }}
           >
             <div className="flex flex-wrap justify-center gap-2">
               {placements.map((tile, i) => {
                 const draggingThis =
                   drag?.moved && drag.origin.kind === "slot" && drag.origin.index === i;
                 const hovered = dropHover === i;
+                const shown = status === "shown";
                 return (
                   <button
                     key={`slot-${i}`}
@@ -789,15 +816,17 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
                     onPointerUp={endDrag}
                     onPointerCancel={endDrag}
                     onClick={() => {
-                      if (suppressClickRef.current) return;
+                      if (suppressClickRef.current || shown) return;
                       if (tile) clearSlot(i);
                     }}
                     disabled={locked || status !== "play"}
                     className={[
                       "link-slot min-h-[44px] min-w-[52px] touch-none rounded-[12px] border px-2.5 text-[15px] font-semibold transition",
-                      tile && !draggingThis
-                        ? "border-violet-300 bg-white text-[#4C1D95] shadow-sm"
-                        : "border-dashed border-[#CBD5E1] bg-white/60 text-[#94A3B8]",
+                      shown
+                        ? "border-[#A78BFA] bg-[#F5F3FF] text-[#5B21B6] shadow-sm"
+                        : tile && !draggingThis
+                          ? "border-violet-300 bg-white text-[#4C1D95] shadow-sm"
+                          : "border-dashed border-[#CBD5E1] bg-white/60 text-[#94A3B8]",
                       hovered ? "ring-2 ring-[#7C3AED] ring-offset-1" : "",
                       draggingThis ? "opacity-30" : "",
                     ].join(" ")}
@@ -814,67 +843,84 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
                 {triesLeft > 0 ? ` · ${tFill(language, "linkTriesLeft", { n: triesLeft })}` : ""}
               </p>
             )}
+            {status === "shown" && (
+              <p className="mt-3 text-center text-[13px] font-semibold text-[#6D28D9]">
+                {t(language, "linkRevealed")}
+              </p>
+            )}
           </div>
 
           <div className="mt-auto flex flex-col gap-3">
-            <div
-              ref={bankDropRef}
-              className="flex min-h-[52px] flex-wrap justify-center gap-2 rounded-[14px] border border-transparent px-1 py-1"
-            >
-              {bank.map((tile) => {
-                const draggingThis =
-                  drag?.moved && drag.origin.kind === "bank" && drag.tile.id === tile.id;
-                return (
-                  <button
-                    key={tile.id}
-                    type="button"
-                    onPointerDown={(event) => beginDrag(event, tile, { kind: "bank" })}
-                    onPointerMove={moveDrag}
-                    onPointerUp={endDrag}
-                    onPointerCancel={endDrag}
-                    disabled={locked || status !== "play"}
-                    className={[
-                      "link-chip tap-target flex min-h-[46px] touch-none items-center justify-center rounded-[14px] border px-3.5 text-[15px] font-bold transition active:scale-[.96] disabled:opacity-40",
-                      draggingThis ? "opacity-30" : "",
-                    ].join(" ")}
-                    style={{
-                      background: UI.surface,
-                      borderColor: UI.slotBorder,
-                      color: UI.ink,
-                      boxShadow: UI.tileShadow,
-                    }}
-                  >
-                    {tile.text}
-                  </button>
-                );
-              })}
-            </div>
+            {status !== "shown" ? (
+              <>
+                <div
+                  ref={bankDropRef}
+                  className="flex min-h-[52px] flex-wrap justify-center gap-2 rounded-[14px] border border-transparent px-1 py-1"
+                >
+                  {bank.map((tile) => {
+                    const draggingThis =
+                      drag?.moved && drag.origin.kind === "bank" && drag.tile.id === tile.id;
+                    return (
+                      <button
+                        key={tile.id}
+                        type="button"
+                        onPointerDown={(event) => beginDrag(event, tile, { kind: "bank" })}
+                        onPointerMove={moveDrag}
+                        onPointerUp={endDrag}
+                        onPointerCancel={endDrag}
+                        disabled={locked || status !== "play"}
+                        className={[
+                          "link-chip tap-target flex min-h-[46px] touch-none items-center justify-center rounded-[14px] border px-3.5 text-[15px] font-bold transition active:scale-[.96] disabled:opacity-40",
+                          draggingThis ? "opacity-30" : "",
+                        ].join(" ")}
+                        style={{
+                          background: UI.surface,
+                          borderColor: UI.slotBorder,
+                          color: UI.ink,
+                          boxShadow: UI.tileShadow,
+                        }}
+                      >
+                        {tile.text}
+                      </button>
+                    );
+                  })}
+                </div>
 
-            <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={useHint}
+                    disabled={locked || status !== "play" || hintsLeft <= 0}
+                    className="flex h-12 flex-1 items-center justify-center gap-2 rounded-[14px] border border-[#E2E8F0] bg-white text-[14px] font-semibold text-[#475569] transition active:scale-[.99] disabled:opacity-40"
+                  >
+                    <Lightbulb size={16} className="text-[#F59E0B]" />
+                    {t(language, "linkHint")}
+                    {hintsLeft > 0 ? ` (${hintsLeft})` : ""}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!canShowAnswer || locked || status !== "play") return;
+                      showAnswerOnBoard();
+                    }}
+                    disabled={locked || status !== "play" || !canShowAnswer}
+                    className="flex h-12 flex-1 items-center justify-center gap-2 rounded-[14px] border border-[#E2E8F0] bg-white text-[14px] font-semibold text-[#475569] transition active:scale-[.99] disabled:opacity-40"
+                  >
+                    <Eye size={16} className="text-[#7C3AED]" />
+                    {t(language, "linkShowAnswer")}
+                  </button>
+                </div>
+                <p className="text-center text-[11px] text-[#9AA3AD]">{t(language, "linkTapHint")}</p>
+              </>
+            ) : (
               <button
                 type="button"
-                onClick={useHint}
-                disabled={locked || status !== "play" || hintsLeft <= 0}
-                className="flex h-12 flex-1 items-center justify-center gap-2 rounded-[14px] border border-[#E2E8F0] bg-white text-[14px] font-semibold text-[#475569] transition active:scale-[.99] disabled:opacity-40"
+                onClick={continueAfterShownAnswer}
+                className="duo-btn !mt-0 h-12 w-full"
               >
-                <Lightbulb size={16} className="text-[#F59E0B]" />
-                {t(language, "linkHint")}
-                {hintsLeft > 0 ? ` (${hintsLeft})` : ""}
+                {t(language, "linkContinue")}
               </button>
-              <button
-                type="button"
-                onClick={() => {
-                  if (!canShowAnswer || locked || status !== "play") return;
-                  revealAnswerThenAdvance();
-                }}
-                disabled={locked || status !== "play" || !canShowAnswer}
-                className="flex h-12 flex-1 items-center justify-center gap-2 rounded-[14px] border border-[#E2E8F0] bg-white text-[14px] font-semibold text-[#475569] transition active:scale-[.99] disabled:opacity-40"
-              >
-                <Eye size={16} className="text-[#7C3AED]" />
-                {t(language, "linkShowAnswer")}
-              </button>
-            </div>
-            <p className="text-center text-[11px] text-[#9AA3AD]">{t(language, "linkTapHint")}</p>
+            )}
           </div>
         </div>
       )}

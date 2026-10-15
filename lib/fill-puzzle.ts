@@ -3,8 +3,8 @@ import type { PracticeCard } from "@/lib/practice-types";
 
 /** Soft cap so slots stay readable on a phone. */
 export const FILL_MAX_LETTERS = 18;
-/** Prefer compact targets; phrases allowed if letter count fits. */
-export const FILL_MAX_CHARS = 28;
+/** Single-word targets only (no phrases / multi-word groups). */
+export const FILL_MAX_CHARS = 22;
 export const FILL_ROUND_SIZE = 9;
 
 export type FillSlot = {
@@ -52,6 +52,8 @@ export function revealBudget(letterCount: number) {
 export function isFillEligibleTarget(target: string) {
   const trimmed = target.trim();
   if (!trimmed) return false;
+  // FILL is single-word only — reject phrases / multi-word groups.
+  if (/\s/u.test(trimmed)) return false;
   if (trimmed.length > FILL_MAX_CHARS) return false;
   let letters = 0;
   for (const ch of trimmed) {
@@ -65,8 +67,8 @@ export function isFillEligibleCard(card: PracticeCard) {
 }
 
 /**
- * Build slots + shuffled letter tiles for one target word/phrase.
- * Spaces and punctuation are always shown; a subset of letters starts revealed.
+ * Build slots + shuffled letter tiles for one target word.
+ * Punctuation (if any) is always shown; a subset of letters starts revealed.
  */
 export function buildFillPuzzle(target: string, seedReveal?: number[]): FillPuzzle {
   const text = target.trim().replace(/\s+/g, " ");

@@ -99,3 +99,93 @@ export function pickPracticeSet(
   const mixed = [...resets, ...rest];
   return mixed.slice(0, need);
 }
+
+/** Older / learned / high box → “distant” (expand here after recent examples are used). */
+export function practiceDistance(card: PracticeCard, now = Date.now()) {
+  let score = 0;
+  if (card.state === "LEARNED") score += 1_000_000_000;
+  score += Math.min(7, Math.max(0, card.review_box ?? 0)) * 80_000_000;
+  const last = ts(card.last_reviewed_at);
+  // Never reviewed (but not NEW urgent) or long quiet stretch.
+  if (!last) score += 200_000_000;
+  else score += Math.min(now - last, 365 * 24 * 60 * 60 * 1000);
+  return score;
+}
+
+function isNearPracticeCard(card: PracticeCard, now = Date.now()) {
+  if (isResetPriority(card) || isDue(card, now)) return true;
+  if (card.state === "NEW" || !card.state) return true;
+  if (card.state === "LEARNING" && (card.review_box ?? 0) <= 2) return true;
+  const last = ts(card.last_reviewed_at);
+  if (!last) return card.state !== "LEARNED";
+  // Studied in the last ~5 days → still in the “near” band.
+  return now - last <= 5 * 24 * 60 * 60 * 1000;
+}
+
+/**
+ * ORDER / expanding practice:
+ * 1) Prefer cards not yet used this session
+ * 2) Among those, recent / learning first
+ * 3) When near examples are exhausted, fill from distant (stale / learned)
+ * 4) Only recycle session-seen cards after the unused pool is empty
+ */
+export function pickExpandingPracticeSet(
+  cards: PracticeCard[],
+  count: number,
+  options?: { excludeIds?: string[]; requireTranslation?: boolean },
+) {
+  const requireTranslation = options?.requireTranslation ?? false;
+  const eligible = cards.filter((card) => {
+    if (!card.target?.trim()) return false;
+    if (requireTranslation && !(card.translation || "").trim()) return false;
+    return true;
+  });
+  if (!eligible.length || count <= 0) return [] as PracticeCard[];
+
+  const now = Date.now();
+  const need = Math.min(count, eligible.length);
+  let exclude = new Set(options?.excludeIds || []);
+  let unused = eligible.filter((card) => !exclude.has(card.id));
+
+  // Full cycle done — clear history and expand from distant first.
+  let preferDistant = false;
+  if (!unused.length) {
+    exclude = new Set();
+    unused = eligible;
+    preferDistant = true;
+  }
+
+  const near = unused.filter((card) => isNearPracticeCard(card, now));
+  const far = unused.filter((card) => !isNearPracticeCard(card, now));
+
+  const nearRanked = softShuffle(rankPracticeCards(near, now));
+  const farRanked = softShuffle(
+    [...far].sort((a, b) => practiceDistance(b, now) - practiceDistance(a, now)),
+  );
+
+  const ordered = preferDistant
+    ? [...farRanked, ...nearRanked]
+    : [...nearRanked, ...farRanked];
+
+  const picked: PracticeCard[] = [];
+  const pickedIds = new Set<string>();
+  for (const card of ordered) {
+    if (picked.length >= need) break;
+    if (pickedIds.has(card.id)) continue;
+    picked.push(card);
+    pickedIds.add(card.id);
+  }
+
+  if (picked.length < need) {
+    const fillers = eligible
+      .filter((card) => !pickedIds.has(card.id))
+      .sort((a, b) => practiceDistance(b, now) - practiceDistance(a, now));
+    for (const card of fillers) {
+      if (picked.length >= need) break;
+      picked.push(card);
+      pickedIds.add(card.id);
+    }
+  }
+
+  return picked;
+}

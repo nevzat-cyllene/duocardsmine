@@ -37,9 +37,9 @@ export function AuthBrandLogo({ priority = false }: { priority?: boolean }) {
 
 export function AppWordmark({ className = "" }: { className?: string }) {
   return (
-    <span className={`inline-flex items-center gap-0.5 ${className}`}>
-      <AppLogo size={36} />
-      <span className="-ml-0.5 text-[15px] font-semibold tracking-wide text-[#1A1A1A]">
+    <span className={`inline-flex items-center gap-1.5 leading-none ${className}`}>
+      <AppLogo size={28} className="shrink-0" />
+      <span className="text-[15px] font-semibold tracking-wide text-[#1A1A1A]">
         Cyllene<span className="text-[#1565C0]">Cards</span>
       </span>
     </span>
