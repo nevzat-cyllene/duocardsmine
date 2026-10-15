@@ -32,7 +32,7 @@ export function isPracticedWaiting(card: ProgressLike, now = Date.now()): boolea
  * - learned: LEARNED / KNOWN
  *
  * Intervals after each correct swipe (then back to toLearn when due):
- * box1 30m → box2 12h → box3 2d → box4 7d → box5 30d → box6 60d → box7 learned
+ * box1 30m → box2 12h → box3 2d → box4 7d → box5 30d → box6 60d → box7 120d → learned
  */
 export function metricBucket(card: ProgressLike, now = Date.now()): MetricBucket {
   const state = (card.state || "NEW").toUpperCase();
