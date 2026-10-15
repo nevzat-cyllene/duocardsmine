@@ -44,6 +44,11 @@ export function writeHomeCache(payload: HomePayload) {
   } catch {
     /* quota — memory still works */
   }
+  try {
+    window.dispatchEvent(new CustomEvent("duocards:home-cache", { detail: payload }));
+  } catch {
+    /* ignore */
+  }
 }
 
 export function clearHomeCache() {

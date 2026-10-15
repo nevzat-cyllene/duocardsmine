@@ -44,6 +44,28 @@ export function normalizeTarget(value: string) {
     .trim();
 }
 
+/** Prefer a fuller phrase gloss over a short enrich stub (e.g. "hızlı" wiping a complete sense). */
+function pickBetterGloss(
+  current: string,
+  incoming: string,
+  source: "translate" | "enrich",
+): string {
+  const cur = current.trim();
+  const next = incoming.trim();
+  if (!next) return cur;
+  if (!cur) return next;
+  if (source === "enrich") {
+    const curWords = cur.split(/\s+/).filter(Boolean).length;
+    const nextWords = next.split(/\s+/).filter(Boolean).length;
+    if (nextWords <= 2 && curWords > nextWords) return cur;
+    if (cur.length > next.length + 3) return cur;
+  }
+  if (source === "translate" && next.length < cur.length && cur.split(/\s+/).length > next.split(/\s+/).length) {
+    return cur;
+  }
+  return next;
+}
+
 type Session = { supabase: SupabaseClient; userId: string; email: string | null };
 
 export function NewCardForm() {
@@ -156,12 +178,12 @@ export function NewCardForm() {
     setExamplesLoading(true);
     const timer = window.setTimeout(async () => {
       setError("");
-      const applyGloss = (gloss: string | undefined) => {
+      const applyGloss = (gloss: string | undefined, source: "translate" | "enrich") => {
         const text = (gloss || "").trim();
         if (!text) return false;
         if (translateRequestId !== translateId.current) return false;
         if (translationEdited.current) return false;
-        setTranslation(text);
+        setTranslation((prev) => pickBetterGloss(prev, text, source));
         setLookingUp(false);
         return true;
       };
@@ -173,7 +195,7 @@ export function NewCardForm() {
       })
         .then((response) => response.json())
         .then((data) => {
-          applyGloss(data.translation);
+          applyGloss(data.translation, "translate");
         })
         .catch(() => undefined);
 
@@ -195,7 +217,7 @@ export function NewCardForm() {
           if (!response.ok) throw new Error(data.error || "Enrich failed");
           setEnriched(data);
           writeClientDict(value, nativeLanguage || "tr", targetLanguage || "en", data);
-          applyGloss(data.translation);
+          applyGloss(data.translation, "enrich");
           const exampleCount = Array.isArray(data.examples) ? data.examples.length : 0;
           if (exampleCount === 0) {
             // Soft hint only — don't scare; user can tap translate to retry.
@@ -237,10 +259,10 @@ export function NewCardForm() {
     setError("");
     const translateRequestId = ++translateId.current;
     const enrichRequestId = ++enrichId.current;
-    const applyGloss = (gloss: string | undefined) => {
+    const applyGloss = (gloss: string | undefined, source: "translate" | "enrich") => {
       const text = (gloss || "").trim();
       if (!text || translateRequestId !== translateId.current) return;
-      setTranslation(text);
+      setTranslation((prev) => pickBetterGloss(prev, text, source));
       setLookingUp(false);
     };
     try {
@@ -263,10 +285,10 @@ export function NewCardForm() {
       const translateData = await translateRes.json();
       const enrichData = await enrichRes.json();
       if (translateRequestId !== translateId.current) return;
-      applyGloss(translateData.translation);
+      applyGloss(translateData.translation, "translate");
       if (enrichRes.ok) {
         if (enrichRequestId === enrichId.current) setEnriched(enrichData);
-        applyGloss(enrichData.translation);
+        applyGloss(enrichData.translation, "enrich");
         if (!Array.isArray(enrichData.examples) || enrichData.examples.length === 0) {
           setError(t(language, "examplesMissing"));
         } else {
@@ -305,25 +327,23 @@ export function NewCardForm() {
       fetchedAt: Date.now(),
       studyLanguage,
     });
+    const dashCard = {
+      id: card.id,
+      target: card.target,
+      translation: card.translation,
+      example: card.example,
+      image_url: card.image_url,
+      created_at: new Date().toISOString(),
+      state: "NEW" as const,
+      review_box: 0,
+      due_at: null as string | null,
+      study_language: studyLanguage,
+    };
     const home = readHomeCache(studyLanguage);
     if (home) {
       writeHomeCache({
         ...home,
-        cards: [
-          {
-            id: card.id,
-            target: card.target,
-            translation: card.translation,
-            example: card.example,
-            image_url: card.image_url,
-            created_at: new Date().toISOString(),
-            state: "NEW",
-            review_box: 0,
-            due_at: null,
-            study_language: studyLanguage,
-          },
-          ...home.cards.filter((item) => item.id !== card.id),
-        ],
+        cards: [dashCard, ...home.cards.filter((item) => item.id !== card.id)],
         learn: {
           ...home.learn,
           queue: prioritizeLearnCard(home.learn?.queue || [], card),
@@ -334,7 +354,22 @@ export function NewCardForm() {
         studyLanguage,
       });
     }
-    void warmHomeFromApi(studyLanguage);
+    // Warm can race ahead of DB replication and drop the just-saved card — merge it back.
+    void warmHomeFromApi(studyLanguage).then((ok) => {
+      if (!ok) return;
+      const fresh = readHomeCache(studyLanguage);
+      if (!fresh || fresh.cards.some((item) => item.id === card.id)) return;
+      writeHomeCache({
+        ...fresh,
+        cards: [dashCard, ...fresh.cards],
+        learn: {
+          ...fresh.learn,
+          queue: prioritizeLearnCard(fresh.learn?.queue || [], card),
+          studyLanguage,
+          fetchedAt: Date.now(),
+        },
+      });
+    });
   }
 
   async function resetProgress() {

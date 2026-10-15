@@ -38,7 +38,7 @@ function HomeBrandedFallback() {
  * First paint must match SSR: never read localStorage during useState init
  * (that caused hydration mismatch vs HomeBrandedFallback).
  */
-export function HomeEntry({ active: _active = true }: { active?: boolean }) {
+export function HomeEntry({ active = true }: { active?: boolean }) {
   const { targetLanguage } = useLanguage();
   const study = (targetLanguage || "en").toLowerCase();
   const [payload, setPayload] = useState<HomePayload | null>(null);
@@ -85,6 +85,32 @@ export function HomeEntry({ active: _active = true }: { active?: boolean }) {
     return () => {
       cancelled = true;
     };
+  }, [study]);
+
+  // Keep-alive: re-read cache when Home becomes visible again (after add-card seed).
+  useEffect(() => {
+    if (!active) return;
+    const cached = readHomeCacheSync(study) || readHomeCache(study);
+    if (cached) {
+      setPayload(cached);
+      shownRef.current = true;
+      setSettled(true);
+    }
+  }, [active, study]);
+
+  // Live updates from seedAfterSave / warm merge while Home stays mounted.
+  useEffect(() => {
+    function onHomeCache(event: Event) {
+      const detail = (event as CustomEvent<HomePayload>).detail;
+      if (!detail || !Array.isArray(detail.cards)) return;
+      const got = (detail.studyLanguage || "").toLowerCase();
+      if (got && got !== study) return;
+      setPayload(detail);
+      shownRef.current = true;
+      setSettled(true);
+    }
+    window.addEventListener("duocards:home-cache", onHomeCache);
+    return () => window.removeEventListener("duocards:home-cache", onHomeCache);
   }, [study]);
 
   if (!payload) {
