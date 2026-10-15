@@ -11,22 +11,34 @@ export type ProgressLike = {
 export type MetricBucket = "toLearn" | "practiced" | "learned";
 
 /**
+ * Right-swipe success puts review_box ≥ 1 and a future due_at.
+ * Left-swipe "again" resets box to 0 — still needs study → not practiced.
+ * My Cards return-label uses the same rule (label present ⇔ practiced).
+ */
+export function isPracticedWaiting(card: ProgressLike, now = Date.now()): boolean {
+  const state = (card.state || "NEW").toUpperCase();
+  if (state !== "LEARNING") return false;
+  const box = Math.max(0, Number(card.review_box) || 0);
+  if (box < 1) return false;
+  if (!card.due_at) return false;
+  const due = Date.parse(card.due_at);
+  return Number.isFinite(due) && due > now;
+}
+
+/**
  * Home counters:
- * - toLearn: NEW, or LEARNING and due now (needs study)
- * - practiced: LEARNING but waiting for the next SRS interval
+ * - toLearn: never right-swiped (NEW), again/reset (box 0), or due again now
+ * - practiced: right-swiped at least once and still waiting for due_at
  * - learned: LEARNED / KNOWN
  *
- * When a practiced card’s due time arrives it moves back to toLearn automatically.
+ * Intervals after each correct swipe (then back to toLearn when due):
+ * box1 30m → box2 12h → box3 2d → box4 7d → box5 30d → box6 60d → box7 learned
  */
 export function metricBucket(card: ProgressLike, now = Date.now()): MetricBucket {
   const state = (card.state || "NEW").toUpperCase();
   if (state === "LEARNED" || state === "KNOWN") return "learned";
-  if (state === "NEW" || !state) return "toLearn";
-  // LEARNING
-  if (!card.due_at) return "toLearn";
-  const due = Date.parse(card.due_at);
-  if (!Number.isFinite(due) || due <= now) return "toLearn";
-  return "practiced";
+  if (isPracticedWaiting(card, now)) return "practiced";
+  return "toLearn";
 }
 
 /**
@@ -59,14 +71,12 @@ export function batteryToneClass(tone: "low" | "mid" | "high" | "full") {
 
 type UiLang = UiLanguage;
 
-/** 0 = study now, 1 = waiting in SRS cycle, 2 = learned. */
+/** 0 = study now (toLearn), 1 = waiting (practiced), 2 = learned. */
 export function listSortTier(card: ProgressLike, now = Date.now()): 0 | 1 | 2 {
   const state = (card.state || "NEW").toUpperCase();
   if (state === "LEARNED" || state === "KNOWN") return 2;
-  if (state === "NEW" || !state || !card.due_at) return 0;
-  const due = Date.parse(card.due_at);
-  if (!Number.isFinite(due) || due <= now) return 0;
-  return 1;
+  if (isPracticedWaiting(card, now)) return 1;
+  return 0;
 }
 
 function dueTimestamp(card: ProgressLike): number {
@@ -107,20 +117,18 @@ export function compareCardsForList(
 }
 
 /**
- * Yellow status only for cards already in the cycle that will return later.
- * No “şimdi çalış” on due/new cards; learned has no line either.
+ * Yellow “returns in …” only for practiced cards (same rule as home practiced).
+ * No label ⇒ not practiced ⇒ belongs in toLearn.
  */
 export function dueStatusLabel(
   card: ProgressLike,
   lang: UiLang = "tr",
   now = Date.now(),
 ): string {
-  const state = (card.state || "NEW").toUpperCase();
-  if (state === "LEARNED" || state === "KNOWN") return "";
-  if (state === "NEW" || !state || !card.due_at) return "";
+  if (!isPracticedWaiting(card, now) || !card.due_at) return "";
 
   const due = Date.parse(card.due_at);
-  if (!Number.isFinite(due) || due <= now) return "";
+  if (!Number.isFinite(due)) return "";
 
   const ms = due - now;
   const minute = 60_000;
