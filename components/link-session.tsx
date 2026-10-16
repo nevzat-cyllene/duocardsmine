@@ -6,17 +6,15 @@ import { ArrowLeft, ChevronRight, Eye, Lightbulb, ListOrdered, Settings, Volume2
 import { useLanguage } from "@/components/language-provider";
 import { t, tFill } from "@/lib/i18n";
 import type { PracticeCard } from "@/lib/practice-types";
-import { pickExpandingPracticeSet } from "@/lib/practice-priority";
 import {
   LINK_ROUND_SIZE,
   applyLinkFullAnswer,
   applyLinkHint,
-  buildLinkPuzzle,
   isLinkComplete,
   isLinkCorrect,
-  isLinkEligibleCard,
-  normalizeLinkAnswer,
   nextLinkSlotIndex,
+  normalizeLinkAnswer,
+  pickOrderRoundCandidates,
   type LinkPuzzle,
   type LinkTile,
 } from "@/lib/link-puzzle";
@@ -25,9 +23,10 @@ import {
   readLinkStats,
   recordLinkRound,
   type LinkRoundResult,
+  type LinkSentenceOutcome,
   type LinkStats,
 } from "@/lib/link-stats";
-import { readLinkSeenIds, rememberLinkSeenIds } from "@/lib/link-seen";
+import { readLinkSeenState, rememberLinkRound } from "@/lib/link-seen";
 import { prefetchSpeech, prefetchSpeechQueue, speakText, unlockSpeech } from "@/lib/speech";
 import { appLangToSpeechLang } from "@/lib/speech-lang";
 
@@ -57,37 +56,19 @@ type RoundItem = {
 type HistoryEntry = {
   item: RoundItem;
   success: boolean;
+  outcome: LinkSentenceOutcome;
+  wrongs: number;
+  hintsUsed: number;
 };
 
-function pickPool(
+function buildRound(
   cards: PracticeCard[],
   lang: { nativeLanguage?: string | null; targetLanguage?: string | null },
-  excludeIds: string[] = [],
-) {
-  const eligible = cards.filter((card) => isLinkEligibleCard(card, lang));
-  // Oversample so sentence-level dedupe can still fill a full round.
-  return pickExpandingPracticeSet(eligible, LINK_ROUND_SIZE * 3, {
-    excludeIds,
-    requireTranslation: false,
-  });
-}
-
-function buildRound(
-  pool: PracticeCard[],
-  lang: { nativeLanguage?: string | null; targetLanguage?: string | null },
+  seenSentences: string[] = [],
 ): RoundItem[] {
-  const usedSentences = new Set<string>();
-  const items: RoundItem[] = [];
-  for (const card of pool) {
-    if (items.length >= LINK_ROUND_SIZE) break;
-    const puzzle = buildLinkPuzzle(card, lang, usedSentences);
-    if (!puzzle) continue;
-    const key = normalizeLinkAnswer(puzzle.displaySentence);
-    if (!key || usedSentences.has(key)) continue;
-    usedSentences.add(key);
-    items.push({ card, puzzle });
-  }
-  return items;
+  return pickOrderRoundCandidates(cards, LINK_ROUND_SIZE, lang, seenSentences).map(
+    ({ card, puzzle }) => ({ card, puzzle }),
+  );
 }
 
 function emptyPlacements(count: number) {
@@ -182,8 +163,8 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
     () => ({ nativeLanguage, targetLanguage }),
     [nativeLanguage, targetLanguage],
   );
-  const seenIds = useRef<string[]>(
-    typeof window !== "undefined" ? readLinkSeenIds() : [],
+  const seenState = useRef(
+    typeof window !== "undefined" ? readLinkSeenState() : { cardIds: [] as string[], sentences: [] as string[] },
   );
   const cardsRef = useRef(cards);
   cardsRef.current = cards;
@@ -192,8 +173,8 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
   const hintsUsedRef = useRef(0);
   const recordedRef = useRef(false);
   const initial = useMemo(
-    () => buildRound(pickPool(cards, langOpts, readLinkSeenIds()), langOpts),
-    // First paint only — later rounds use restart with accumulated seen ids.
+    () => buildRound(cards, langOpts, readLinkSeenState().sentences),
+    // First paint only — later rounds use restart with accumulated seen sentences.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   );
@@ -256,7 +237,8 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
 
   function applyRound(items: RoundItem[]) {
     const roundIds = items.map((r) => r.card.id);
-    seenIds.current = rememberLinkSeenIds(roundIds);
+    const sentenceNorms = items.map((r) => normalizeLinkAnswer(r.puzzle.displaySentence || ""));
+    seenState.current = rememberLinkRound(roundIds, sentenceNorms);
     winPlayed.current = false;
     recordedRef.current = false;
     hintsUsedRef.current = 0;
@@ -277,7 +259,16 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
 
   function finishSentence(success: boolean) {
     if (current) {
-      setHistory((prev) => [...prev, { item: current, success }]);
+      const hintsThis = Math.max(0, HINTS_PER_SENTENCE - hintsLeft);
+      const outcome: LinkSentenceOutcome = !success
+        ? "revealed"
+        : wrongs === 0 && hintsThis === 0
+          ? "clean"
+          : "assisted";
+      setHistory((prev) => [
+        ...prev,
+        { item: current, success, outcome, wrongs, hintsUsed: hintsThis },
+      ]);
     }
     const nextSolved = success ? solvedCount + 1 : solvedCount;
     const nextFailed = success ? failedCount : failedCount + 1;
@@ -333,6 +324,13 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
   }
 
   useEffect(() => {
+    // Mark the first round as seen so Play again doesn't reshuffle the same sentences.
+    if (initial.length) {
+      seenState.current = rememberLinkRound(
+        initial.map((r) => r.card.id),
+        initial.map((r) => normalizeLinkAnswer(r.puzzle.displaySentence || "")),
+      );
+    }
     const texts = initial.map((r) => r.puzzle.displaySentence).filter(Boolean);
     let idleId = 0;
     let timeoutId = 0;
@@ -365,6 +363,9 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
     if (done && total > 0 && !recordedRef.current) {
       recordedRef.current = true;
       const result = recordLinkRound({
+        outcomes: history.map((entry) => entry.outcome),
+        wrongsPerSentence: history.map((entry) => entry.wrongs),
+        hintsPerSentence: history.map((entry) => entry.hintsUsed),
         solved: solvedCount,
         total,
         hintsUsed: hintsUsedRef.current,
@@ -373,11 +374,11 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
       setRoundResult(result);
       setLinkStats(readLinkStats());
     }
-  }, [done, total, solvedCount]);
+  }, [done, total, solvedCount, history]);
 
   function restart() {
     applyRound(
-      buildRound(pickPool(cardsRef.current, langOpts, seenIds.current), langOpts),
+      buildRound(cardsRef.current, langOpts, seenState.current.sentences),
     );
   }
 
@@ -650,22 +651,39 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-1 pb-2">
             <div className="mx-auto w-full max-w-sm rounded-[20px] bg-white px-6 py-7 shadow-[0_10px_40px_rgba(15,23,42,0.08)]">
               <p className="text-[22px] font-bold text-[#333]">{t(language, "linkAllDone")}</p>
-              <p className="mt-1 text-[28px] leading-none tracking-wide text-[#F59E0B]" aria-hidden>
-                {"★".repeat(roundResult?.stars ?? 0)}
-                {"☆".repeat(Math.max(0, 3 - (roundResult?.stars ?? 0)))}
+              <p className="mt-2 text-[15px] font-semibold text-[#6D28D9]">
+                {roundResult?.mastery === "strong"
+                  ? t(language, "linkMasteryStrong")
+                  : roundResult?.mastery === "solid"
+                    ? t(language, "linkMasterySolid")
+                    : t(language, "linkMasteryBuilding")}
               </p>
               <div className="mt-5 grid grid-cols-2 gap-2 text-left text-[13px]">
+                <div className="rounded-[14px] bg-[#F5F3FF] px-3 py-2.5">
+                  <p className="text-[11px] uppercase tracking-wide text-[#94A3B8]">{t(language, "linkAccuracy")}</p>
+                  <p className="mt-0.5 text-[18px] font-bold text-[#5B21B6]">
+                    {roundResult?.accuracyPct ?? 0}%
+                  </p>
+                </div>
                 <div className="rounded-[14px] bg-[#F8FAFC] px-3 py-2.5">
-                  <p className="text-[11px] uppercase tracking-wide text-[#94A3B8]">{t(language, "fillScore")}</p>
+                  <p className="text-[11px] uppercase tracking-wide text-[#94A3B8]">{t(language, "linkQuality")}</p>
                   <p className="mt-0.5 text-[18px] font-bold text-[#0F172A]">{roundResult?.score ?? 0}</p>
                 </div>
                 <div className="rounded-[14px] bg-[#F8FAFC] px-3 py-2.5">
-                  <p className="text-[11px] uppercase tracking-wide text-[#94A3B8]">{t(language, "fillBest")}</p>
-                  <p className="mt-0.5 text-[18px] font-bold text-[#0F172A]">{linkStats.bestScore}</p>
+                  <p className="text-[11px] uppercase tracking-wide text-[#94A3B8]">{t(language, "linkCleanSolves")}</p>
+                  <p className="mt-0.5 text-[18px] font-bold text-[#0F172A]">
+                    {roundResult?.clean ?? 0}/{roundResult?.total ?? total}
+                  </p>
                 </div>
                 <div className="rounded-[14px] bg-[#F8FAFC] px-3 py-2.5">
-                  <p className="text-[11px] uppercase tracking-wide text-[#94A3B8]">{t(language, "fillHintsUsed")}</p>
-                  <p className="mt-0.5 text-[18px] font-bold text-[#0F172A]">{roundResult?.hintsUsed ?? 0}</p>
+                  <p className="text-[11px] uppercase tracking-wide text-[#94A3B8]">{t(language, "linkBestAccuracy")}</p>
+                  <p className="mt-0.5 text-[18px] font-bold text-[#0F172A]">
+                    {Math.max(linkStats.bestAccuracyPct, roundResult?.accuracyPct ?? 0)}%
+                  </p>
+                </div>
+                <div className="rounded-[14px] bg-[#F8FAFC] px-3 py-2.5">
+                  <p className="text-[11px] uppercase tracking-wide text-[#94A3B8]">{t(language, "linkRevealedCount")}</p>
+                  <p className="mt-0.5 text-[18px] font-bold text-[#0F172A]">{roundResult?.revealed ?? 0}</p>
                 </div>
                 <div className="rounded-[14px] bg-[#F8FAFC] px-3 py-2.5">
                   <p className="text-[11px] uppercase tracking-wide text-[#94A3B8]">{t(language, "fillTime")}</p>
@@ -674,7 +692,8 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
                   </p>
                 </div>
               </div>
-              <p className="mt-4 text-sm text-muted">{t(language, "linkNewRoundHint")}</p>
+              <p className="mt-4 text-sm leading-snug text-muted">{t(language, "linkEvalHint")}</p>
+              <p className="mt-2 text-[12px] text-[#94A3B8]">{t(language, "linkNewRoundHint")}</p>
               {history.length > 0 ? (
                 <div className="mt-5 space-y-2 text-left">
                   <p className="text-[11px] font-semibold uppercase tracking-wide text-[#94A3B8]">
@@ -688,11 +707,26 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
                       className="flex w-full items-start gap-2 rounded-[12px] bg-[#F8FAFC] px-3 py-2.5 text-left transition active:scale-[.99]"
                     >
                       <span
-                        className={`mt-0.5 h-2 w-2 shrink-0 rounded-full ${entry.success ? "bg-[#22C55E]" : "bg-[#A78BFA]"}`}
+                        className={`mt-0.5 h-2 w-2 shrink-0 rounded-full ${
+                          entry.outcome === "clean"
+                            ? "bg-[#22C55E]"
+                            : entry.outcome === "assisted"
+                              ? "bg-[#F59E0B]"
+                              : "bg-[#A78BFA]"
+                        }`}
                         aria-hidden
                       />
-                      <span className="min-w-0 flex-1 text-[13px] font-medium leading-snug text-[#334155]">
-                        {entry.item.puzzle.displaySentence}
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[13px] font-medium leading-snug text-[#334155]">
+                          {entry.item.puzzle.displaySentence}
+                        </span>
+                        <span className="mt-0.5 block text-[11px] text-[#94A3B8]">
+                          {entry.outcome === "clean"
+                            ? t(language, "linkOutcomeClean")
+                            : entry.outcome === "assisted"
+                              ? t(language, "linkOutcomeAssisted")
+                              : t(language, "linkOutcomeRevealed")}
+                        </span>
                       </span>
                       <span className="shrink-0 text-[11px] font-semibold text-accent">
                         {t(language, "linkReview")}

@@ -1,5 +1,5 @@
 import { readClientDict } from "@/lib/card-dictionary";
-import { softShuffle } from "@/lib/practice-priority";
+import { pickExpandingPracticeSet, softShuffle } from "@/lib/practice-priority";
 import type { PracticeCard } from "@/lib/practice-types";
 
 export const LINK_ROUND_SIZE = 6;
@@ -166,6 +166,95 @@ export function buildLinkPuzzle(
     return puzzleFromPair({ english: fallback, turkish: (card.example_translation || "").trim() });
   }
   return puzzleFromPair(pair);
+}
+
+/** All eligible puzzles for a card (one per unique example sentence). */
+export function listLinkPuzzleCandidates(card: PracticeCard, opts: LinkLangOpts = {}): LinkPuzzle[] {
+  const pairs = collectLinkExamplePairs(card, opts);
+  if (pairs.length) return pairs.map((pair) => puzzleFromPair(pair));
+  const fallback = buildLinkPuzzle(card, opts);
+  return fallback ? [fallback] : [];
+}
+
+export type LinkRoundCandidate = {
+  card: PracticeCard;
+  puzzle: LinkPuzzle;
+  sentenceNorm: string;
+};
+
+/**
+ * Build an ORDER round that prefers unseen sentences this session.
+ * Only recycles oldest-seen sentences after the fresh pool is exhausted.
+ */
+export function pickOrderRoundCandidates(
+  cards: PracticeCard[],
+  count: number,
+  opts: LinkLangOpts,
+  seenSentenceNorms: string[] = [],
+): LinkRoundCandidate[] {
+  const eligible = cards.filter((card) => isLinkEligibleCard(card, opts));
+  if (!eligible.length || count <= 0) return [];
+
+  const seenOrder = new Map<string, number>();
+  seenSentenceNorms.forEach((norm, i) => {
+    if (!seenOrder.has(norm)) seenOrder.set(norm, i);
+  });
+
+  const rankedCards = pickExpandingPracticeSet(eligible, eligible.length, {
+    excludeIds: [],
+    requireTranslation: false,
+  });
+
+  const fresh: LinkRoundCandidate[] = [];
+  const recycled: LinkRoundCandidate[] = [];
+  const usedNorms = new Set<string>();
+
+  for (const card of rankedCards) {
+    for (const puzzle of listLinkPuzzleCandidates(card, opts)) {
+      const sentenceNorm = normalizeLinkAnswer(puzzle.displaySentence);
+      if (!sentenceNorm || usedNorms.has(sentenceNorm)) continue;
+      usedNorms.add(sentenceNorm);
+      const item = { card, puzzle, sentenceNorm };
+      if (seenOrder.has(sentenceNorm)) recycled.push(item);
+      else fresh.push(item);
+    }
+  }
+
+  const softFresh = softShuffle(fresh);
+  // Prefer unused cards’ fresh sentences first (already roughly ordered by card rank).
+  const picked: LinkRoundCandidate[] = [];
+  const pickedNorms = new Set<string>();
+  const pickedCardFresh = new Set<string>();
+
+  for (const item of softFresh) {
+    if (picked.length >= count) break;
+    // Light diversity: avoid stacking many sentences from the same card early.
+    if (pickedCardFresh.has(item.card.id) && softFresh.length - picked.length > count) continue;
+    picked.push(item);
+    pickedNorms.add(item.sentenceNorm);
+    pickedCardFresh.add(item.card.id);
+  }
+  for (const item of softFresh) {
+    if (picked.length >= count) break;
+    if (pickedNorms.has(item.sentenceNorm)) continue;
+    picked.push(item);
+    pickedNorms.add(item.sentenceNorm);
+  }
+
+  if (picked.length < count) {
+    recycled.sort(
+      (a, b) => (seenOrder.get(a.sentenceNorm) ?? 0) - (seenOrder.get(b.sentenceNorm) ?? 0),
+    );
+    for (const item of recycled) {
+      if (picked.length >= count) break;
+      if (pickedNorms.has(item.sentenceNorm)) continue;
+      picked.push(item);
+      pickedNorms.add(item.sentenceNorm);
+    }
+  }
+
+  // Tiny shuffle so the round isn’t a fixed urgency ladder.
+  return softShuffle(picked.slice(0, count));
 }
 
 export function composeLinkAnswer(placements: (LinkTile | null)[]) {
