@@ -56,17 +56,25 @@ self.addEventListener("fetch", (event) => {
 
   // HTML: always network. respondWith keeps BIP installable; no HTML cache = no stuck shell.
   // Promise must NEVER reject — a rejected respondWith becomes Chrome "This site can't be reached".
+  // Never pass RequestInit with a navigate Request: Chrome throws synchronously and .catch is skipped.
   if (event.request.mode === "navigate") {
-    const navOpts = { cache: "no-store", credentials: "same-origin", redirect: "follow" };
     const holding = () =>
       new Response(
         `<!doctype html><html lang="tr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Bağlanıyor…</title><style>body{margin:0;min-height:100dvh;display:grid;place-items:center;background:#F5F7FA;color:#607080;font:500 15px system-ui,sans-serif;text-align:center;padding:1.5rem}</style><body><p>Bağlantı kuruluyor…</p><p style="font-size:13px;opacity:.75;margin-top:.5rem">Çevrimiçi olunca otomatik yenilenecek.</p><script>window.addEventListener("online",function(){location.reload();});</script></body></html>`,
         { status: 503, headers: { "Content-Type": "text/html; charset=utf-8" } },
       );
+    const req = event.request;
     event.respondWith(
-      fetch(event.request, navOpts)
-        .catch(() => fetch(event.request.url, navOpts))
-        .catch(() => holding()),
+      Promise.resolve()
+        .then(function () {
+          return fetch(req);
+        })
+        .catch(function () {
+          return fetch(req.url, { credentials: "same-origin", redirect: "follow" });
+        })
+        .catch(function () {
+          return holding();
+        }),
     );
     return;
   }
