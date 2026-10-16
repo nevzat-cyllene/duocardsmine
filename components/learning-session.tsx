@@ -10,7 +10,6 @@ import {
   useMemo,
   useRef,
   useState,
-  useTransition,
 } from "react";
 import {
   BookOpen,
@@ -179,12 +178,11 @@ export function LearningSession({
   const { language, nativeLanguage, targetLanguage } = useLanguage();
   const { flash } = useSaveToast();
   const router = useRouter();
-  const [, startTransition] = useTransition();
   const reviewsDirtyRef = useRef(false);
 
   function goHome() {
     stopSpeech();
-    // Instant — HomeEntry stays mounted in AppShell; startTransition deferred the paint.
+    // Instant — HomeEntry stays mounted in AppShell.
     router.push("/");
   }
   const [options, setOptions] = useState<LearnOptions>(defaultSafeOptions);
@@ -207,6 +205,12 @@ export function LearningSession({
   useEffect(() => {
     if (!shellActive && infoOpen) setInfoOpen(false);
   }, [shellActive, infoOpen]);
+
+  // Warm add-word route while studying so the + button paints instantly.
+  useEffect(() => {
+    if (!shellActive) return;
+    router.prefetch("/cards/new");
+  }, [shellActive, router]);
   const [undoStack, setUndoStack] = useState<UndoEntry[]>([]);
   const [todayFires, setTodayFires] = useState(initialStreak.todayFires);
   const [streakDays, setStreakDays] = useState(initialStreak.streakDays);
@@ -926,13 +930,17 @@ export function LearningSession({
         </p>
         <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
           {emptyDeck ? (
-            <button
-              type="button"
-              onClick={() => startTransition(() => router.push("/cards/new"))}
-              className="duo-btn !mt-0 w-44"
+            <Link
+              href="/cards/new"
+              prefetch
+              onPointerDown={() => {
+                stopSpeech();
+                router.prefetch("/cards/new");
+              }}
+              className="duo-btn !mt-0 inline-flex w-44 items-center justify-center"
             >
               {t(language, "addWordsCta")}
-            </button>
+            </Link>
           ) : null}
           {filteredOut ? (
             <button
@@ -1218,8 +1226,15 @@ export function LearningSession({
         </div>
         <Link
           href="/cards/new"
+          prefetch
           aria-label={t(language, "addWord")}
-          className="flex h-12 w-12 items-center justify-center rounded-full border border-[#E2E8F0] bg-white text-[#555] shadow-sm"
+          onPointerDown={(event) => {
+            event.stopPropagation();
+            stopSpeech();
+            router.prefetch("/cards/new");
+          }}
+          onClick={(event) => event.stopPropagation()}
+          className="flex h-12 w-12 items-center justify-center rounded-full border border-[#E2E8F0] bg-white text-[#555] shadow-sm transition active:scale-[0.92] active:bg-[#F0F4F8]"
         >
           <Plus size={26} strokeWidth={1.7} />
         </Link>

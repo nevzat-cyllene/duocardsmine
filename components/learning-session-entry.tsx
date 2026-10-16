@@ -14,24 +14,29 @@ const emptyStreak = { streakDays: 0, todayFires: 0, dailyGoal: DAILY_FIRE_GOAL, 
 
 export function LearnSkeleton() {
   // Mirror LearningSession chrome so the swap after mount doesn't jump.
+  // Soft pulse on the deck — never a blank white full-screen wait.
   return (
     <div className="mx-auto flex h-[calc(100dvh-1.5rem)] max-h-[calc(100dvh-1.5rem)] w-full max-w-[420px] flex-col overflow-hidden bg-[#F5F7FA] px-3 sm:px-4">
       <header className="flex items-center justify-between px-1 pb-1 pt-2">
-        <div className="h-10 w-10" />
+        <div className="h-10 w-10 animate-pulse rounded-full bg-[#E8ECF0]" />
         <div className="h-9 w-8 animate-pulse rounded-b-[18px] rounded-t-[10px] bg-[#E8ECF0]" />
       </header>
       <div className="relative min-h-0 flex-1 px-1 pt-2">
-        <div className="absolute inset-x-5 top-3 bottom-1 rotate-[2.2deg] rounded-[18px] bg-white shadow-[0_1px_4px_rgba(0,0,0,0.06)]" />
-        <div className="absolute inset-x-3 top-2 bottom-0 -rotate-[1.6deg] rounded-[18px] bg-white shadow-[0_1px_6px_rgba(0,0,0,0.07)]" />
-        <div className="relative h-full rounded-[18px] bg-white shadow-[0_2px_12px_rgba(0,0,0,0.08)]" />
+        <div className="absolute inset-x-5 top-3 bottom-1 rotate-[2.2deg] rounded-[18px] bg-[#EEF2F6] shadow-[0_1px_4px_rgba(0,0,0,0.05)]" />
+        <div className="absolute inset-x-3 top-2 bottom-0 -rotate-[1.6deg] rounded-[18px] bg-[#F3F6F9] shadow-[0_1px_6px_rgba(0,0,0,0.06)]" />
+        <div className="relative flex h-full flex-col items-center justify-center rounded-[18px] border border-[#E8ECF0] bg-[#F8FAFC] shadow-[0_2px_12px_rgba(0,0,0,0.06)]">
+          <span className="h-1.5 w-14 overflow-hidden rounded-full bg-[#E2E8F0]">
+            <span className="nav-progress-inline block h-full w-1/2 rounded-full bg-[#00AEEF]" />
+          </span>
+        </div>
       </div>
       <div className="flex shrink-0 items-center justify-between px-2 pb-2 pt-2">
-        <div className="h-10 w-10 rounded-full bg-[#ECEFF1]" />
+        <div className="h-10 w-10 animate-pulse rounded-full bg-[#ECEFF1]" />
         <div className="flex gap-4">
-          <div className="h-12 w-12 rounded-full border border-[#E2E8F0] bg-white" />
-          <div className="h-12 w-12 rounded-full border border-[#E2E8F0] bg-white" />
+          <div className="h-12 w-12 animate-pulse rounded-full border border-[#E2E8F0] bg-[#F8FAFC]" />
+          <div className="h-12 w-12 animate-pulse rounded-full border border-[#E2E8F0] bg-[#F8FAFC]" />
         </div>
-        <div className="h-12 w-12 rounded-full border border-[#E2E8F0] bg-white" />
+        <div className="h-12 w-12 animate-pulse rounded-full border border-[#E2E8F0] bg-[#F8FAFC]" />
       </div>
     </div>
   );

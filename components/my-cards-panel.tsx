@@ -182,9 +182,14 @@ export function MyCardsPanel({ initialCards, onCardsChange }: { initialCards: Ca
     clearLearnCache();
   }
 
+  function warmCard(card: Card) {
+    writeFocusCard(toLearnCard(card));
+    router.prefetch(`/learn?card=${encodeURIComponent(card.id)}`);
+  }
+
   function openCard(card: Card) {
     setMenu(null);
-    writeFocusCard(toLearnCard(card));
+    warmCard(card);
     router.push(`/learn?card=${encodeURIComponent(card.id)}`);
   }
 
@@ -210,7 +215,15 @@ export function MyCardsPanel({ initialCards, onCardsChange }: { initialCards: Ca
           <span className="text-muted">{open ? <ChevronUp size={18} /> : <ChevronDown size={18} />}</span>
           <span>{t(language, "myCards")}</span>
         </button>
-        <Link href="/cards/new" aria-label="Add card" className="border-l border-border pl-3.5 text-accent"><Plus size={24} /></Link>
+        <Link
+          href="/cards/new"
+          prefetch
+          aria-label="Add card"
+          onPointerDown={() => router.prefetch("/cards/new")}
+          className="border-l border-border pl-3.5 text-accent transition active:scale-95"
+        >
+          <Plus size={24} />
+        </Link>
       </div>
 
       {open && (
@@ -239,6 +252,7 @@ export function MyCardsPanel({ initialCards, onCardsChange }: { initialCards: Ca
                   role="button"
                   tabIndex={0}
                   aria-label={card.target}
+                  onPointerDown={() => warmCard(card)}
                   onClick={() => openCard(card)}
                   onKeyDown={(event) => {
                     if (event.key !== "Enter" && event.key !== " ") return;

@@ -64,7 +64,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     onLearn ||
     pathname.startsWith("/practice/") ||
     pathname.startsWith("/games/") ||
-    /^\/cards\/[^/]+$/.test(pathname);
+    pathname.startsWith("/cards/");
 
   const labels = {
     learning: t(language, "learning"),
