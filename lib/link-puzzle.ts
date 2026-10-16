@@ -105,8 +105,11 @@ export function collectLinkExamplePairs(
 export function pickLinkExamplePair(
   card: PracticeCard,
   opts: LinkLangOpts = {},
+  excludeSentenceNorms?: Set<string>,
 ): ExamplePair | null {
-  const pairs = collectLinkExamplePairs(card, opts);
+  const pairs = collectLinkExamplePairs(card, opts).filter(
+    (pair) => !excludeSentenceNorms?.has(normalizeLinkAnswer(pair.english)),
+  );
   if (!pairs.length) return null;
   return pairs[Math.floor(Math.random() * pairs.length)] || null;
 }
@@ -115,13 +118,8 @@ export function isLinkEligibleCard(card: PracticeCard, opts: LinkLangOpts = {}) 
   return Boolean(pickLinkExamplePair(card, opts));
 }
 
-/**
- * Build scrambled word tiles for one dictionary-style example sentence.
- * Clue = Turkish example (not the headword gloss).
- */
-export function buildLinkPuzzle(card: PracticeCard, opts: LinkLangOpts = {}): LinkPuzzle {
-  const pair = pickLinkExamplePair(card, opts);
-  const displaySentence = pair?.english || formatLinkSentence(card.example || "");
+function puzzleFromPair(pair: ExamplePair): LinkPuzzle {
+  const displaySentence = pair.english;
   const tokens = tokenizeLinkExample(displaySentence);
   const answerNorm = normalizeLinkAnswer(tokens.join(" "));
   const ordered: LinkTile[] = tokens.map((text, order) => ({
@@ -146,8 +144,28 @@ export function buildLinkPuzzle(card: PracticeCard, opts: LinkLangOpts = {}): Li
     tiles,
     answerNorm,
     displaySentence,
-    clue: (pair?.turkish || "").trim(),
+    clue: pair.turkish.trim(),
   };
+}
+
+/**
+ * Build scrambled word tiles for one dictionary-style example sentence.
+ * Clue = Turkish example (not the headword gloss).
+ * Pass excludeSentenceNorms so a round never repeats the same sentence.
+ */
+export function buildLinkPuzzle(
+  card: PracticeCard,
+  opts: LinkLangOpts = {},
+  excludeSentenceNorms?: Set<string>,
+): LinkPuzzle | null {
+  const pair = pickLinkExamplePair(card, opts, excludeSentenceNorms);
+  if (!pair) {
+    if (excludeSentenceNorms?.size) return null;
+    const fallback = formatLinkSentence(card.example || "");
+    if (!fallback || !isLinkEligibleExample(fallback)) return null;
+    return puzzleFromPair({ english: fallback, turkish: (card.example_translation || "").trim() });
+  }
+  return puzzleFromPair(pair);
 }
 
 export function composeLinkAnswer(placements: (LinkTile | null)[]) {

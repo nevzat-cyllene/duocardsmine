@@ -2554,12 +2554,12 @@ const messages = {
     fr: "Bravo — bon ordre !",
   },
   linkContinue: {
-    tr: "Devam",
-    en: "Continue",
-    ku: "Berdewam bike",
-    es: "Continuar",
+    tr: "Sonraki",
+    en: "Next",
+    ku: "Pêşve",
+    es: "Siguiente",
     de: "Weiter",
-    fr: "Continuer",
+    fr: "Suivant",
   },
   linkReview: {
     tr: "İncele",

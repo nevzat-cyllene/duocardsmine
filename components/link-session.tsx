@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import Link from "next/link";
-import { ArrowLeft, Eye, Lightbulb, ListOrdered, Settings, Volume2, X } from "lucide-react";
+import { ArrowLeft, ChevronRight, Eye, Lightbulb, ListOrdered, Settings, Volume2, X } from "lucide-react";
 import { useLanguage } from "@/components/language-provider";
 import { t, tFill } from "@/lib/i18n";
 import type { PracticeCard } from "@/lib/practice-types";
@@ -15,6 +15,7 @@ import {
   isLinkComplete,
   isLinkCorrect,
   isLinkEligibleCard,
+  normalizeLinkAnswer,
   nextLinkSlotIndex,
   type LinkPuzzle,
   type LinkTile,
@@ -30,7 +31,6 @@ import { readLinkSeenIds, rememberLinkSeenIds } from "@/lib/link-seen";
 import { prefetchSpeech, prefetchSpeechQueue, speakText, unlockSpeech } from "@/lib/speech";
 import { appLangToSpeechLang } from "@/lib/speech-lang";
 
-const REVEAL_MS = 2800;
 const WRONG_MS = 420;
 const HINTS_PER_SENTENCE = 1;
 /** Genre standard (Connections / language drills): 3 misses → reveal answer & move on. */
@@ -65,8 +65,8 @@ function pickPool(
   excludeIds: string[] = [],
 ) {
   const eligible = cards.filter((card) => isLinkEligibleCard(card, lang));
-  // Near (recent) first → then distant / learned once those examples are used.
-  return pickExpandingPracticeSet(eligible, LINK_ROUND_SIZE, {
+  // Oversample so sentence-level dedupe can still fill a full round.
+  return pickExpandingPracticeSet(eligible, LINK_ROUND_SIZE * 3, {
     excludeIds,
     requireTranslation: false,
   });
@@ -76,10 +76,18 @@ function buildRound(
   pool: PracticeCard[],
   lang: { nativeLanguage?: string | null; targetLanguage?: string | null },
 ): RoundItem[] {
-  return pool.map((card) => ({
-    card,
-    puzzle: buildLinkPuzzle(card, lang),
-  }));
+  const usedSentences = new Set<string>();
+  const items: RoundItem[] = [];
+  for (const card of pool) {
+    if (items.length >= LINK_ROUND_SIZE) break;
+    const puzzle = buildLinkPuzzle(card, lang, usedSentences);
+    if (!puzzle) continue;
+    const key = normalizeLinkAnswer(puzzle.displaySentence);
+    if (!key || usedSentences.has(key)) continue;
+    usedSentences.add(key);
+    items.push({ card, puzzle });
+  }
+  return items;
 }
 
 function emptyPlacements(count: number) {
@@ -183,8 +191,6 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
   const roundStartedAt = useRef(Date.now());
   const hintsUsedRef = useRef(0);
   const recordedRef = useRef(false);
-  const revealTimers = useRef<number[]>([]);
-
   const initial = useMemo(
     () => buildRound(pickPool(cards, langOpts, readLinkSeenIds()), langOpts),
     // First paint only — later rounds use restart with accumulated seen ids.
@@ -236,14 +242,8 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
   const triesLeft = Math.max(0, MAX_WRONGS_PER_SENTENCE - wrongs);
   const canShowAnswer = wrongs > 0 || hintsLeft <= 0;
 
-  function clearRevealTimers() {
-    for (const id of revealTimers.current) window.clearTimeout(id);
-    revealTimers.current = [];
-  }
-
   function loadItem(item: RoundItem | undefined) {
     if (!item) return;
-    clearRevealTimers();
     setPlacements(emptyPlacements(item.puzzle.tokens.length));
     setBank(item.puzzle.tiles);
     setHintsLeft(HINTS_PER_SENTENCE);
@@ -276,7 +276,6 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
   }
 
   function finishSentence(success: boolean) {
-    clearRevealTimers();
     if (current) {
       setHistory((prev) => [...prev, { item: current, success }]);
     }
@@ -307,12 +306,6 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
     setBank([]);
     const upcoming = round[index + 1]?.puzzle.displaySentence;
     if (upcoming) void prefetchSpeech(upcoming, { lang: speechLang });
-    clearRevealTimers();
-    revealTimers.current.push(
-      window.setTimeout(() => {
-        finishSentence(revealOutcomeRef.current);
-      }, REVEAL_MS),
-    );
   }
 
   /** Fill slots with the solution — stay on the board; do not jump to spoken full-sentence reveal. */
@@ -355,7 +348,6 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
     if (typeof ric === "function") idleId = ric(() => warm(), { timeout: 600 });
     else timeoutId = window.setTimeout(warm, 0);
     return () => {
-      clearRevealTimers();
       const cancel = (
         window as Window & { cancelIdleCallback?: (id: number) => void }
       ).cancelIdleCallback;
@@ -721,8 +713,8 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
           </div>
         </div>
       ) : revealing && current ? (
-        <div className="relative z-[1] flex min-h-0 flex-1 flex-col px-4 pb-4 text-center">
-          {/* Sentence sits in the true middle of the play area; actions stay below */}
+        <div className="relative z-[1] flex min-h-0 flex-1 flex-col px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-center">
+          {/* Sentence only — wait for Next; never auto-advance. */}
           <div className="flex min-h-0 flex-1 flex-col items-center justify-center pt-6">
             <div className="translate-y-4">
               <p className="text-[12px] font-semibold uppercase tracking-wide text-[#94A3B8]">
@@ -731,16 +723,13 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
               <p className="link-reveal-sentence mt-4 max-w-[22rem] text-[26px] font-bold leading-snug text-[#5B21B6]">
                 {current.puzzle.displaySentence}
               </p>
-              <p className="mt-3 max-w-[22rem] text-[15px] leading-snug text-[#64748B]">
-                {current.puzzle.clue}
-              </p>
             </div>
           </div>
-          <div className="mx-auto flex w-full max-w-xs shrink-0 flex-col gap-2 pt-2">
+          <div className="mx-auto flex w-full max-w-sm shrink-0 flex-col gap-2.5 pt-2">
             <button
               type="button"
               onClick={() => listenAgain(current.puzzle.displaySentence)}
-              className="flex h-12 items-center justify-center gap-2 rounded-[14px] border border-[#E2E8F0] bg-white text-[14px] font-semibold text-[#475569] transition active:scale-[.99]"
+              className="flex h-12 items-center justify-center gap-2 rounded-[16px] border border-[#EDE9FE] bg-white text-[14px] font-semibold text-[#5B21B6] shadow-sm transition active:scale-[.99]"
             >
               <Volume2 size={16} className="text-[#7C3AED]" />
               {t(language, "linkListenAgain")}
@@ -748,9 +737,10 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
             <button
               type="button"
               onClick={() => finishSentence(revealOutcomeRef.current)}
-              className="duo-btn !mt-0 h-12 w-full"
+              className="flex h-14 w-full items-center justify-center gap-2 rounded-[16px] bg-gradient-to-r from-[#8B5CF6] to-[#6D28D9] text-[16px] font-bold text-white shadow-[0_10px_24px_rgba(109,40,217,0.32)] transition active:scale-[.98]"
             >
               {t(language, "linkContinue")}
+              <ChevronRight size={20} strokeWidth={2.4} />
             </button>
           </div>
         </div>
@@ -920,9 +910,10 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
               <button
                 type="button"
                 onClick={continueAfterShownAnswer}
-                className="duo-btn !mt-0 h-12 w-full"
+                className="flex h-14 w-full items-center justify-center gap-2 rounded-[16px] bg-gradient-to-r from-[#8B5CF6] to-[#6D28D9] text-[16px] font-bold text-white shadow-[0_10px_24px_rgba(109,40,217,0.32)] transition active:scale-[.98]"
               >
                 {t(language, "linkContinue")}
+                <ChevronRight size={20} strokeWidth={2.4} />
               </button>
             )}
           </div>
@@ -954,9 +945,6 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
               </p>
               <p className="mt-3 text-[22px] font-bold leading-snug text-[#5B21B6]">
                 {reviewEntry.item.puzzle.displaySentence}
-              </p>
-              <p className="mt-3 text-[14px] leading-snug text-[#64748B]">
-                {reviewEntry.item.puzzle.clue}
               </p>
               <button
                 type="button"
