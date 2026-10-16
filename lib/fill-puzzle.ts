@@ -131,6 +131,13 @@ export function applyFillHint(
   return { slots: next, removeChar: null, slotIndex: -1 };
 }
 
+/** Reveal every letter slot — used after repeated misses / Show answer. */
+export function applyFillFullAnswer(slots: FillSlot[]): FillSlot[] {
+  return slots.map((slot) =>
+    slot.kind === "letter" ? { ...slot, revealed: true } : slot,
+  );
+}
+
 /** Compose current answer from revealed slots + user placements. */
 export function composeFillAnswer(slots: FillSlot[], placements: (string | null)[]) {
   return slots

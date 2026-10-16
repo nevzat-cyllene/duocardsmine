@@ -2,13 +2,14 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Lightbulb, Settings, Type } from "lucide-react";
+import { ArrowLeft, Eye, Lightbulb, Settings, Type } from "lucide-react";
 import { useLanguage } from "@/components/language-provider";
-import { t } from "@/lib/i18n";
+import { t, tFill } from "@/lib/i18n";
 import type { PracticeCard } from "@/lib/practice-types";
 import { pickPracticeSet } from "@/lib/practice-priority";
 import {
   FILL_ROUND_SIZE,
+  applyFillFullAnswer,
   applyFillHint,
   buildFillPuzzle,
   isFillComplete,
@@ -34,6 +35,9 @@ import { appLangToSpeechLang } from "@/lib/speech-lang";
 const REVEAL_MS = 3200;
 const WRONG_MS = 380;
 const HINTS_PER_WORD = 1;
+/** After this many misses, unlock Show answer; at max, auto-reveal. */
+const SHOW_ANSWER_AFTER_WRONGS = 2;
+const MAX_WRONGS_PER_WORD = 3;
 
 const UI = {
   bg: "#F5F7FA",
@@ -281,9 +285,11 @@ export function FillSession({ cards }: { cards: PracticeCard[] }) {
     nextFillSlotIndex(initial[0]?.puzzle.slots ?? [], emptyPlacements(initial[0]?.puzzle.slots ?? [])),
   );
   const [hintsLeft, setHintsLeft] = useState(HINTS_PER_WORD);
+  const [wrongs, setWrongs] = useState(0);
   const [status, setStatus] = useState<"play" | "reveal" | "wrong">("play");
   const [locked, setLocked] = useState(false);
   const [solvedCount, setSolvedCount] = useState(0);
+  const [failedCount, setFailedCount] = useState(0);
   const [roundResult, setRoundResult] = useState<FillRoundResult | null>(null);
   const [fillStats, setFillStats] = useState<FillStats>(() => readFillStats());
   const revealTimers = useRef<number[]>([]);
@@ -294,9 +300,12 @@ export function FillSession({ cards }: { cards: PracticeCard[] }) {
 
   const total = round.length;
   const current = round[index];
-  const done = total > 0 && solvedCount >= total;
+  const progressed = solvedCount + failedCount;
+  const done = total > 0 && progressed >= total;
   const speechLang = appLangToSpeechLang(targetLanguage);
   const revealing = status === "reveal";
+  const triesLeft = Math.max(0, MAX_WRONGS_PER_WORD - wrongs);
+  const canShowAnswer = wrongs >= SHOW_ANSWER_AFTER_WRONGS || hintsLeft <= 0;
 
   useLayoutEffect(() => {
     const el = slotsRowRef.current;
@@ -331,6 +340,7 @@ export function FillSession({ cards }: { cards: PracticeCard[] }) {
     setPlacements(nextPlacements);
     setActiveSlot(nextFillSlotIndex(puzzle.slots, nextPlacements));
     setHintsLeft(HINTS_PER_WORD);
+    setWrongs(0);
     setStatus("play");
     setLocked(false);
     // Warm TTS for this word first so correct → speech feels instant
@@ -347,6 +357,7 @@ export function FillSession({ cards }: { cards: PracticeCard[] }) {
     setRound(items);
     setIndex(0);
     setSolvedCount(0);
+    setFailedCount(0);
     loadItem(items[0]);
     const texts = items.map((r) => r.card.target).filter(Boolean);
     if (texts[0]) void prefetchSpeech(texts[0], { lang: speechLang });
@@ -443,38 +454,70 @@ export function FillSession({ cards }: { cards: PracticeCard[] }) {
     setStatus("play");
   }
 
+  function advanceAfterWord(success: boolean) {
+    const nextSolved = success ? solvedCount + 1 : solvedCount;
+    const nextFailed = success ? failedCount : failedCount + 1;
+    if (success) setSolvedCount(nextSolved);
+    else setFailedCount(nextFailed);
+    const nextProgressed = nextSolved + nextFailed;
+    if (nextProgressed >= total) {
+      setLocked(false);
+      return;
+    }
+    const nextIndex = index + 1;
+    setIndex(nextIndex);
+    loadItem(round[nextIndex]);
+  }
+
+  function finishWord(success: boolean) {
+    if (!current) return;
+    const word = current.card.target;
+    speakWord(word);
+    if (success) playCorrect();
+    setStatus("reveal");
+    setTiles([]);
+    const upcoming = round[index + 1]?.card.target;
+    if (upcoming) void prefetchSpeech(upcoming, { lang: speechLang });
+    clearRevealTimers();
+    revealTimers.current.push(
+      window.setTimeout(() => {
+        advanceAfterWord(success);
+      }, REVEAL_MS),
+    );
+  }
+
+  /** Reveal the full word after the learner is stuck (not always available). */
+  function showAnswer() {
+    if (!current || locked) return;
+    if (status !== "play" && status !== "wrong") return;
+    if (!canShowAnswer) return;
+    setLocked(true);
+    setSlots(applyFillFullAnswer(slots));
+    setPlacements(emptyPlacements(slots));
+    setTiles([]);
+    finishWord(false);
+  }
+
   function checkAnswer(nextPlacements = placements) {
     if (!current || locked) return;
     const ok = isFillCorrect(slots, nextPlacements, current.puzzle.answerNorm);
     setLocked(true);
     if (ok) {
-      const word = current.card.target;
-      // Speech first — SFX is short and must not delay Andrew
-      speakWord(word);
-      playCorrect();
-      setStatus("reveal");
-      // Prefetch next word while this one plays
-      const upcoming = round[index + 1]?.card.target;
-      if (upcoming) void prefetchSpeech(upcoming, { lang: speechLang });
-      clearRevealTimers();
-      revealTimers.current.push(
-        window.setTimeout(() => {
-          const nextSolved = solvedCount + 1;
-          setSolvedCount(nextSolved);
-          if (nextSolved >= total) {
-            setLocked(false);
-            return;
-          }
-          const nextIndex = index + 1;
-          setIndex(nextIndex);
-          loadItem(round[nextIndex]);
-        }, REVEAL_MS),
-      );
+      finishWord(true);
       return;
     }
+    const nextWrongs = wrongs + 1;
+    setWrongs(nextWrongs);
     playWrong();
     setStatus("wrong");
     window.setTimeout(() => {
+      if (nextWrongs >= MAX_WRONGS_PER_WORD) {
+        setSlots(applyFillFullAnswer(slots));
+        setPlacements(emptyPlacements(slots));
+        setTiles([]);
+        finishWord(false);
+        return;
+      }
       // Return placed letters to the bank and reset user fills.
       const returned: FillTile[] = [];
       const cleared = nextPlacements.map((ch, i) => {
@@ -531,7 +574,7 @@ export function FillSession({ cards }: { cards: PracticeCard[] }) {
     );
   }
 
-  const progress = Math.min(1, solvedCount / total);
+  const progress = total ? Math.min(1, progressed / total) : 0;
   const clue = (current?.card.translation || "").trim();
 
   return (
@@ -569,7 +612,7 @@ export function FillSession({ cards }: { cards: PracticeCard[] }) {
         <div className="min-w-0 flex-1">
           <div className="mb-1 flex items-center justify-between text-[12px] text-muted">
             <span>
-              {t(language, "fill")} · {solvedCount}/{total}
+              {t(language, "fill")} · {progressed}/{total}
             </span>
             <button type="button" onClick={restart} className="font-medium text-accent" disabled={revealing}>
               {t(language, "newRound")}
@@ -758,6 +801,7 @@ export function FillSession({ cards }: { cards: PracticeCard[] }) {
           {status === "wrong" && (
             <p className="mt-3 text-center text-[13px] font-semibold text-[#DC2626]">
               {t(language, "fillWrong")}
+              {triesLeft > 0 ? ` · ${tFill(language, "fillTriesLeft", { n: triesLeft })}` : ""}
             </p>
           )}
 
@@ -802,11 +846,12 @@ export function FillSession({ cards }: { cards: PracticeCard[] }) {
               </button>
               <button
                 type="button"
-                onClick={() => checkAnswer()}
-                disabled={locked || status !== "play" || !isFillComplete(slots, placements)}
-                className="duo-btn h-12 flex-[1.2] disabled:opacity-40"
+                onClick={showAnswer}
+                disabled={locked || status !== "play" || !canShowAnswer}
+                className="flex h-12 flex-1 items-center justify-center gap-2 rounded-[14px] border border-[#E2E8F0] bg-white text-[14px] font-semibold text-[#475569] transition active:scale-[.99] disabled:opacity-40"
               >
-                {t(language, "fillCheck")}
+                <Eye size={16} className="text-[#0891B2]" />
+                {t(language, "fillShowAnswer")}
               </button>
             </div>
 
