@@ -26,7 +26,7 @@ import {
   type LinkSentenceOutcome,
   type LinkStats,
 } from "@/lib/link-stats";
-import { readLinkSeenState, rememberLinkRound } from "@/lib/link-seen";
+import { readLinkSrsState, recordLinkSentenceResult } from "@/lib/link-seen";
 import { prefetchSpeech, prefetchSpeechQueue, speakText, unlockSpeech } from "@/lib/speech";
 import { appLangToSpeechLang } from "@/lib/speech-lang";
 
@@ -64,9 +64,9 @@ type HistoryEntry = {
 function buildRound(
   cards: PracticeCard[],
   lang: { nativeLanguage?: string | null; targetLanguage?: string | null },
-  seenSentences: string[] = [],
 ): RoundItem[] {
-  return pickOrderRoundCandidates(cards, LINK_ROUND_SIZE, lang, seenSentences).map(
+  const progress = typeof window !== "undefined" ? readLinkSrsState().byNorm : {};
+  return pickOrderRoundCandidates(cards, LINK_ROUND_SIZE, lang, progress).map(
     ({ card, puzzle }) => ({ card, puzzle }),
   );
 }
@@ -163,9 +163,6 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
     () => ({ nativeLanguage, targetLanguage }),
     [nativeLanguage, targetLanguage],
   );
-  const seenState = useRef(
-    typeof window !== "undefined" ? readLinkSeenState() : { cardIds: [] as string[], sentences: [] as string[] },
-  );
   const cardsRef = useRef(cards);
   cardsRef.current = cards;
   const winPlayed = useRef(false);
@@ -173,8 +170,8 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
   const hintsUsedRef = useRef(0);
   const recordedRef = useRef(false);
   const initial = useMemo(
-    () => buildRound(cards, langOpts, readLinkSeenState().sentences),
-    // First paint only — later rounds use restart with accumulated seen sentences.
+    () => buildRound(cards, langOpts),
+    // First paint only — later rounds rebuild from live sentence SRS.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   );
@@ -236,9 +233,6 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
   }
 
   function applyRound(items: RoundItem[]) {
-    const roundIds = items.map((r) => r.card.id);
-    const sentenceNorms = items.map((r) => normalizeLinkAnswer(r.puzzle.displaySentence || ""));
-    seenState.current = rememberLinkRound(roundIds, sentenceNorms);
     winPlayed.current = false;
     recordedRef.current = false;
     hintsUsedRef.current = 0;
@@ -265,6 +259,11 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
         : wrongs === 0 && hintsThis === 0
           ? "clean"
           : "assisted";
+      // Same Leitner ladder as flashcards — correct delays return; miss comes back soon.
+      recordLinkSentenceResult(
+        normalizeLinkAnswer(current.puzzle.displaySentence || ""),
+        success,
+      );
       setHistory((prev) => [
         ...prev,
         { item: current, success, outcome, wrongs, hintsUsed: hintsThis },
@@ -324,13 +323,6 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
   }
 
   useEffect(() => {
-    // Mark the first round as seen so Play again doesn't reshuffle the same sentences.
-    if (initial.length) {
-      seenState.current = rememberLinkRound(
-        initial.map((r) => r.card.id),
-        initial.map((r) => normalizeLinkAnswer(r.puzzle.displaySentence || "")),
-      );
-    }
     const texts = initial.map((r) => r.puzzle.displaySentence).filter(Boolean);
     let idleId = 0;
     let timeoutId = 0;
@@ -377,9 +369,7 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
   }, [done, total, solvedCount, history]);
 
   function restart() {
-    applyRound(
-      buildRound(cardsRef.current, langOpts, seenState.current.sentences),
-    );
+    applyRound(buildRound(cardsRef.current, langOpts));
   }
 
   type DragOrigin = { kind: "bank" } | { kind: "slot"; index: number };

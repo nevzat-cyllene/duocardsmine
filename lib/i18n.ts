@@ -2610,12 +2610,12 @@ const messages = {
     fr: "Phrases terminées !",
   },
   linkNewRoundHint: {
-    tr: "Yeni tur önce henüz görmediğin cümleleri seçer; havuz bitince en eskilerden döner.",
-    en: "A new round prefers sentences you haven’t seen yet; only then it recycles the oldest.",
-    ku: "Dora nû pêşî hevokên ku te nedîtine hilbijêre; piştî qediya yên herî kevn vedigere.",
-    es: "La nueva ronda prioriza frases nuevas; solo después recicla las más antiguas.",
-    de: "Eine neue Runde nimmt zuerst ungesehene Sätze; erst danach die ältesten erneut.",
-    fr: "Une nouvelle manche privilégie les phrases encore non vues, puis recycle les plus anciennes.",
+    tr: "Doğru sıraladığın cümleler kartlar gibi bekler (dakikalar → saatler → günler); yanlış olanlar çabuk geri gelir.",
+    en: "Sentences you order correctly wait like flashcards (minutes → hours → days); misses return soon.",
+    ku: "Hevokên rast rêzkirî wek kartan li benda demê ne; yên şaş zû vedigerin.",
+    es: "Las frases bien ordenadas esperan como tarjetas; las falladas vuelven pronto.",
+    de: "Richtig geordnete Sätze warten wie Karten; Fehler kommen bald wieder.",
+    fr: "Les phrases bien ordonnées attendent comme des cartes ; les erreurs reviennent vite.",
   },
   linkAccuracy: {
     tr: "Doğruluk",

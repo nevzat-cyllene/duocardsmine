@@ -1,4 +1,5 @@
 import { readClientDict } from "@/lib/card-dictionary";
+import { isLinkSentenceDue, type LinkSentenceProgress } from "@/lib/link-seen";
 import { pickExpandingPracticeSet, softShuffle } from "@/lib/practice-priority";
 import type { PracticeCard } from "@/lib/practice-types";
 
@@ -183,30 +184,30 @@ export type LinkRoundCandidate = {
 };
 
 /**
- * Build an ORDER round that prefers unseen sentences this session.
- * Only recycles oldest-seen sentences after the fresh pool is exhausted.
+ * Build an ORDER round with card-like sentence SRS:
+ * 1) Due sentences (interval elapsed) — earliest due first
+ * 2) Brand-new sentences from recently studied cards
+ * 3) Only if needed: waiting (not-yet-due) sentences, soonest due first
  */
 export function pickOrderRoundCandidates(
   cards: PracticeCard[],
   count: number,
   opts: LinkLangOpts,
-  seenSentenceNorms: string[] = [],
+  progressByNorm: Record<string, LinkSentenceProgress> = {},
+  now = Date.now(),
 ): LinkRoundCandidate[] {
   const eligible = cards.filter((card) => isLinkEligibleCard(card, opts));
   if (!eligible.length || count <= 0) return [];
-
-  const seenOrder = new Map<string, number>();
-  seenSentenceNorms.forEach((norm, i) => {
-    if (!seenOrder.has(norm)) seenOrder.set(norm, i);
-  });
 
   const rankedCards = pickExpandingPracticeSet(eligible, eligible.length, {
     excludeIds: [],
     requireTranslation: false,
   });
 
-  const fresh: LinkRoundCandidate[] = [];
-  const recycled: LinkRoundCandidate[] = [];
+  type Ranked = LinkRoundCandidate & { progress: LinkSentenceProgress | null };
+  const due: Ranked[] = [];
+  const fresh: Ranked[] = [];
+  const waiting: Ranked[] = [];
   const usedNorms = new Set<string>();
 
   for (const card of rankedCards) {
@@ -214,47 +215,62 @@ export function pickOrderRoundCandidates(
       const sentenceNorm = normalizeLinkAnswer(puzzle.displaySentence);
       if (!sentenceNorm || usedNorms.has(sentenceNorm)) continue;
       usedNorms.add(sentenceNorm);
-      const item = { card, puzzle, sentenceNorm };
-      if (seenOrder.has(sentenceNorm)) recycled.push(item);
-      else fresh.push(item);
+      const progress = progressByNorm[sentenceNorm] || null;
+      const item: Ranked = { card, puzzle, sentenceNorm, progress };
+      if (!progress) fresh.push(item);
+      else if (isLinkSentenceDue(progress, now)) due.push(item);
+      else waiting.push(item);
     }
   }
+
+  due.sort((a, b) => {
+    const dueDiff = (a.progress?.dueAt ?? 0) - (b.progress?.dueAt ?? 0);
+    if (dueDiff !== 0) return dueDiff;
+    return (a.progress?.box ?? 0) - (b.progress?.box ?? 0);
+  });
+  waiting.sort((a, b) => (a.progress?.dueAt ?? 0) - (b.progress?.dueAt ?? 0));
 
   const softFresh = softShuffle(fresh);
-  // Prefer unused cards’ fresh sentences first (already roughly ordered by card rank).
   const picked: LinkRoundCandidate[] = [];
   const pickedNorms = new Set<string>();
-  const pickedCardFresh = new Set<string>();
+  const pickedCards = new Set<string>();
 
-  for (const item of softFresh) {
-    if (picked.length >= count) break;
-    // Light diversity: avoid stacking many sentences from the same card early.
-    if (pickedCardFresh.has(item.card.id) && softFresh.length - picked.length > count) continue;
-    picked.push(item);
-    pickedNorms.add(item.sentenceNorm);
-    pickedCardFresh.add(item.card.id);
-  }
-  for (const item of softFresh) {
-    if (picked.length >= count) break;
-    if (pickedNorms.has(item.sentenceNorm)) continue;
-    picked.push(item);
-    pickedNorms.add(item.sentenceNorm);
-  }
-
-  if (picked.length < count) {
-    recycled.sort(
-      (a, b) => (seenOrder.get(a.sentenceNorm) ?? 0) - (seenOrder.get(b.sentenceNorm) ?? 0),
-    );
-    for (const item of recycled) {
+  const take = (pool: Ranked[], diversify: boolean) => {
+    for (const item of pool) {
       if (picked.length >= count) break;
       if (pickedNorms.has(item.sentenceNorm)) continue;
-      picked.push(item);
+      if (diversify && pickedCards.has(item.card.id) && pool.length - picked.length > count) {
+        continue;
+      }
+      picked.push({ card: item.card, puzzle: item.puzzle, sentenceNorm: item.sentenceNorm });
       pickedNorms.add(item.sentenceNorm);
+      pickedCards.add(item.card.id);
     }
+    // Second pass without diversity if still short.
+    if (picked.length < count && diversify) {
+      for (const item of pool) {
+        if (picked.length >= count) break;
+        if (pickedNorms.has(item.sentenceNorm)) continue;
+        picked.push({ card: item.card, puzzle: item.puzzle, sentenceNorm: item.sentenceNorm });
+        pickedNorms.add(item.sentenceNorm);
+        pickedCards.add(item.card.id);
+      }
+    }
+  };
+
+  // Due first (review queue), then new examples.
+  take(due, true);
+  take(softFresh, true);
+
+  // Prefer a shorter round over recycling sentences still in their wait interval.
+  // Only pull waiting items if we can't form at least 3 due/new sentences (or pool is all waiting).
+  const minRound = Math.min(3, count);
+  if (picked.length < minRound || (due.length + fresh.length === 0 && waiting.length > 0)) {
+    take(waiting, false);
   }
 
-  // Tiny shuffle so the round isn’t a fixed urgency ladder.
-  return softShuffle(picked.slice(0, count));
+  const size = Math.min(count, Math.max(picked.length, 0));
+  return softShuffle(picked.slice(0, size));
 }
 
 export function composeLinkAnswer(placements: (LinkTile | null)[]) {
