@@ -1,5 +1,9 @@
 import { readClientDict } from "@/lib/card-dictionary";
-import { isLinkSentenceDue, type LinkSentenceProgress } from "@/lib/link-seen";
+import {
+  isLinkSentenceEligible,
+  type LinkSrsState,
+  type LinkSentenceProgress,
+} from "@/lib/link-seen";
 import { pickExpandingPracticeSet, softShuffle } from "@/lib/practice-priority";
 import type { PracticeCard } from "@/lib/practice-types";
 
@@ -184,51 +188,60 @@ export type LinkRoundCandidate = {
 };
 
 /**
- * Build an ORDER round with card-like sentence SRS:
- * 1) Due sentences (interval elapsed) — earliest due first
- * 2) Brand-new sentences from recently studied cards
- * 3) Only if needed: waiting (not-yet-due) sentences, soonest due first
+ * Build an ORDER round:
+ * 1) Eligible by turn+time SRS (never pull cooling sentences)
+ * 2) Prefer never-seen / not in recent ring, from recently studied cards
+ * 3) Only if short: allow recently-played norms that are otherwise due
  */
 export function pickOrderRoundCandidates(
   cards: PracticeCard[],
   count: number,
   opts: LinkLangOpts,
-  progressByNorm: Record<string, LinkSentenceProgress> = {},
+  srs: LinkSrsState = { turn: 0, byNorm: {}, recentNorms: [] },
   now = Date.now(),
 ): LinkRoundCandidate[] {
-  const eligible = cards.filter((card) => isLinkEligibleCard(card, opts));
-  if (!eligible.length || count <= 0) return [];
+  const eligibleCards = cards.filter((card) => isLinkEligibleCard(card, opts));
+  if (!eligibleCards.length || count <= 0) return [];
 
-  const rankedCards = pickExpandingPracticeSet(eligible, eligible.length, {
+  const rankedCards = pickExpandingPracticeSet(eligibleCards, eligibleCards.length, {
     excludeIds: [],
     requireTranslation: false,
   });
 
-  type Ranked = LinkRoundCandidate & { progress: LinkSentenceProgress | null };
-  const due: Ranked[] = [];
+  type Ranked = LinkRoundCandidate & { progress: LinkSentenceProgress | null; recent: boolean };
   const fresh: Ranked[] = [];
+  const dueFresh: Ranked[] = [];
+  const dueRecent: Ranked[] = [];
   const usedNorms = new Set<string>();
+  const recentSet = new Set(srs.recentNorms);
 
   for (const card of rankedCards) {
     for (const puzzle of listLinkPuzzleCandidates(card, opts)) {
       const sentenceNorm = normalizeLinkAnswer(puzzle.displaySentence);
       if (!sentenceNorm || usedNorms.has(sentenceNorm)) continue;
       usedNorms.add(sentenceNorm);
-      const progress = progressByNorm[sentenceNorm] || null;
-      const item: Ranked = { card, puzzle, sentenceNorm, progress };
+      const progress = srs.byNorm[sentenceNorm] || null;
+      if (!isLinkSentenceEligible(progress, srs.turn, now)) continue;
+      const item: Ranked = {
+        card,
+        puzzle,
+        sentenceNorm,
+        progress,
+        recent: recentSet.has(sentenceNorm),
+      };
       if (!progress) fresh.push(item);
-      else if (isLinkSentenceDue(progress, now)) due.push(item);
-      // Not-yet-due sentences stay out — never recycle them as filler.
+      else if (item.recent) dueRecent.push(item);
+      else dueFresh.push(item);
     }
   }
 
-  due.sort((a, b) => {
+  dueFresh.sort((a, b) => {
     const dueDiff = (a.progress?.dueAt ?? 0) - (b.progress?.dueAt ?? 0);
     if (dueDiff !== 0) return dueDiff;
-    return (a.progress?.box ?? 0) - (b.progress?.box ?? 0);
+    return (a.progress?.strength ?? 0) - (b.progress?.strength ?? 0);
   });
+  dueRecent.sort((a, b) => (a.progress?.dueAt ?? 0) - (b.progress?.dueAt ?? 0));
 
-  const softFresh = softShuffle(fresh);
   const picked: LinkRoundCandidate[] = [];
   const pickedNorms = new Set<string>();
   const pickedCards = new Set<string>();
@@ -244,7 +257,6 @@ export function pickOrderRoundCandidates(
       pickedNorms.add(item.sentenceNorm);
       pickedCards.add(item.card.id);
     }
-    // Second pass without diversity if still short.
     if (picked.length < count && diversify) {
       for (const item of pool) {
         if (picked.length >= count) break;
@@ -256,10 +268,9 @@ export function pickOrderRoundCandidates(
     }
   };
 
-  // Due + never-seen only. Never pull waiting (not-yet-due) — that replayed the same
-  // round immediately when the eligible pool was small.
-  take(due, true);
-  take(softFresh, true);
+  take(softShuffle(fresh), true);
+  take(dueFresh, true);
+  take(dueRecent, true);
 
   const size = Math.min(count, Math.max(picked.length, 0));
   return softShuffle(picked.slice(0, size));

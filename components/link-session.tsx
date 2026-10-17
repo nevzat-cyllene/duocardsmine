@@ -28,9 +28,9 @@ import {
   type LinkStats,
 } from "@/lib/link-stats";
 import {
+  describeSoonestLinkWait,
   readLinkSrsState,
   recordLinkSentenceResult,
-  soonestLinkSentenceWaitMs,
 } from "@/lib/link-seen";
 import { prefetchSpeech, prefetchSpeechQueue, speakText, unlockSpeech } from "@/lib/speech";
 import { appLangToSpeechLang } from "@/lib/speech-lang";
@@ -70,10 +70,20 @@ function buildRound(
   cards: PracticeCard[],
   lang: { nativeLanguage?: string | null; targetLanguage?: string | null },
 ): RoundItem[] {
-  const progress = typeof window !== "undefined" ? readLinkSrsState().byNorm : {};
-  return pickOrderRoundCandidates(cards, LINK_ROUND_SIZE, lang, progress).map(
+  const srs =
+    typeof window !== "undefined"
+      ? readLinkSrsState()
+      : { turn: 0, byNorm: {}, recentNorms: [] as string[] };
+  return pickOrderRoundCandidates(cards, LINK_ROUND_SIZE, lang, srs).map(
     ({ card, puzzle }) => ({ card, puzzle }),
   );
+}
+
+function formatLinkRestLabel(language: Parameters<typeof t>[0]) {
+  const wait = typeof window !== "undefined" ? describeSoonestLinkWait() : null;
+  if (!wait) return "…";
+  if (wait.kind === "turns") return tFill(language, "fillRestInTurns", { n: wait.n });
+  return formatLinkDuration(wait.ms);
 }
 
 function emptyPlacements(count: number) {
@@ -561,8 +571,8 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
 
   if (!total) {
     const hasEligible = cards.some((card) => isLinkEligibleCard(card, langOpts));
-    const waitMs = typeof window !== "undefined" ? soonestLinkSentenceWaitMs() : null;
-    const resting = hasEligible && waitMs != null && waitMs > 0;
+    const restLabel = formatLinkRestLabel(language);
+    const resting = hasEligible;
     return (
       <div className="space-y-5 text-center">
         <Link href="/games" className="flex items-center gap-2 text-left text-sm text-muted">
@@ -572,9 +582,7 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
           <h1 className="text-2xl font-bold">ORDER</h1>
           <p className="mt-3 text-sm text-muted">
             {resting
-              ? tFill(language, "linkSentencesResting", {
-                  t: formatLinkDuration(waitMs),
-                })
+              ? tFill(language, "linkSentencesResting", { t: restLabel })
               : t(language, "linkNeedExamples")}
           </p>
           {resting ? (
@@ -593,7 +601,7 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
 
   return (
     <div
-      className="relative mx-auto flex h-[calc(100dvh-2rem)] max-h-[calc(100dvh-2rem)] max-w-md flex-col overflow-hidden"
+      className="relative mx-auto flex h-[calc(100dvh-5.5rem)] max-h-[calc(100dvh-5.5rem)] max-w-md flex-col overflow-hidden"
       style={{ background: UI.bg }}
     >
       {revealing ? (
@@ -655,104 +663,100 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
       </div>
 
       {done ? (
-        <div className="relative z-[1] flex min-h-0 flex-1 flex-col text-center">
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-1 pb-2">
-            <div className="mx-auto w-full max-w-sm rounded-[20px] bg-white px-6 py-7 shadow-[0_10px_40px_rgba(15,23,42,0.08)]">
-              <p className="text-[22px] font-bold text-[#333]">{t(language, "linkAllDone")}</p>
-              <p className="mt-2 text-[15px] font-semibold text-[#6D28D9]">
-                {roundResult?.mastery === "strong"
-                  ? t(language, "linkMasteryStrong")
-                  : roundResult?.mastery === "solid"
-                    ? t(language, "linkMasterySolid")
-                    : t(language, "linkMasteryBuilding")}
-              </p>
-              <div className="mt-5 grid grid-cols-2 gap-2 text-left text-[13px]">
-                <div className="rounded-[14px] bg-[#F5F3FF] px-3 py-2.5">
-                  <p className="text-[11px] uppercase tracking-wide text-[#94A3B8]">{t(language, "linkAccuracy")}</p>
-                  <p className="mt-0.5 text-[18px] font-bold text-[#5B21B6]">
-                    {roundResult?.accuracyPct ?? 0}%
-                  </p>
-                </div>
-                <div className="rounded-[14px] bg-[#F8FAFC] px-3 py-2.5">
-                  <p className="text-[11px] uppercase tracking-wide text-[#94A3B8]">{t(language, "linkQuality")}</p>
-                  <p className="mt-0.5 text-[18px] font-bold text-[#0F172A]">{roundResult?.score ?? 0}</p>
-                </div>
-                <div className="rounded-[14px] bg-[#F8FAFC] px-3 py-2.5">
-                  <p className="text-[11px] uppercase tracking-wide text-[#94A3B8]">{t(language, "linkCleanSolves")}</p>
-                  <p className="mt-0.5 text-[18px] font-bold text-[#0F172A]">
-                    {roundResult?.clean ?? 0}/{roundResult?.total ?? total}
-                  </p>
-                </div>
-                <div className="rounded-[14px] bg-[#F8FAFC] px-3 py-2.5">
-                  <p className="text-[11px] uppercase tracking-wide text-[#94A3B8]">{t(language, "linkBestAccuracy")}</p>
-                  <p className="mt-0.5 text-[18px] font-bold text-[#0F172A]">
-                    {Math.max(linkStats.bestAccuracyPct, roundResult?.accuracyPct ?? 0)}%
-                  </p>
-                </div>
-                <div className="rounded-[14px] bg-[#F8FAFC] px-3 py-2.5">
-                  <p className="text-[11px] uppercase tracking-wide text-[#94A3B8]">{t(language, "linkRevealedCount")}</p>
-                  <p className="mt-0.5 text-[18px] font-bold text-[#0F172A]">{roundResult?.revealed ?? 0}</p>
-                </div>
-                <div className="rounded-[14px] bg-[#F8FAFC] px-3 py-2.5">
-                  <p className="text-[11px] uppercase tracking-wide text-[#94A3B8]">{t(language, "fillTime")}</p>
-                  <p className="mt-0.5 text-[18px] font-bold text-[#0F172A]">
-                    {formatLinkDuration(roundResult?.durationMs ?? 0)}
-                  </p>
-                </div>
+        <div className="relative z-[1] flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto overscroll-contain px-1 pb-2 text-center">
+          <div className="mx-auto w-full max-w-sm rounded-[20px] bg-white px-6 py-7 shadow-[0_10px_40px_rgba(15,23,42,0.08)]">
+            <p className="text-[22px] font-bold text-[#333]">{t(language, "linkAllDone")}</p>
+            <p className="mt-2 text-[15px] font-semibold text-[#6D28D9]">
+              {roundResult?.mastery === "strong"
+                ? t(language, "linkMasteryStrong")
+                : roundResult?.mastery === "solid"
+                  ? t(language, "linkMasterySolid")
+                  : t(language, "linkMasteryBuilding")}
+            </p>
+            <div className="mt-5 grid grid-cols-2 gap-2 text-left text-[13px]">
+              <div className="rounded-[14px] bg-[#F5F3FF] px-3 py-2.5">
+                <p className="text-[11px] uppercase tracking-wide text-[#94A3B8]">{t(language, "linkAccuracy")}</p>
+                <p className="mt-0.5 text-[18px] font-bold text-[#5B21B6]">
+                  {roundResult?.accuracyPct ?? 0}%
+                </p>
               </div>
-              <p className="mt-4 text-sm leading-snug text-muted">{t(language, "linkEvalHint")}</p>
-              <p className="mt-2 text-[12px] text-[#94A3B8]">{t(language, "linkNewRoundHint")}</p>
-              {history.length > 0 ? (
-                <div className="mt-5 space-y-2 text-left">
-                  <p className="text-[11px] font-semibold uppercase tracking-wide text-[#94A3B8]">
-                    {t(language, "linkRecent")}
-                  </p>
-                  {history.map((entry, i) => (
-                    <button
-                      key={`done-${entry.item.card.id}-${i}`}
-                      type="button"
-                      onClick={() => setReviewEntry(entry)}
-                      className="flex w-full items-start gap-2 rounded-[12px] bg-[#F8FAFC] px-3 py-2.5 text-left transition active:scale-[.99]"
-                    >
-                      <span
-                        className={`mt-0.5 h-2 w-2 shrink-0 rounded-full ${
-                          entry.outcome === "clean"
-                            ? "bg-[#22C55E]"
-                            : entry.outcome === "assisted"
-                              ? "bg-[#F59E0B]"
-                              : "bg-[#A78BFA]"
-                        }`}
-                        aria-hidden
-                      />
-                      <span className="min-w-0 flex-1">
-                        <span className="block text-[13px] font-medium leading-snug text-[#334155]">
-                          {entry.item.puzzle.displaySentence}
-                        </span>
-                        <span className="mt-0.5 block text-[11px] text-[#94A3B8]">
-                          {entry.outcome === "clean"
-                            ? t(language, "linkOutcomeClean")
-                            : entry.outcome === "assisted"
-                              ? t(language, "linkOutcomeAssisted")
-                              : t(language, "linkOutcomeRevealed")}
-                        </span>
-                      </span>
-                      <span className="shrink-0 text-[11px] font-semibold text-accent">
-                        {t(language, "linkReview")}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              ) : null}
+              <div className="rounded-[14px] bg-[#F8FAFC] px-3 py-2.5">
+                <p className="text-[11px] uppercase tracking-wide text-[#94A3B8]">{t(language, "linkQuality")}</p>
+                <p className="mt-0.5 text-[18px] font-bold text-[#0F172A]">{roundResult?.score ?? 0}</p>
+              </div>
+              <div className="rounded-[14px] bg-[#F8FAFC] px-3 py-2.5">
+                <p className="text-[11px] uppercase tracking-wide text-[#94A3B8]">{t(language, "linkCleanSolves")}</p>
+                <p className="mt-0.5 text-[18px] font-bold text-[#0F172A]">
+                  {roundResult?.clean ?? 0}/{roundResult?.total ?? total}
+                </p>
+              </div>
+              <div className="rounded-[14px] bg-[#F8FAFC] px-3 py-2.5">
+                <p className="text-[11px] uppercase tracking-wide text-[#94A3B8]">{t(language, "linkBestAccuracy")}</p>
+                <p className="mt-0.5 text-[18px] font-bold text-[#0F172A]">
+                  {Math.max(linkStats.bestAccuracyPct, roundResult?.accuracyPct ?? 0)}%
+                </p>
+              </div>
+              <div className="rounded-[14px] bg-[#F8FAFC] px-3 py-2.5">
+                <p className="text-[11px] uppercase tracking-wide text-[#94A3B8]">{t(language, "linkRevealedCount")}</p>
+                <p className="mt-0.5 text-[18px] font-bold text-[#0F172A]">{roundResult?.revealed ?? 0}</p>
+              </div>
+              <div className="rounded-[14px] bg-[#F8FAFC] px-3 py-2.5">
+                <p className="text-[11px] uppercase tracking-wide text-[#94A3B8]">{t(language, "fillTime")}</p>
+                <p className="mt-0.5 text-[18px] font-bold text-[#0F172A]">
+                  {formatLinkDuration(roundResult?.durationMs ?? 0)}
+                </p>
+              </div>
             </div>
-          </div>
-          <div className="shrink-0 border-t border-[#E2E8F0]/bg-white/95 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur-[2px]">
-            <button type="button" onClick={restart} className="duo-btn mx-auto w-48">
+            <p className="mt-4 text-sm leading-snug text-muted">{t(language, "linkEvalHint")}</p>
+            <p className="mt-2 text-[12px] text-[#94A3B8]">{t(language, "linkNewRoundHint")}</p>
+            {history.length > 0 ? (
+              <div className="mt-5 max-h-[28vh] space-y-2 overflow-y-auto text-left">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-[#94A3B8]">
+                  {t(language, "linkRecent")}
+                </p>
+                {history.map((entry, i) => (
+                  <button
+                    key={`done-${entry.item.card.id}-${i}`}
+                    type="button"
+                    onClick={() => setReviewEntry(entry)}
+                    className="flex w-full items-start gap-2 rounded-[12px] bg-[#F8FAFC] px-3 py-2.5 text-left transition active:scale-[.99]"
+                  >
+                    <span
+                      className={`mt-0.5 h-2 w-2 shrink-0 rounded-full ${
+                        entry.outcome === "clean"
+                          ? "bg-[#22C55E]"
+                          : entry.outcome === "assisted"
+                            ? "bg-[#F59E0B]"
+                            : "bg-[#A78BFA]"
+                      }`}
+                      aria-hidden
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[13px] font-medium leading-snug text-[#334155]">
+                        {entry.item.puzzle.displaySentence}
+                      </span>
+                      <span className="mt-0.5 block text-[11px] text-[#94A3B8]">
+                        {entry.outcome === "clean"
+                          ? t(language, "linkOutcomeClean")
+                          : entry.outcome === "assisted"
+                            ? t(language, "linkOutcomeAssisted")
+                            : t(language, "linkOutcomeRevealed")}
+                      </span>
+                    </span>
+                    <span className="shrink-0 text-[11px] font-semibold text-accent">
+                      {t(language, "linkReview")}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            ) : null}
+            <button type="button" onClick={restart} className="duo-btn mt-6 w-48">
               {t(language, "playAgain")}
             </button>
-            <Link href="/games" className="mt-2.5 block text-sm font-medium text-muted">
-              {t(language, "games")}
-            </Link>
           </div>
+          <Link href="/games" className="mt-5 text-sm font-medium text-muted">
+            {t(language, "games")}
+          </Link>
         </div>
       ) : revealing && current ? (
         <div className="relative z-[1] flex min-h-0 flex-1 flex-col px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-center">
