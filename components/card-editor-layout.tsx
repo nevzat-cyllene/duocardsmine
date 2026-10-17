@@ -303,7 +303,7 @@ export function CardEditorLayout({
             type="button"
             aria-label={t(language, "delete")}
             onClick={() => onExampleChange("")}
-            className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-[#B0B8C1] transition hover:bg-[#F3F5F7] hover:text-[#607080] active:scale-90"
+            className="absolute right-2 top-1/2 z-10 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-[#B0B8C1] transition hover:bg-[#F3F5F7] hover:text-[#607080] active:scale-90"
           >
             <X size={15} strokeWidth={2.4} />
           </button>

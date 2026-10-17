@@ -96,16 +96,15 @@ export function EditCardForm({ card }: { card: Card }) {
     }
     setError("");
     try {
-      let translateData: { translation?: string } | null = null;
-      const translatePromise = options.fillTranslation
+      type TranslatePayload = { translation?: string };
+      const translatePromise: Promise<TranslatePayload | null> = options.fillTranslation
         ? fetch("/api/translate", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ text: value, from: study, to: native }),
           })
-            .then((res) => res.json())
-            .then((data: { translation?: string }) => {
-              translateData = data;
+            .then((res) => res.json() as Promise<TranslatePayload>)
+            .then((data) => {
               // Gloss lands first — spinner drops before enrich finishes.
               if (data?.translation) {
                 setForm((current) => ({
@@ -132,21 +131,22 @@ export function EditCardForm({ card }: { card: Card }) {
         return { enrichRes, enrichData };
       });
 
-      const [, enrichResult] = await Promise.all([translatePromise, enrichPromise]);
+      const [translateData, enrichResult] = await Promise.all([translatePromise, enrichPromise]);
       const { enrichRes, enrichData } = enrichResult;
+      const gloss = translateData?.translation || "";
       if (enrichRes.ok) {
         setEnriched(enrichData);
         writeClientDict(value, native, study, enrichData);
         setForm((current) => ({
           ...current,
           translation: options.fillTranslation
-            ? enrichData.translation || translateData?.translation || current.translation
-            : current.translation || enrichData.translation || translateData?.translation || "",
+            ? enrichData.translation || gloss || current.translation
+            : current.translation || enrichData.translation || gloss || "",
           definition: enrichData.definition || current.definition,
           // The usage example is never auto-filled — only a tapped chip or typing changes it.
         }));
-      } else if (options.fillTranslation && translateData?.translation) {
-        setForm((current) => ({ ...current, translation: current.translation || translateData!.translation || "" }));
+      } else if (options.fillTranslation && gloss) {
+        setForm((current) => ({ ...current, translation: current.translation || gloss }));
       }
     } catch {
       if (!hadInstant) setError(t(language, "meaningFailed"));
