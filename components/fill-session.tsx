@@ -6,7 +6,6 @@ import { ArrowLeft, Eye, Lightbulb, Settings, Type } from "lucide-react";
 import { useLanguage } from "@/components/language-provider";
 import { t, tFill } from "@/lib/i18n";
 import type { PracticeCard } from "@/lib/practice-types";
-import { pickPracticeSet } from "@/lib/practice-priority";
 import {
   FILL_ROUND_SIZE,
   applyFillFullAnswer,
@@ -16,11 +15,17 @@ import {
   isFillCorrect,
   isFillEligibleCard,
   nextFillSlotIndex,
+  pickFillRoundCandidates,
   takeTileForChar,
   type FillPuzzle,
   type FillSlot,
   type FillTile,
 } from "@/lib/fill-puzzle";
+import {
+  describeSoonestFillWait,
+  readFillSrsState,
+  recordFillWordResult,
+} from "@/lib/fill-seen";
 import {
   formatFillDuration,
   readFillStats,
@@ -65,20 +70,19 @@ type RoundItem = {
   puzzle: FillPuzzle;
 };
 
-function pickPool(cards: PracticeCard[], excludeIds: string[] = []) {
-  const eligible = cards.filter(isFillEligibleCard);
-  return pickPracticeSet(eligible, FILL_ROUND_SIZE, {
-    excludeIds,
-    requireTranslation: true,
-    bandMultiplier: 2.4,
-  });
-}
-
-function buildRound(pool: PracticeCard[]): RoundItem[] {
-  return pool.map((card) => ({
+function buildRound(cards: PracticeCard[]): RoundItem[] {
+  const srs = typeof window !== "undefined" ? readFillSrsState() : { turn: 0, byId: {} };
+  return pickFillRoundCandidates(cards, FILL_ROUND_SIZE, srs).map((card) => ({
     card,
     puzzle: buildFillPuzzle(card.target),
   }));
+}
+
+function formatFillRestLabel(language: Parameters<typeof t>[0]) {
+  const wait = typeof window !== "undefined" ? describeSoonestFillWait() : null;
+  if (!wait) return "…";
+  if (wait.kind === "turns") return tFill(language, "fillRestInTurns", { n: wait.n });
+  return formatFillDuration(wait.ms);
 }
 
 /* ——— Game SFX (Match-family: sparkle + clearer hits) ——— */
@@ -265,7 +269,6 @@ function computeFillSlotMetrics(slots: FillSlot[], avail: number, revealing: boo
 
 export function FillSession({ cards }: { cards: PracticeCard[] }) {
   const { language, targetLanguage } = useLanguage();
-  const previousIds = useRef<string[]>([]);
   const cardsRef = useRef(cards);
   cardsRef.current = cards;
   const winPlayed = useRef(false);
@@ -273,7 +276,7 @@ export function FillSession({ cards }: { cards: PracticeCard[] }) {
   const hintsUsedRef = useRef(0);
   const recordedRef = useRef(false);
 
-  const initial = useMemo(() => buildRound(pickPool(cards)), []);
+  const initial = useMemo(() => buildRound(cards), []);
   const [round, setRound] = useState<RoundItem[]>(initial);
   const [index, setIndex] = useState(0);
   const [slots, setSlots] = useState<FillSlot[]>(() => initial[0]?.puzzle.slots ?? []);
@@ -348,7 +351,6 @@ export function FillSession({ cards }: { cards: PracticeCard[] }) {
   }
 
   function applyRound(items: RoundItem[]) {
-    previousIds.current = items.map((r) => r.card.id);
     winPlayed.current = false;
     recordedRef.current = false;
     hintsUsedRef.current = 0;
@@ -414,7 +416,7 @@ export function FillSession({ cards }: { cards: PracticeCard[] }) {
   }, [done, total, solvedCount]);
 
   function restart() {
-    applyRound(buildRound(pickPool(cardsRef.current, previousIds.current)));
+    applyRound(buildRound(cardsRef.current));
   }
 
   function placeTile(tile: FillTile) {
@@ -471,6 +473,7 @@ export function FillSession({ cards }: { cards: PracticeCard[] }) {
 
   function finishWord(success: boolean) {
     if (!current) return;
+    recordFillWordResult(current.card.id, success);
     const word = current.card.target;
     speakWord(word);
     if (success) playCorrect();
@@ -558,6 +561,9 @@ export function FillSession({ cards }: { cards: PracticeCard[] }) {
   }
 
   if (!total) {
+    const hasEligible = cards.some((card) => isFillEligibleCard(card));
+    const restLabel = formatFillRestLabel(language);
+    const resting = hasEligible;
     return (
       <div className="space-y-5 text-center">
         <Link href="/games" className="flex items-center gap-2 text-left text-sm text-muted">
@@ -565,10 +571,20 @@ export function FillSession({ cards }: { cards: PracticeCard[] }) {
         </Link>
         <div className="rounded-[16px] bg-white px-6 py-12 shadow-soft">
           <h1 className="text-2xl font-bold">FILL</h1>
-          <p className="mt-3 text-sm text-muted">{t(language, "addWordsFirst")}</p>
-          <Link href="/cards/new" className="duo-btn mt-6">
-            {t(language, "addWordCta")}
-          </Link>
+          <p className="mt-3 text-sm text-muted">
+            {resting
+              ? tFill(language, "fillWordsResting", { t: restLabel })
+              : t(language, "addWordsFirst")}
+          </p>
+          {resting ? (
+            <button type="button" onClick={restart} className="duo-btn mt-6">
+              {t(language, "playAgain")}
+            </button>
+          ) : (
+            <Link href="/cards/new" className="duo-btn mt-6">
+              {t(language, "addWordCta")}
+            </Link>
+          )}
         </div>
       </div>
     );

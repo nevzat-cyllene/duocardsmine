@@ -1,4 +1,9 @@
-import { softShuffle } from "@/lib/practice-priority";
+import {
+  isFillWordEligible,
+  type FillSrsState,
+  type FillWordProgress,
+} from "@/lib/fill-seen";
+import { pickExpandingPracticeSet, softShuffle } from "@/lib/practice-priority";
 import type { PracticeCard } from "@/lib/practice-types";
 
 /** Soft cap so slots stay readable on a phone. */
@@ -64,6 +69,28 @@ export function isFillEligibleTarget(target: string) {
 
 export function isFillEligibleCard(card: PracticeCard) {
   return isFillEligibleTarget(card.target || "") && Boolean((card.translation || "").trim());
+}
+
+/**
+ * Pick a FILL round: recently studied first, but skip words still on turn/time cooldown.
+ * Never fills from cooling words (same anti-replay rule as ORDER).
+ */
+export function pickFillRoundCandidates(
+  cards: PracticeCard[],
+  count: number,
+  srs: FillSrsState,
+  now = Date.now(),
+): PracticeCard[] {
+  const eligible = cards.filter((card) => {
+    if (!isFillEligibleCard(card)) return false;
+    const progress: FillWordProgress | undefined = srs.byId[card.id];
+    return isFillWordEligible(progress, srs.turn, now);
+  });
+  if (!eligible.length || count <= 0) return [];
+  return pickExpandingPracticeSet(eligible, count, {
+    excludeIds: [],
+    requireTranslation: true,
+  });
 }
 
 /**
