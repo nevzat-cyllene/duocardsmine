@@ -12,6 +12,7 @@ import {
   applyLinkHint,
   isLinkComplete,
   isLinkCorrect,
+  isLinkEligibleCard,
   nextLinkSlotIndex,
   normalizeLinkAnswer,
   pickOrderRoundCandidates,
@@ -26,7 +27,11 @@ import {
   type LinkSentenceOutcome,
   type LinkStats,
 } from "@/lib/link-stats";
-import { readLinkSrsState, recordLinkSentenceResult } from "@/lib/link-seen";
+import {
+  readLinkSrsState,
+  recordLinkSentenceResult,
+  soonestLinkSentenceWaitMs,
+} from "@/lib/link-seen";
 import { prefetchSpeech, prefetchSpeechQueue, speakText, unlockSpeech } from "@/lib/speech";
 import { appLangToSpeechLang } from "@/lib/speech-lang";
 
@@ -260,10 +265,8 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
           ? "clean"
           : "assisted";
       // Same Leitner ladder as flashcards — correct delays return; miss comes back soon.
-      recordLinkSentenceResult(
-        normalizeLinkAnswer(current.puzzle.displaySentence || ""),
-        success,
-      );
+      const norm = normalizeLinkAnswer(current.puzzle.displaySentence || "");
+      recordLinkSentenceResult(norm, success);
       setHistory((prev) => [
         ...prev,
         { item: current, success, outcome, wrongs, hintsUsed: hintsThis },
@@ -557,6 +560,9 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
   }
 
   if (!total) {
+    const hasEligible = cards.some((card) => isLinkEligibleCard(card, langOpts));
+    const waitMs = typeof window !== "undefined" ? soonestLinkSentenceWaitMs() : null;
+    const resting = hasEligible && waitMs != null && waitMs > 0;
     return (
       <div className="space-y-5 text-center">
         <Link href="/games" className="flex items-center gap-2 text-left text-sm text-muted">
@@ -564,10 +570,22 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
         </Link>
         <div className="rounded-[16px] bg-white px-6 py-12 shadow-soft">
           <h1 className="text-2xl font-bold">ORDER</h1>
-          <p className="mt-3 text-sm text-muted">{t(language, "linkNeedExamples")}</p>
-          <Link href="/cards/new" className="duo-btn mt-6">
-            {t(language, "addWordCta")}
-          </Link>
+          <p className="mt-3 text-sm text-muted">
+            {resting
+              ? tFill(language, "linkSentencesResting", {
+                  t: formatLinkDuration(waitMs),
+                })
+              : t(language, "linkNeedExamples")}
+          </p>
+          {resting ? (
+            <button type="button" onClick={restart} className="duo-btn mt-6">
+              {t(language, "playAgain")}
+            </button>
+          ) : (
+            <Link href="/cards/new" className="duo-btn mt-6">
+              {t(language, "addWordCta")}
+            </Link>
+          )}
         </div>
       </div>
     );

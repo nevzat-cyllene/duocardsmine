@@ -2617,6 +2617,14 @@ const messages = {
     de: "Richtig geordnete Sätze warten wie Karten; Fehler kommen bald wieder.",
     fr: "Les phrases bien ordonnées attendent comme des cartes ; les erreurs reviennent vite.",
   },
+  linkSentencesResting: {
+    tr: "Bu turdaki cümleler dinleniyor. Yaklaşık {t} sonra yeniden hazır olurlar — veya yeni örnek cümleli kart ekle.",
+    en: "These sentences are resting. They’re due again in about {t} — or add cards with more examples.",
+    ku: "Ev hevok niha radiwestin. Bi qasî {t} şûnda dîsa amade dibin — an kartên bi mînakên nû zêde bike.",
+    es: "Estas frases están en descanso. Vuelven en unos {t}; o añade más ejemplos.",
+    de: "Diese Sätze ruhen. In etwa {t} wieder fällig — oder füge mehr Beispiele hinzu.",
+    fr: "Ces phrases se reposent. De retour dans environ {t} — ou ajoute d’autres exemples.",
+  },
   linkAccuracy: {
     tr: "Doğruluk",
     en: "Accuracy",

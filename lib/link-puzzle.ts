@@ -207,7 +207,6 @@ export function pickOrderRoundCandidates(
   type Ranked = LinkRoundCandidate & { progress: LinkSentenceProgress | null };
   const due: Ranked[] = [];
   const fresh: Ranked[] = [];
-  const waiting: Ranked[] = [];
   const usedNorms = new Set<string>();
 
   for (const card of rankedCards) {
@@ -219,7 +218,7 @@ export function pickOrderRoundCandidates(
       const item: Ranked = { card, puzzle, sentenceNorm, progress };
       if (!progress) fresh.push(item);
       else if (isLinkSentenceDue(progress, now)) due.push(item);
-      else waiting.push(item);
+      // Not-yet-due sentences stay out — never recycle them as filler.
     }
   }
 
@@ -228,7 +227,6 @@ export function pickOrderRoundCandidates(
     if (dueDiff !== 0) return dueDiff;
     return (a.progress?.box ?? 0) - (b.progress?.box ?? 0);
   });
-  waiting.sort((a, b) => (a.progress?.dueAt ?? 0) - (b.progress?.dueAt ?? 0));
 
   const softFresh = softShuffle(fresh);
   const picked: LinkRoundCandidate[] = [];
@@ -258,16 +256,10 @@ export function pickOrderRoundCandidates(
     }
   };
 
-  // Due first (review queue), then new examples.
+  // Due + never-seen only. Never pull waiting (not-yet-due) — that replayed the same
+  // round immediately when the eligible pool was small.
   take(due, true);
   take(softFresh, true);
-
-  // Prefer a shorter round over recycling sentences still in their wait interval.
-  // Only pull waiting items if we can't form at least 3 due/new sentences (or pool is all waiting).
-  const minRound = Math.min(3, count);
-  if (picked.length < minRound || (due.length + fresh.length === 0 && waiting.length > 0)) {
-    take(waiting, false);
-  }
 
   const size = Math.min(count, Math.max(picked.length, 0));
   return softShuffle(picked.slice(0, size));

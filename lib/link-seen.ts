@@ -5,9 +5,13 @@
 
 import { calculateNextReview } from "@/lib/learning/srs";
 
-const KEY = "cyllene-order-srs-v1";
-const LEGACY_V2 = "cyllene-order-seen-v2";
-const LEGACY_V1 = "cyllene-order-seen-v1";
+/** v2 — reset after waiting-filler bug recycled the same round immediately. */
+const KEY = "cyllene-order-srs-v2";
+const LEGACY_KEYS = [
+  "cyllene-order-srs-v1",
+  "cyllene-order-seen-v2",
+  "cyllene-order-seen-v1",
+];
 
 export type LinkSentenceProgress = {
   norm: string;
@@ -37,9 +41,22 @@ function parseProgress(raw: unknown): LinkSentenceProgress | null {
   };
 }
 
+function purgeLegacy() {
+  if (typeof window === "undefined") return;
+  for (const key of LEGACY_KEYS) {
+    try {
+      window.localStorage.removeItem(key);
+      window.sessionStorage.removeItem(key);
+    } catch {
+      /* ignore */
+    }
+  }
+}
+
 export function readLinkSrsState(): LinkSrsState {
   if (typeof window === "undefined") return empty();
   try {
+    purgeLegacy();
     const raw = window.localStorage.getItem(KEY);
     if (!raw) return empty();
     const parsed = JSON.parse(raw) as { byNorm?: Record<string, unknown> };
@@ -88,34 +105,39 @@ export function recordLinkSentenceResult(norm: string, success: boolean, now = D
 }
 
 export function isLinkSentenceDue(progress: LinkSentenceProgress | null | undefined, now = Date.now()) {
-  if (!progress) return true; // never seen → available
+  if (!progress) return true;
   return progress.dueAt <= now;
 }
 
-/** Clear legacy session lists + current SRS (settings / debug). */
+/** Soonest future due among waiting sentences (ms from now), or null. */
+export function soonestLinkSentenceWaitMs(now = Date.now()): number | null {
+  const state = readLinkSrsState();
+  let best: number | null = null;
+  for (const row of Object.values(state.byNorm)) {
+    const wait = row.dueAt - now;
+    if (wait <= 0) continue;
+    if (best === null || wait < best) best = wait;
+  }
+  return best;
+}
+
 export function clearLinkSeenIds() {
   if (typeof window === "undefined") return;
   try {
     window.localStorage.removeItem(KEY);
-    window.sessionStorage.removeItem(LEGACY_V2);
-    window.sessionStorage.removeItem(LEGACY_V1);
+    purgeLegacy();
   } catch {
     /* ignore */
   }
 }
 
-/* ——— backward-compatible stubs (old call sites) ——— */
-
-/** @deprecated use readLinkSrsState */
+/** @deprecated */
 export function readLinkSeenState() {
   const srs = readLinkSrsState();
-  return {
-    cardIds: [] as string[],
-    sentences: Object.keys(srs.byNorm),
-  };
+  return { cardIds: [] as string[], sentences: Object.keys(srs.byNorm) };
 }
 
-/** @deprecated no-op for round start — SRS updates on sentence finish */
+/** @deprecated */
 export function rememberLinkRound(_cardIds: string[], _sentenceNorms: string[]) {
   return readLinkSeenState();
 }
