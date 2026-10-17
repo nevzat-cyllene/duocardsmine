@@ -1,15 +1,16 @@
 "use client";
 
-import { FormEvent, useMemo, useRef, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CardEditorLayout } from "@/components/card-editor-layout";
 import { useCardImage } from "@/components/use-card-image";
 import { useLanguage, type AppLanguage } from "@/components/language-provider";
 import { GENERIC_CARD_IMAGE, isAiIllustration, isGenericCardImage, isJunkImage, isLongPhrase, resolveCardImage } from "@/lib/card-image";
+import { isUsableDictionary, readClientDict, writeClientDict } from "@/lib/card-dictionary";
 import { notifyCardUpdated } from "@/lib/learn-cache";
 import { t } from "@/lib/i18n";
 import { appLanguageLabel } from "@/lib/language-labels";
-import type { EnrichedWord } from "@/lib/ai/schemas";
+import { normalizeEnrichedWord, type EnrichedWord } from "@/lib/ai/schemas";
 
 type Card = {
   id: string;
@@ -69,32 +70,73 @@ export function EditCardForm({ card }: { card: Card }) {
     const value = form.target.trim();
     if (value.length < 2 || enrichInFlight.current) return;
     enrichInFlight.current = true;
-    setLookingUp(true);
-    setExamplesLoading(true);
+    const native = nativeLanguage || "tr";
+    const study = targetLanguage || "en";
+    const cached = readClientDict(value, native, study);
+    const hadInstant = Boolean(cached && isUsableDictionary(cached));
+    if (hadInstant && cached) {
+      const instant = normalizeEnrichedWord(cached, value);
+      setEnriched(instant);
+      if (options.fillTranslation && instant.translation) {
+        setForm((current) => ({
+          ...current,
+          translation: instant.translation || current.translation,
+        }));
+      } else if (!options.fillTranslation && instant.translation) {
+        setForm((current) => ({
+          ...current,
+          translation: current.translation || instant.translation,
+        }));
+      }
+      setLookingUp(false);
+      setExamplesLoading(instant.examples.length === 0);
+    } else {
+      setLookingUp(Boolean(options.fillTranslation));
+      setExamplesLoading(true);
+    }
     setError("");
     try {
-      const [translateRes, enrichRes] = await Promise.all([
-        options.fillTranslation
-          ? fetch("/api/translate", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ text: value, from: targetLanguage || "en", to: nativeLanguage || "tr" }),
+      let translateData: { translation?: string } | null = null;
+      const translatePromise = options.fillTranslation
+        ? fetch("/api/translate", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ text: value, from: study, to: native }),
+          })
+            .then((res) => res.json())
+            .then((data: { translation?: string }) => {
+              translateData = data;
+              // Gloss lands first — spinner drops before enrich finishes.
+              if (data?.translation) {
+                setForm((current) => ({
+                  ...current,
+                  translation: data.translation || current.translation,
+                }));
+                setLookingUp(false);
+              }
+              return data;
             })
-          : Promise.resolve(null),
-        fetch("/api/ai/card-enrich", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            target: value,
-            nativeLanguage: nativeLanguage || "tr",
-            targetLanguage: targetLanguage || "en",
-          }),
+            .catch(() => null)
+        : Promise.resolve(null);
+
+      const enrichPromise = fetch("/api/ai/card-enrich", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          target: value,
+          nativeLanguage: native,
+          targetLanguage: study,
         }),
-      ]);
-      const translateData = translateRes ? await translateRes.json() : null;
-      const enrichData = await enrichRes.json();
+      }).then(async (enrichRes) => {
+        const enrichData = await enrichRes.json();
+        return { enrichRes, enrichData };
+      });
+
+      const [, enrichResult] = await Promise.all([translatePromise, enrichPromise]);
+      const { enrichRes, enrichData } = enrichResult;
       if (enrichRes.ok) {
         setEnriched(enrichData);
+        writeClientDict(value, native, study, enrichData);
         setForm((current) => ({
           ...current,
           translation: options.fillTranslation
@@ -104,10 +146,10 @@ export function EditCardForm({ card }: { card: Card }) {
           // The usage example is never auto-filled — only a tapped chip or typing changes it.
         }));
       } else if (options.fillTranslation && translateData?.translation) {
-        setForm((current) => ({ ...current, translation: current.translation || translateData.translation }));
+        setForm((current) => ({ ...current, translation: current.translation || translateData!.translation || "" }));
       }
     } catch {
-      setError(t(language, "meaningFailed"));
+      if (!hadInstant) setError(t(language, "meaningFailed"));
     } finally {
       enrichInFlight.current = false;
       setLookingUp(false);
@@ -118,6 +160,20 @@ export function EditCardForm({ card }: { card: Card }) {
   function lookup() {
     void enrichTarget({ fillTranslation: true });
   }
+
+  // Warm examples as soon as edit opens — cache paints first, network upgrades quietly.
+  useEffect(() => {
+    const value = (form.target || card.target).trim();
+    if (value.length < 2) return;
+    const native = nativeLanguage || "tr";
+    const study = targetLanguage || "en";
+    const cached = readClientDict(value, native, study);
+    if (cached && isUsableDictionary(cached)) {
+      setEnriched(normalizeEnrichedWord(cached, value));
+    }
+    void enrichTarget({ fillTranslation: false });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [card.id]);
 
   function onExampleFocus() {
     const fromAi = enriched?.examples?.filter((item) => item.english).length || 0;

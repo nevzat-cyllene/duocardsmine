@@ -8,7 +8,7 @@ import { useLanguage } from "@/components/language-provider";
 import { CardEditorLayout } from "@/components/card-editor-layout";
 import { useCardImage } from "@/components/use-card-image";
 import { cardImageUrl, GENERIC_CARD_IMAGE, isLongPhrase } from "@/lib/card-image";
-import { writeClientDict } from "@/lib/card-dictionary";
+import { isUsableDictionary, readClientDict, writeClientDict } from "@/lib/card-dictionary";
 import { prioritizeLearnCard, writeFocusCard } from "@/lib/focus-card";
 import { readHomeCache, writeHomeCache } from "@/lib/home-cache";
 import { warmHomeFromApi } from "@/lib/home-warm";
@@ -21,7 +21,7 @@ import { assertCanAddCard } from "@/lib/plan-gate";
 import { useSaveToast } from "@/components/save-toast";
 import { t } from "@/lib/i18n";
 import { appLanguageLabel } from "@/lib/language-labels";
-import type { EnrichedWord } from "@/lib/ai/schemas";
+import { normalizeEnrichedWord, type EnrichedWord } from "@/lib/ai/schemas";
 import type { AppLanguage } from "@/components/language-provider";
 import { isUnsafeLearnerText, sanitizeCardTextFields, sanitizeExamplePair } from "@/lib/example-safety";
 import { readLearnCache, writeLearnCache } from "@/lib/learn-cache";
@@ -161,7 +161,8 @@ export function NewCardForm() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [target, targetLanguage]);
 
-  // Translation + dictionary enrich fire together. Spinner stays until a gloss lands
+  // Translation + dictionary enrich fire together. Session cache paints instantly;
+  // network still upgrades in the background. Spinner stays until a gloss lands
   // (or both requests finish) — never dies early on an empty MyMemory response.
   useEffect(() => {
     const value = target.trim();
@@ -174,10 +175,25 @@ export function NewCardForm() {
     }
     const translateRequestId = ++translateId.current;
     const enrichRequestId = ++enrichId.current;
-    setLookingUp(true);
-    setExamplesLoading(true);
-    const timer = window.setTimeout(async () => {
+    const native = nativeLanguage || "tr";
+    const study = targetLanguage || "en";
+    const cached = readClientDict(value, native, study);
+    const hadInstant = Boolean(cached && isUsableDictionary(cached));
+    if (hadInstant && cached) {
+      const instant = normalizeEnrichedWord(cached, value);
+      setEnriched(instant);
+      if (!translationEdited.current && instant.translation) {
+        setTranslation((prev) => pickBetterGloss(prev, instant.translation, "enrich"));
+      }
+      setLookingUp(false);
+      setExamplesLoading(instant.examples.length === 0);
       setError("");
+    } else {
+      setLookingUp(true);
+      setExamplesLoading(true);
+    }
+    const timer = window.setTimeout(async () => {
+      setError((prev) => (hadInstant ? prev : ""));
       const applyGloss = (gloss: string | undefined, source: "translate" | "enrich") => {
         const text = (gloss || "").trim();
         if (!text) return false;
@@ -191,7 +207,7 @@ export function NewCardForm() {
       const translatePromise = fetch("/api/translate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: value, from: targetLanguage || "en", to: nativeLanguage || "tr" }),
+        body: JSON.stringify({ text: value, from: study, to: native }),
       })
         .then((response) => response.json())
         .then((data) => {
@@ -199,11 +215,11 @@ export function NewCardForm() {
         })
         .catch(() => undefined);
 
-      const studySpeech = appLangToSpeechLang(targetLanguage || "en", readLearnOptions().accent);
+      const studySpeech = appLangToSpeechLang(study, readLearnOptions().accent);
       const enrichBody = {
         target: value,
-        nativeLanguage: nativeLanguage || "tr",
-        targetLanguage: targetLanguage || "en",
+        nativeLanguage: native,
+        targetLanguage: study,
       };
       const enrichPromise = (async () => {
         try {
@@ -216,12 +232,12 @@ export function NewCardForm() {
           if (enrichRequestId !== enrichId.current) return;
           if (!response.ok) throw new Error(data.error || "Enrich failed");
           setEnriched(data);
-          writeClientDict(value, nativeLanguage || "tr", targetLanguage || "en", data);
+          writeClientDict(value, native, study, data);
           applyGloss(data.translation, "enrich");
           const exampleCount = Array.isArray(data.examples) ? data.examples.length : 0;
           if (exampleCount === 0) {
             // Soft hint only — don't scare; user can tap translate to retry.
-            setError(t(language, "examplesRetry"));
+            if (!hadInstant) setError(t(language, "examplesRetry"));
           } else {
             setError("");
             void prefetchSpeech(value, { lang: studySpeech });
@@ -232,7 +248,7 @@ export function NewCardForm() {
             if (lines.length) void prefetchSpeechQueue(lines, { lang: studySpeech });
           }
         } catch (caught) {
-          if (enrichRequestId === enrichId.current) {
+          if (enrichRequestId === enrichId.current && !hadInstant) {
             setError(
               caught instanceof Error
                 ? caught.message
@@ -246,7 +262,7 @@ export function NewCardForm() {
 
       await Promise.all([translatePromise, enrichPromise]);
       if (translateRequestId === translateId.current) setLookingUp(false);
-    }, 80);
+    }, hadInstant ? 0 : 80);
     return () => window.clearTimeout(timer);
   }, [target, language, nativeLanguage, targetLanguage]);
 
@@ -254,8 +270,21 @@ export function NewCardForm() {
     const value = target.trim();
     if (value.length < 2) return;
     translationEdited.current = false;
-    setLookingUp(true);
-    setExamplesLoading(true);
+    const native = nativeLanguage || "tr";
+    const study = targetLanguage || "en";
+    const cached = readClientDict(value, native, study);
+    if (cached && isUsableDictionary(cached)) {
+      const instant = normalizeEnrichedWord(cached, value);
+      setEnriched(instant);
+      if (instant.translation) {
+        setTranslation((prev) => pickBetterGloss(prev, instant.translation, "enrich"));
+      }
+      setLookingUp(false);
+      setExamplesLoading(instant.examples.length === 0);
+    } else {
+      setLookingUp(true);
+      setExamplesLoading(true);
+    }
     setError("");
     const translateRequestId = ++translateId.current;
     const enrichRequestId = ++enrichId.current;
@@ -266,39 +295,47 @@ export function NewCardForm() {
       setLookingUp(false);
     };
     try {
-      const [translateRes, enrichRes] = await Promise.all([
-        fetch("/api/translate", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text: value, from: targetLanguage || "en", to: nativeLanguage || "tr" }),
+      // Apply gloss as soon as translate lands — don't wait for enrich.
+      const translatePromise = fetch("/api/translate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: value, from: study, to: native }),
+      })
+        .then((response) => response.json())
+        .then((data) => {
+          if (translateRequestId !== translateId.current) return;
+          applyGloss(data.translation, "translate");
+        })
+        .catch(() => undefined);
+
+      const enrichPromise = fetch("/api/ai/card-enrich", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          target: value,
+          nativeLanguage: native,
+          targetLanguage: study,
         }),
-        fetch("/api/ai/card-enrich", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            target: value,
-            nativeLanguage: nativeLanguage || "tr",
-            targetLanguage: targetLanguage || "en",
-          }),
-        }),
-      ]);
-      const translateData = await translateRes.json();
-      const enrichData = await enrichRes.json();
-      if (translateRequestId !== translateId.current) return;
-      applyGloss(translateData.translation, "translate");
-      if (enrichRes.ok) {
-        if (enrichRequestId === enrichId.current) setEnriched(enrichData);
-        applyGloss(enrichData.translation, "enrich");
-        if (!Array.isArray(enrichData.examples) || enrichData.examples.length === 0) {
-          setError(t(language, "examplesMissing"));
+      }).then(async (enrichRes) => {
+        const enrichData = await enrichRes.json();
+        if (enrichRequestId !== enrichId.current) return;
+        if (enrichRes.ok) {
+          setEnriched(enrichData);
+          writeClientDict(value, native, study, enrichData);
+          applyGloss(enrichData.translation, "enrich");
+          if (!Array.isArray(enrichData.examples) || enrichData.examples.length === 0) {
+            setError(t(language, "examplesMissing"));
+          } else {
+            setError("");
+          }
         } else {
-          setError("");
+          setError(enrichData.error || t(language, "examplesFailed"));
         }
-      } else {
-        setError(enrichData.error || t(language, "examplesFailed"));
-      }
+      });
+
+      await Promise.all([translatePromise, enrichPromise]);
     } catch {
-      setError(t(language, "examplesFailed"));
+      if (enrichRequestId === enrichId.current) setError(t(language, "examplesFailed"));
     } finally {
       if (translateRequestId === translateId.current) setLookingUp(false);
       if (enrichRequestId === enrichId.current) setExamplesLoading(false);

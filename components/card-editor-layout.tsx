@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useRef, useState } from "react";
-import { Folder, ImagePlus, Languages, Loader2 } from "lucide-react";
+import { Folder, ImagePlus, Languages, Loader2, X } from "lucide-react";
 import { SpeakButton } from "@/components/speak-button";
 import { LanguageFlag } from "@/components/language-flag";
 import { CardFaceIcon } from "@/components/card-face-icon";
@@ -254,7 +254,7 @@ export function CardEditorLayout({
         </div>
       )}
 
-      <div className="rounded-[6px] bg-white px-4 pb-2 pt-2 shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
+      <div className="relative rounded-[6px] bg-white px-4 pb-2 pt-2 shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
         <label className="block">
           <span className="text-[12px] font-normal text-[#9AA3AD]">{nativeLabel}</span>
           <div className="mt-0.5 flex items-center gap-2">
@@ -279,9 +279,14 @@ export function CardEditorLayout({
             </button>
           </div>
         </label>
+        {lookingUp && !translation.trim() ? (
+          <div className="editor-gloss-progress" aria-hidden>
+            <div className="editor-gloss-progress-bar" />
+          </div>
+        ) : null}
       </div>
 
-      <div className="mt-2 rounded-[6px] bg-white px-4 py-3 shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
+      <div className="relative mt-2 rounded-[6px] bg-white px-4 py-3 shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
         <textarea
           ref={exampleRef}
           value={example}
@@ -289,24 +294,49 @@ export function CardEditorLayout({
           onFocus={() => onExampleFocus?.()}
           placeholder={examplePlaceholder}
           rows={1}
-          className="block w-full resize-none overflow-hidden border-0 bg-transparent text-[17px] leading-7 text-[#333] outline-none placeholder:text-[#9AA3AD]"
+          className={`block w-full resize-none overflow-hidden border-0 bg-transparent text-[17px] leading-7 text-[#333] outline-none placeholder:text-[#9AA3AD] ${
+            example.trim() ? "pr-8" : ""
+          }`}
         />
+        {example.trim() ? (
+          <button
+            type="button"
+            aria-label={t(language, "delete")}
+            onClick={() => onExampleChange("")}
+            className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-[#B0B8C1] transition hover:bg-[#F3F5F7] hover:text-[#607080] active:scale-90"
+          >
+            <X size={15} strokeWidth={2.4} />
+          </button>
+        ) : null}
       </div>
 
       {examplesLoading && exampleChips.length === 0 && (
-        <p className="px-1 text-[12px] text-[#9AA3AD]">{t(language, "loadingExamples")}</p>
+        <div
+          className="-mt-1 space-y-1.5"
+          aria-busy="true"
+          aria-label={t(language, "loadingExamples")}
+        >
+          {[0, 1, 2].map((index) => (
+            <div
+              key={index}
+              className="editor-chip-shimmer h-[34px] w-full rounded-[8px]"
+              style={{ animationDelay: `${index * 90}ms` }}
+            />
+          ))}
+        </div>
       )}
 
       {exampleChips.length > 0 && (
         <div className="-mt-1 space-y-1.5">
-          {exampleChips.map((chip) => {
+          {exampleChips.map((chip, index) => {
             const selected = selectedExample === chip || example === chip;
             return (
               <button
                 type="button"
                 key={chip}
                 onClick={() => onChooseExample(chip)}
-                className={`block w-full rounded-[8px] px-3 py-1.5 text-left text-[14px] leading-[1.3] text-[#4CAF50] shadow-[0_1px_2px_rgba(0,0,0,0.06)] transition active:scale-[.99] ${
+                style={{ animationDelay: `${index * 45}ms` }}
+                className={`editor-chip-in block w-full rounded-[8px] px-3 py-1.5 text-left text-[14px] leading-[1.3] text-[#4CAF50] shadow-[0_1px_2px_rgba(0,0,0,0.06)] transition active:scale-[.99] ${
                   selected ? "bg-[#E8F5E9]" : "bg-white"
                 }`}
               >
