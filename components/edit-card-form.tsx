@@ -145,11 +145,16 @@ export function EditCardForm({ card }: { card: Card }) {
           definition: enrichData.definition || current.definition,
           // The usage example is never auto-filled — only a tapped chip or typing changes it.
         }));
+      } else if (enrichRes.status === 429 || enrichData?.code === "ENRICH_BUSY") {
+        if (!hadInstant) setError(t(language, "examplesRetry"));
+        if (options.fillTranslation && gloss) {
+          setForm((current) => ({ ...current, translation: current.translation || gloss }));
+        }
       } else if (options.fillTranslation && gloss) {
         setForm((current) => ({ ...current, translation: current.translation || gloss }));
       }
     } catch {
-      if (!hadInstant) setError(t(language, "meaningFailed"));
+      if (!hadInstant) setError(t(language, "examplesRetry"));
     } finally {
       enrichInFlight.current = false;
       setLookingUp(false);

@@ -618,7 +618,10 @@ export async function POST(request: Request) {
       }
 
       if (!isUsable(payload) && payload.examples.length === 0 && !payload.translation.trim()) {
-        throw new Error("Enrichment returned empty dictionary payload.");
+        // Groq 429 / empty model — soft-fail so the client can retry without a hard 502.
+        const err = new Error("Enrichment returned empty dictionary payload.");
+        (err as Error & { code?: string }).code = "ENRICH_BUSY";
+        throw err;
       }
 
       // Cache usable KU with at least one example (or full EN quality).
@@ -635,11 +638,30 @@ export async function POST(request: Request) {
     return NextResponse.json(await work);
   } catch (error) {
     console.error("card-enrich error", error);
+    const msg = error instanceof Error ? error.message : String(error || "");
+    const busy =
+      /429/.test(msg)
+      || /503/.test(msg)
+      || /ENRICH_BUSY/.test(String((error as { code?: string })?.code || ""))
+      || /empty dictionary/.test(msg);
     // Kurmanji: return gloss-only offline (no fake examples) so the UI can retry.
     if (debugStudy === "ku" && debugTarget) {
-      const lookup = await lookupTranslation(debugTarget, "ku", debugNative, { allowGroq: true });
+      const lookup = await lookupTranslation(debugTarget, "ku", debugNative, {
+        allowGroq: !busy,
+      });
       return NextResponse.json(
         kuOfflinePayload(debugTarget, debugNative, { translation: lookup.translation }),
+      );
+    }
+    if (busy) {
+      return NextResponse.json(
+        {
+          error: "Örnekler şu an yoğun — bir saniye sonra tekrar dene.",
+          code: "ENRICH_BUSY",
+          examples: [],
+          translation: "",
+        },
+        { status: 429 },
       );
     }
     return NextResponse.json(

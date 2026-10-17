@@ -161,9 +161,8 @@ export function NewCardForm() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [target, targetLanguage]);
 
-  // Translation + dictionary enrich fire together. Session cache paints instantly;
-  // network still upgrades in the background. Spinner stays until a gloss lands
-  // (or both requests finish) — never dies early on an empty MyMemory response.
+  // Gloss fires quickly; enrich waits for a typing pause so we don't stampede Groq (429).
+  // Session cache paints instantly; network upgrades in the background.
   useEffect(() => {
     const value = target.trim();
     if (value.length < 2) {
@@ -179,6 +178,7 @@ export function NewCardForm() {
     const study = targetLanguage || "en";
     const cached = readClientDict(value, native, study);
     const hadInstant = Boolean(cached && isUsableDictionary(cached));
+    const enrichAbort = new AbortController();
     if (hadInstant && cached) {
       const instant = normalizeEnrichedWord(cached, value);
       setEnriched(instant);
@@ -192,19 +192,20 @@ export function NewCardForm() {
       setLookingUp(true);
       setExamplesLoading(true);
     }
-    const timer = window.setTimeout(async () => {
-      setError((prev) => (hadInstant ? prev : ""));
-      const applyGloss = (gloss: string | undefined, source: "translate" | "enrich") => {
-        const text = (gloss || "").trim();
-        if (!text) return false;
-        if (translateRequestId !== translateId.current) return false;
-        if (translationEdited.current) return false;
-        setTranslation((prev) => pickBetterGloss(prev, text, source));
-        setLookingUp(false);
-        return true;
-      };
 
-      const translatePromise = fetch("/api/translate", {
+    const applyGloss = (gloss: string | undefined, source: "translate" | "enrich") => {
+      const text = (gloss || "").trim();
+      if (!text) return false;
+      if (translateRequestId !== translateId.current) return false;
+      if (translationEdited.current) return false;
+      setTranslation((prev) => pickBetterGloss(prev, text, source));
+      setLookingUp(false);
+      return true;
+    };
+
+    // Fast path: translation only (~60ms pause).
+    const glossTimer = window.setTimeout(() => {
+      void fetch("/api/translate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text: value, from: study, to: native }),
@@ -213,57 +214,67 @@ export function NewCardForm() {
         .then((data) => {
           applyGloss(data.translation, "translate");
         })
-        .catch(() => undefined);
+        .catch(() => undefined)
+        .finally(() => {
+          if (translateRequestId === translateId.current) setLookingUp(false);
+        });
+    }, hadInstant ? 0 : 60);
 
+    // Slow path: examples — wait for typing pause so partial words don't burn Groq quota.
+    const enrichTimer = window.setTimeout(async () => {
+      if (enrichRequestId !== enrichId.current) return;
+      setError((prev) => (hadInstant ? prev : ""));
       const studySpeech = appLangToSpeechLang(study, readLearnOptions().accent);
-      const enrichBody = {
-        target: value,
-        nativeLanguage: native,
-        targetLanguage: study,
-      };
-      const enrichPromise = (async () => {
-        try {
-          const response = await fetch("/api/ai/card-enrich", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(enrichBody),
-          });
-          const data = await response.json();
-          if (enrichRequestId !== enrichId.current) return;
-          if (!response.ok) throw new Error(data.error || "Enrich failed");
-          setEnriched(data);
-          writeClientDict(value, native, study, data);
-          applyGloss(data.translation, "enrich");
-          const exampleCount = Array.isArray(data.examples) ? data.examples.length : 0;
-          if (exampleCount === 0) {
-            // Soft hint only — don't scare; user can tap translate to retry.
+      try {
+        const response = await fetch("/api/ai/card-enrich", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            target: value,
+            nativeLanguage: native,
+            targetLanguage: study,
+          }),
+          signal: enrichAbort.signal,
+        });
+        const data = await response.json();
+        if (enrichRequestId !== enrichId.current) return;
+        if (!response.ok) {
+          if (response.status === 429 || data?.code === "ENRICH_BUSY") {
             if (!hadInstant) setError(t(language, "examplesRetry"));
-          } else {
-            setError("");
-            void prefetchSpeech(value, { lang: studySpeech });
-            const lines = data.examples
-              .map((ex: { english?: string }) => (ex.english || "").trim())
-              .filter(Boolean)
-              .slice(0, 4);
-            if (lines.length) void prefetchSpeechQueue(lines, { lang: studySpeech });
+            return;
           }
-        } catch (caught) {
-          if (enrichRequestId === enrichId.current && !hadInstant) {
-            setError(
-              caught instanceof Error
-                ? caught.message
-                : t(language, "examplesFailed"),
-            );
-          }
-        } finally {
-          if (enrichRequestId === enrichId.current) setExamplesLoading(false);
+          throw new Error(data.error || "Enrich failed");
         }
-      })();
+        setEnriched(data);
+        writeClientDict(value, native, study, data);
+        applyGloss(data.translation, "enrich");
+        const exampleCount = Array.isArray(data.examples) ? data.examples.length : 0;
+        if (exampleCount === 0) {
+          if (!hadInstant) setError(t(language, "examplesRetry"));
+        } else {
+          setError("");
+          void prefetchSpeech(value, { lang: studySpeech });
+          const lines = data.examples
+            .map((ex: { english?: string }) => (ex.english || "").trim())
+            .filter(Boolean)
+            .slice(0, 4);
+          if (lines.length) void prefetchSpeechQueue(lines, { lang: studySpeech });
+        }
+      } catch {
+        if (enrichAbort.signal.aborted) return;
+        if (enrichRequestId === enrichId.current && !hadInstant) {
+          setError(t(language, "examplesRetry"));
+        }
+      } finally {
+        if (enrichRequestId === enrichId.current) setExamplesLoading(false);
+      }
+    }, hadInstant ? 0 : 420);
 
-      await Promise.all([translatePromise, enrichPromise]);
-      if (translateRequestId === translateId.current) setLookingUp(false);
-    }, hadInstant ? 0 : 80);
-    return () => window.clearTimeout(timer);
+    return () => {
+      window.clearTimeout(glossTimer);
+      window.clearTimeout(enrichTimer);
+      enrichAbort.abort();
+    };
   }, [target, language, nativeLanguage, targetLanguage]);
 
   async function lookupTarget() {
