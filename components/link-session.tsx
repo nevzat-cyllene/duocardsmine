@@ -10,9 +10,11 @@ import {
   LINK_ROUND_SIZE,
   applyLinkFullAnswer,
   applyLinkHint,
+  insertLinkTileAt,
   isLinkComplete,
   isLinkCorrect,
   isLinkEligibleCard,
+  isUsableLinkClue,
   nextLinkSlotIndex,
   normalizeLinkAnswer,
   pickOrderRoundCandidates,
@@ -32,6 +34,11 @@ import {
   readLinkSrsState,
   recordLinkSentenceResult,
 } from "@/lib/link-seen";
+import {
+  ensureLinkSentenceClue,
+  readCachedLinkClue,
+  seedLinkCluesFromCards,
+} from "@/lib/link-clue-cache";
 import { prefetchSpeech, prefetchSpeechQueue, speakText, unlockSpeech } from "@/lib/speech";
 import { appLangToSpeechLang } from "@/lib/speech-lang";
 
@@ -66,23 +73,78 @@ type HistoryEntry = {
   hintsUsed: number;
 };
 
-function buildRound(
-  cards: PracticeCard[],
-  lang: { nativeLanguage?: string | null; targetLanguage?: string | null },
+type LangOpts = { nativeLanguage?: string | null; targetLanguage?: string | null };
+
+function takeReadyItems(
+  rows: Array<RoundItem | null>,
+  limit: number,
 ): RoundItem[] {
+  const ready: RoundItem[] = [];
+  const usedCards = new Set<string>();
+  for (const item of rows) {
+    if (!item || usedCards.has(item.card.id)) continue;
+    ready.push(item);
+    usedCards.add(item.card.id);
+    if (ready.length >= limit) break;
+  }
+  return ready;
+}
+
+/**
+ * Build a playable ORDER round with every item already holding a usable native clue.
+ * Sync path first (dict/cache) — network only for the few gaps still needed.
+ */
+async function buildRoundReady(
+  cards: PracticeCard[],
+  lang: LangOpts,
+): Promise<RoundItem[]> {
   const srs =
     typeof window !== "undefined"
       ? readLinkSrsState()
       : { turn: 0, byNorm: {}, recentNorms: [] as string[] };
-  return pickOrderRoundCandidates(cards, LINK_ROUND_SIZE, lang, srs).map(
-    ({ card, puzzle }) => ({ card, puzzle }),
+  const native = lang.nativeLanguage || "tr";
+  const study = lang.targetLanguage || "en";
+  seedLinkCluesFromCards(cards, lang);
+
+  const picked = pickOrderRoundCandidates(cards, LINK_ROUND_SIZE * 3, lang, srs);
+  type Row = { card: PracticeCard; puzzle: LinkPuzzle; clue: string };
+  const instant: Array<RoundItem | null> = [];
+  const needNet: Row[] = [];
+
+  for (const { card, puzzle } of picked) {
+    let clue = (puzzle.clue || "").trim();
+    if (!isUsableLinkClue(clue)) {
+      clue = readCachedLinkClue(puzzle.displaySentence, native);
+    }
+    if (isUsableLinkClue(clue)) {
+      instant.push({ card, puzzle: { ...puzzle, clue } });
+    } else {
+      instant.push(null);
+      needNet.push({ card, puzzle, clue: "" });
+    }
+  }
+
+  const syncReady = takeReadyItems(instant, LINK_ROUND_SIZE);
+  if (syncReady.length >= LINK_ROUND_SIZE) return syncReady;
+
+  // Only translate until the round is full — don't wait on every oversample row.
+  const stillNeed = LINK_ROUND_SIZE - syncReady.length;
+  const toFetch = needNet.slice(0, Math.max(stillNeed * 2, stillNeed));
+  const fetched = await Promise.all(
+    toFetch.map(async ({ card, puzzle }) => {
+      const clue = await ensureLinkSentenceClue(puzzle.displaySentence, study, native);
+      if (!isUsableLinkClue(clue)) return null;
+      return { card, puzzle: { ...puzzle, clue } } satisfies RoundItem;
+    }),
   );
+
+  return takeReadyItems([...syncReady, ...fetched], LINK_ROUND_SIZE);
 }
 
 function formatLinkRestLabel(language: Parameters<typeof t>[0]) {
   const wait = typeof window !== "undefined" ? describeSoonestLinkWait() : null;
   if (!wait) return "…";
-  if (wait.kind === "turns") return tFill(language, "fillRestInTurns", { n: wait.n });
+  if (wait.kind === "turns") return tFill(language, "linkRestInTurns", { n: wait.n });
   return formatLinkDuration(wait.ms);
 }
 
@@ -184,18 +246,13 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
   const roundStartedAt = useRef(Date.now());
   const hintsUsedRef = useRef(0);
   const recordedRef = useRef(false);
-  const initial = useMemo(
-    () => buildRound(cards, langOpts),
-    // First paint only — later rounds rebuild from live sentence SRS.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [],
-  );
-  const [round, setRound] = useState<RoundItem[]>(initial);
+  // Empty on SSR + first client paint — build from localStorage only after mount (avoids hydration mismatch).
+  const [booting, setBooting] = useState(true);
+  const [round, setRound] = useState<RoundItem[]>([]);
   const [index, setIndex] = useState(0);
-  const [placements, setPlacements] = useState<(LinkTile | null)[]>(() =>
-    emptyPlacements(initial[0]?.puzzle.tokens.length ?? 0),
-  );
-  const [bank, setBank] = useState<LinkTile[]>(() => initial[0]?.puzzle.tiles ?? []);
+  const [placements, setPlacements] = useState<(LinkTile | null)[]>(() => emptyPlacements(0));
+  /** Fixed home slots — null = chip lifted to the sentence; layout does not reflow. */
+  const [bank, setBank] = useState<(LinkTile | null)[]>([]);
   const [hintsLeft, setHintsLeft] = useState(HINTS_PER_SENTENCE);
   const [wrongs, setWrongs] = useState(0);
   const [status, setStatus] = useState<"play" | "reveal" | "wrong" | "shown">("play");
@@ -208,7 +265,7 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [reviewEntry, setReviewEntry] = useState<HistoryEntry | null>(null);
   const [roundResult, setRoundResult] = useState<LinkRoundResult | null>(null);
-  const [linkStats, setLinkStats] = useState<LinkStats>(() => readLinkStats());
+  const [linkStats, setLinkStats] = useState<LinkStats | null>(null);
   const revealOutcomeRef = useRef(true);
   const [drag, setDrag] = useState<{
     tile: LinkTile;
@@ -224,12 +281,18 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
   const bankDropRef = useRef<HTMLDivElement | null>(null);
   const dragLiveRef = useRef<typeof drag>(null);
   const suppressClickRef = useRef(false);
+  /** Prefetched next round (built while results screen is up). */
+  const nextRoundRef = useRef<RoundItem[] | null>(null);
+  const nextRoundPromiseRef = useRef<Promise<RoundItem[]> | null>(null);
+  const [roundBusy, setRoundBusy] = useState(false);
 
   const total = round.length;
   const current = round[index];
   const done = finished;
   const speechLang = appLangToSpeechLang(targetLanguage);
   const progressed = solvedCount + failedCount;
+  /** 1-based current sentence (1/6 on first item — not completed count). */
+  const currentNo = total ? (done ? total : Math.min(total, index + 1)) : 0;
   const progress = total ? Math.min(1, progressed / total) : 0;
   const revealing = status === "reveal";
   const triesLeft = Math.max(0, MAX_WRONGS_PER_SENTENCE - wrongs);
@@ -244,7 +307,10 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
     setStatus("play");
     setLocked(false);
     setShake(false);
+    // Warm full sentence + each bank word so place-taps speak instantly.
     void prefetchSpeech(item.puzzle.displaySentence, { lang: speechLang });
+    const tileWords = item.puzzle.tiles.map((tile) => tile.text).filter(Boolean);
+    if (tileWords.length) void prefetchSpeechQueue(tileWords, { lang: speechLang });
   }
 
   function applyRound(items: RoundItem[]) {
@@ -260,11 +326,70 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
     setFinished(false);
     setHistory([]);
     setReviewEntry(null);
-    loadItem(items[0]);
+    if (items[0]) loadItem(items[0]);
+    else {
+      setPlacements(emptyPlacements(0));
+      setBank([]);
+      setHintsLeft(HINTS_PER_SENTENCE);
+      setWrongs(0);
+      setStatus("play");
+      setLocked(false);
+      setShake(false);
+    }
+    const firstTiles = (items[0]?.puzzle.tiles || []).map((tile) => tile.text).filter(Boolean);
+    if (firstTiles.length) void prefetchSpeechQueue(firstTiles, { lang: speechLang });
     const texts = items.map((r) => r.puzzle.displaySentence).filter(Boolean);
     if (texts[0]) void prefetchSpeech(texts[0], { lang: speechLang });
     if (texts.length > 1) void prefetchSpeechQueue(texts.slice(1), { lang: speechLang });
+    const laterTiles = items
+      .slice(1)
+      .flatMap((r) => r.puzzle.tiles.map((tile) => tile.text))
+      .filter(Boolean);
+    if (laterTiles.length) void prefetchSpeechQueue(laterTiles, { lang: speechLang });
   }
+
+  function warmRoundSpeech(items: RoundItem[]) {
+    const first = items[0];
+    if (!first) return;
+    void prefetchSpeech(first.puzzle.displaySentence, { lang: speechLang });
+    const tiles = first.puzzle.tiles.map((tile) => tile.text).filter(Boolean);
+    if (tiles.length) void prefetchSpeechQueue(tiles, { lang: speechLang });
+  }
+
+  function startPrefetchNextRound() {
+    const promise = buildRoundReady(cardsRef.current, langOpts);
+    nextRoundPromiseRef.current = promise;
+    nextRoundRef.current = null;
+    void promise.then((items) => {
+      if (nextRoundPromiseRef.current !== promise) return;
+      nextRoundRef.current = items;
+      warmRoundSpeech(items);
+    });
+  }
+
+  // Client-only: wait until every round item has a usable native clue, then paint.
+  useEffect(() => {
+    let cancelled = false;
+    setBooting(true);
+    setLinkStats(readLinkStats());
+    void (async () => {
+      const items = await buildRoundReady(cardsRef.current, langOpts);
+      if (cancelled) return;
+      applyRound(items);
+      setBooting(false);
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- mount + lang change only
+  }, [langOpts]);
+
+  // Results screen: build + TTS-warm the next round so Play again is instant.
+  useEffect(() => {
+    if (!done) return;
+    startPrefetchNextRound();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [done, langOpts]);
 
   function finishSentence(success: boolean) {
     if (current) {
@@ -276,6 +401,30 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
           : "assisted";
       // Same Leitner ladder as flashcards — correct delays return; miss comes back soon.
       const norm = normalizeLinkAnswer(current.puzzle.displaySentence || "");
+      // #region agent log
+      fetch("http://127.0.0.1:7576/ingest/03efb809-4d3e-49b8-8e4c-3d741a20de82", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Debug-Session-Id": "8b1ce6" },
+        body: JSON.stringify({
+          sessionId: "8b1ce6",
+          runId: "post-fix",
+          hypothesisId: "C",
+          location: "link-session.tsx:finishSentence",
+          message: "ORDER sentence finished",
+          data: {
+            success,
+            outcome,
+            normPreview: norm.slice(0, 48),
+            answerNormPreview: (current.puzzle.answerNorm || "").slice(0, 48),
+            normsEqual: norm === current.puzzle.answerNorm,
+            cardTarget: (current.card.target || "").slice(0, 24),
+            index,
+            total,
+          },
+          timestamp: Date.now(),
+        }),
+      }).catch(() => {});
+      // #endregion
       recordLinkSentenceResult(norm, success);
       setHistory((prev) => [
         ...prev,
@@ -326,39 +475,34 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
     setRevealSuccess(false);
   }
 
+  /** After Show answer on the board → same spoken reveal as a correct solve, then Next advances. */
   function continueAfterShownAnswer() {
-    finishSentence(false);
+    if (!current) return;
+    // #region agent log
+    fetch("http://127.0.0.1:7576/ingest/03efb809-4d3e-49b8-8e4c-3d741a20de82", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Debug-Session-Id": "8b1ce6" },
+      body: JSON.stringify({
+        sessionId: "8b1ce6",
+        runId: "miss-ladder",
+        hypothesisId: "U",
+        location: "link-session.tsx:continueAfterShownAnswer",
+        message: "ORDER show-answer → spoken reveal",
+        data: {
+          sentencePreview: current.puzzle.displaySentence.slice(0, 48),
+          index,
+        },
+        timestamp: Date.now(),
+      }),
+    }).catch(() => {});
+    // #endregion
+    startReveal(false);
   }
 
   function listenAgain(text: string) {
     unlockSpeech();
     speakText(text, { lang: speechLang, force: true });
   }
-
-  useEffect(() => {
-    const texts = initial.map((r) => r.puzzle.displaySentence).filter(Boolean);
-    let idleId = 0;
-    let timeoutId = 0;
-    const warm = () => {
-      if (texts[0]) void prefetchSpeech(texts[0], { lang: speechLang });
-      if (texts.length > 1) void prefetchSpeechQueue(texts.slice(1), { lang: speechLang });
-    };
-    const ric = (
-      window as Window & {
-        requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
-      }
-    ).requestIdleCallback;
-    if (typeof ric === "function") idleId = ric(() => warm(), { timeout: 600 });
-    else timeoutId = window.setTimeout(warm, 0);
-    return () => {
-      const cancel = (
-        window as Window & { cancelIdleCallback?: (id: number) => void }
-      ).cancelIdleCallback;
-      if (idleId && typeof cancel === "function") cancel(idleId);
-      if (timeoutId) window.clearTimeout(timeoutId);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   useEffect(() => {
     if (done && total > 0 && !winPlayed.current) {
@@ -382,12 +526,54 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
   }, [done, total, solvedCount, history]);
 
   function restart() {
-    applyRound(buildRound(cardsRef.current, langOpts));
+    if (roundBusy) return;
+
+    const go = (items: RoundItem[]) => {
+      nextRoundRef.current = null;
+      nextRoundPromiseRef.current = null;
+      setRoundBusy(false);
+      applyRound(items);
+    };
+
+    const cached = nextRoundRef.current;
+    if (cached?.length) {
+      go(cached);
+      return;
+    }
+
+    // Keep current screen (no full-page spinner) — swap the instant the round is ready.
+    setRoundBusy(true);
+    const pending = nextRoundPromiseRef.current || buildRoundReady(cardsRef.current, langOpts);
+    nextRoundPromiseRef.current = pending;
+    void pending.then((items) => {
+      go(items);
+    });
   }
 
   type DragOrigin = { kind: "bank" } | { kind: "slot"; index: number };
 
-  function commitPlacements(nextPlacements: (LinkTile | null)[], nextBank: LinkTile[]) {
+  function bankHomes() {
+    return current?.puzzle.tiles || [];
+  }
+
+  function liftFromBank(nextBank: (LinkTile | null)[], tile: LinkTile) {
+    return nextBank.map((t) => (t?.id === tile.id ? null : t));
+  }
+
+  function seatInBank(nextBank: (LinkTile | null)[], tile: LinkTile) {
+    const homes = bankHomes();
+    const home = homes.findIndex((t) => t.id === tile.id);
+    const seated = [...nextBank];
+    if (home >= 0) {
+      seated[home] = tile;
+      return seated;
+    }
+    const empty = seated.findIndex((t) => t == null);
+    if (empty >= 0) seated[empty] = tile;
+    return seated;
+  }
+
+  function commitPlacements(nextPlacements: (LinkTile | null)[], nextBank: (LinkTile | null)[]) {
     setPlacements(nextPlacements);
     setBank(nextBank);
     setStatus("play");
@@ -396,15 +582,24 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
     }
   }
 
+  function speakPlacedWord(text: string) {
+    const value = (text || "").trim();
+    if (!value) return;
+    // Warm cache first (no-op if already fetched), then speak — cuts Edge round-trip on tap.
+    void prefetchSpeech(value, { lang: speechLang });
+    unlockSpeech();
+    speakText(value, { lang: speechLang, force: true });
+  }
+
   function placeTile(tile: LinkTile) {
     if (locked || status !== "play" || !current) return;
     const slot = nextLinkSlotIndex(placements);
     if (slot < 0) return;
-    playSelect();
+    // Speak immediately — no select beep (tts is the feedback).
+    speakPlacedWord(tile.text);
     const nextPlacements = [...placements];
     nextPlacements[slot] = tile;
-    const nextBank = bank.filter((t) => t.id !== tile.id);
-    commitPlacements(nextPlacements, nextBank);
+    commitPlacements(nextPlacements, liftFromBank(bank, tile));
   }
 
   function placeIntoSlot(slotIndex: number, tile: LinkTile, origin: DragOrigin) {
@@ -412,17 +607,17 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
     if (slotIndex < 0 || slotIndex >= placements.length) return;
     if (origin.kind === "slot" && origin.index === slotIndex) return;
 
-    playSelect();
-    const nextPlacements = [...placements];
-    const displaced = nextPlacements[slotIndex];
-    nextPlacements[slotIndex] = tile;
-
-    let nextBank = bank.filter((t) => t.id !== tile.id);
-    if (origin.kind === "slot") {
-      nextPlacements[origin.index] = displaced;
-    } else if (displaced) {
-      nextBank = [...nextBank, displaced];
-    }
+    speakPlacedWord(tile.text);
+    // Insert + shift right so mid-rail drops don't require manual reshuffle.
+    const fromSlot = origin.kind === "slot" ? origin.index : null;
+    const { placements: nextPlacements, overflow } = insertLinkTileAt(
+      placements,
+      tile,
+      slotIndex,
+      fromSlot,
+    );
+    let nextBank = origin.kind === "bank" ? liftFromBank(bank, tile) : [...bank];
+    if (overflow) nextBank = seatInBank(nextBank, overflow);
     commitPlacements(nextPlacements, nextBank);
   }
 
@@ -432,7 +627,8 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
     playSelect();
     const nextPlacements = [...placements];
     nextPlacements[origin.index] = null;
-    commitPlacements(nextPlacements, softShuffleBank([...bank.filter((t) => t.id !== tile.id), tile]));
+    // Back to the same bank home — never reshuffle mid-sentence.
+    commitPlacements(nextPlacements, seatInBank(bank, tile));
   }
 
   function clearSlot(slotIndex: number) {
@@ -463,6 +659,10 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
 
   function beginDrag(event: ReactPointerEvent, tile: LinkTile, origin: DragOrigin) {
     if (locked || status !== "play") return;
+    // Start warming TTS on pointer-down so place-tap feels instant.
+    if (origin.kind === "bank" && tile.text) {
+      void prefetchSpeech(tile.text, { lang: speechLang });
+    }
     event.preventDefault();
     (event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
     const next = {
@@ -546,9 +746,9 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
       return;
     }
     window.setTimeout(() => {
-      const returned = nextPlacements.filter(Boolean) as LinkTile[];
+      // Restore original bank layout — chips go home; spatial memory stays intact.
       setPlacements(emptyPlacements(current.puzzle.tokens.length));
-      setBank(softShuffleBank(returned));
+      setBank([...current.puzzle.tiles]);
       setStatus("play");
       setLocked(false);
       setShake(false);
@@ -569,6 +769,14 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
     }
   }
 
+  if (booting) {
+    return (
+      <div className="mx-auto flex h-[calc(100dvh-5.5rem)] max-w-md items-center justify-center px-4">
+        <div className="h-10 w-10 animate-pulse rounded-full bg-[#EDE9FE]" aria-hidden />
+      </div>
+    );
+  }
+
   if (!total) {
     const hasEligible = cards.some((card) => isLinkEligibleCard(card, langOpts));
     const restLabel = formatLinkRestLabel(language);
@@ -586,9 +794,19 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
               : t(language, "linkNeedExamples")}
           </p>
           {resting ? (
-            <button type="button" onClick={restart} className="duo-btn mt-6">
-              {t(language, "playAgain")}
-            </button>
+            <div className="mt-6 flex flex-col items-center gap-3">
+              <button
+                type="button"
+                onClick={restart}
+                disabled={roundBusy}
+                className="duo-btn disabled:opacity-60"
+              >
+                {t(language, "playAgain")}
+              </button>
+              <Link href="/games" className="text-sm font-medium text-muted">
+                {t(language, "games")}
+              </Link>
+            </div>
           ) : (
             <Link href="/cards/new" className="duo-btn mt-6">
               {t(language, "addWordCta")}
@@ -644,9 +862,14 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
         <div className="min-w-0 flex-1">
           <div className="mb-1 flex items-center justify-between text-[12px] text-muted">
             <span>
-              {t(language, "link")} · {progressed}/{total}
+              {t(language, "link")} · {currentNo}/{total}
             </span>
-            <button type="button" onClick={restart} className="font-medium text-accent" disabled={revealing}>
+            <button
+              type="button"
+              onClick={restart}
+              className="font-medium text-accent disabled:opacity-50"
+              disabled={revealing || roundBusy}
+            >
               {t(language, "newRound")}
             </button>
           </div>
@@ -663,54 +886,44 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
       </div>
 
       {done ? (
-        <div className="relative z-[1] flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto overscroll-contain px-1 pb-2 text-center">
-          <div className="mx-auto w-full max-w-sm rounded-[20px] bg-white px-6 py-7 shadow-[0_10px_40px_rgba(15,23,42,0.08)]">
-            <p className="text-[22px] font-bold text-[#333]">{t(language, "linkAllDone")}</p>
-            <p className="mt-2 text-[15px] font-semibold text-[#6D28D9]">
-              {roundResult?.mastery === "strong"
-                ? t(language, "linkMasteryStrong")
-                : roundResult?.mastery === "solid"
-                  ? t(language, "linkMasterySolid")
-                  : t(language, "linkMasteryBuilding")}
-            </p>
-            <div className="mt-5 grid grid-cols-2 gap-2 text-left text-[13px]">
-              <div className="rounded-[14px] bg-[#F5F3FF] px-3 py-2.5">
-                <p className="text-[11px] uppercase tracking-wide text-[#94A3B8]">{t(language, "linkAccuracy")}</p>
-                <p className="mt-0.5 text-[18px] font-bold text-[#5B21B6]">
-                  {roundResult?.accuracyPct ?? 0}%
-                </p>
-              </div>
-              <div className="rounded-[14px] bg-[#F8FAFC] px-3 py-2.5">
-                <p className="text-[11px] uppercase tracking-wide text-[#94A3B8]">{t(language, "linkQuality")}</p>
-                <p className="mt-0.5 text-[18px] font-bold text-[#0F172A]">{roundResult?.score ?? 0}</p>
-              </div>
-              <div className="rounded-[14px] bg-[#F8FAFC] px-3 py-2.5">
-                <p className="text-[11px] uppercase tracking-wide text-[#94A3B8]">{t(language, "linkCleanSolves")}</p>
-                <p className="mt-0.5 text-[18px] font-bold text-[#0F172A]">
-                  {roundResult?.clean ?? 0}/{roundResult?.total ?? total}
-                </p>
-              </div>
-              <div className="rounded-[14px] bg-[#F8FAFC] px-3 py-2.5">
-                <p className="text-[11px] uppercase tracking-wide text-[#94A3B8]">{t(language, "linkBestAccuracy")}</p>
-                <p className="mt-0.5 text-[18px] font-bold text-[#0F172A]">
-                  {Math.max(linkStats.bestAccuracyPct, roundResult?.accuracyPct ?? 0)}%
-                </p>
-              </div>
-              <div className="rounded-[14px] bg-[#F8FAFC] px-3 py-2.5">
-                <p className="text-[11px] uppercase tracking-wide text-[#94A3B8]">{t(language, "linkRevealedCount")}</p>
-                <p className="mt-0.5 text-[18px] font-bold text-[#0F172A]">{roundResult?.revealed ?? 0}</p>
-              </div>
-              <div className="rounded-[14px] bg-[#F8FAFC] px-3 py-2.5">
-                <p className="text-[11px] uppercase tracking-wide text-[#94A3B8]">{t(language, "fillTime")}</p>
-                <p className="mt-0.5 text-[18px] font-bold text-[#0F172A]">
-                  {formatLinkDuration(roundResult?.durationMs ?? 0)}
-                </p>
+        <div className="relative z-[1] flex min-h-0 flex-1 flex-col overflow-hidden px-1 pb-[max(0.5rem,env(safe-area-inset-bottom))] text-center">
+          <div className="mx-auto flex min-h-0 w-full max-w-sm flex-1 flex-col rounded-[20px] bg-white px-5 py-5 shadow-[0_10px_40px_rgba(15,23,42,0.08)]">
+            <div className="shrink-0">
+              <p className="text-[20px] font-bold text-[#333]">{t(language, "linkAllDone")}</p>
+              <p className="mt-1 text-[14px] font-semibold text-[#6D28D9]">
+                {roundResult?.mastery === "strong"
+                  ? t(language, "linkMasteryStrong")
+                  : roundResult?.mastery === "solid"
+                    ? t(language, "linkMasterySolid")
+                    : t(language, "linkMasteryBuilding")}
+              </p>
+              <div className="mt-3 grid grid-cols-2 gap-2 text-left text-[13px]">
+                <div className="rounded-[14px] bg-[#F5F3FF] px-3 py-2">
+                  <p className="text-[11px] uppercase tracking-wide text-[#94A3B8]">{t(language, "linkAccuracy")}</p>
+                  <p className="mt-0.5 text-[18px] font-bold text-[#5B21B6]">
+                    {roundResult?.accuracyPct ?? 0}%
+                  </p>
+                </div>
+                <div className="rounded-[14px] bg-[#F8FAFC] px-3 py-2">
+                  <p className="text-[11px] uppercase tracking-wide text-[#94A3B8]">{t(language, "linkQuality")}</p>
+                  <p className="mt-0.5 text-[18px] font-bold text-[#0F172A]">{roundResult?.score ?? 0}</p>
+                </div>
+                <div className="rounded-[14px] bg-[#F8FAFC] px-3 py-2">
+                  <p className="text-[11px] uppercase tracking-wide text-[#94A3B8]">{t(language, "linkCleanSolves")}</p>
+                  <p className="mt-0.5 text-[18px] font-bold text-[#0F172A]">
+                    {roundResult?.clean ?? 0}/{roundResult?.total ?? total}
+                  </p>
+                </div>
+                <div className="rounded-[14px] bg-[#F8FAFC] px-3 py-2">
+                  <p className="text-[11px] uppercase tracking-wide text-[#94A3B8]">{t(language, "linkBestAccuracy")}</p>
+                  <p className="mt-0.5 text-[18px] font-bold text-[#0F172A]">
+                    {Math.max(linkStats?.bestAccuracyPct ?? 0, roundResult?.accuracyPct ?? 0)}%
+                  </p>
+                </div>
               </div>
             </div>
-            <p className="mt-4 text-sm leading-snug text-muted">{t(language, "linkEvalHint")}</p>
-            <p className="mt-2 text-[12px] text-[#94A3B8]">{t(language, "linkNewRoundHint")}</p>
             {history.length > 0 ? (
-              <div className="mt-5 max-h-[28vh] space-y-2 overflow-y-auto text-left">
+              <div className="mt-3 min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain text-left [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                 <p className="text-[11px] font-semibold uppercase tracking-wide text-[#94A3B8]">
                   {t(language, "linkRecent")}
                 </p>
@@ -719,7 +932,7 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
                     key={`done-${entry.item.card.id}-${i}`}
                     type="button"
                     onClick={() => setReviewEntry(entry)}
-                    className="flex w-full items-start gap-2 rounded-[12px] bg-[#F8FAFC] px-3 py-2.5 text-left transition active:scale-[.99]"
+                    className="flex w-full items-start gap-2 rounded-[12px] bg-[#F8FAFC] px-3 py-2 text-left transition active:scale-[.99]"
                   >
                     <span
                       className={`mt-0.5 h-2 w-2 shrink-0 rounded-full ${
@@ -749,14 +962,23 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
                   </button>
                 ))}
               </div>
-            ) : null}
-            <button type="button" onClick={restart} className="duo-btn mt-6 w-48">
-              {t(language, "playAgain")}
-            </button>
+            ) : (
+              <div className="min-h-0 flex-1" />
+            )}
+            <div className="mt-3 shrink-0 pb-1">
+              <button
+                type="button"
+                onClick={restart}
+                disabled={roundBusy}
+                className="duo-btn mx-auto w-48 disabled:opacity-60"
+              >
+                {t(language, "playAgain")}
+              </button>
+              <Link href="/games" className="mt-3 block text-sm font-medium text-muted">
+                {t(language, "games")}
+              </Link>
+            </div>
           </div>
-          <Link href="/games" className="mt-5 text-sm font-medium text-muted">
-            {t(language, "games")}
-          </Link>
         </div>
       ) : revealing && current ? (
         <div className="relative z-[1] flex min-h-0 flex-1 flex-col px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-center">
@@ -818,14 +1040,13 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
             </div>
           ) : null}
 
-          <div className="mb-3 rounded-[16px] bg-white px-4 py-3 shadow-soft">
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-[#94A3B8]">
-              {t(language, "linkClue")}
-            </p>
-            <p className="mt-1 text-[16px] font-semibold leading-snug text-[#1E293B]">
-              {current?.puzzle.clue}
-            </p>
-          </div>
+          {current?.puzzle.clue?.trim() ? (
+            <div className="mb-3 rounded-[16px] bg-white px-4 py-3.5 shadow-soft">
+              <p className="text-[17px] font-semibold leading-snug text-[#1E293B]">
+                {current.puzzle.clue.trim()}
+              </p>
+            </div>
+          ) : null}
 
           <div
             className={[
@@ -897,12 +1118,26 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
                   ref={bankDropRef}
                   className="flex min-h-[52px] flex-wrap justify-center gap-2 rounded-[14px] border border-transparent px-1 py-1"
                 >
-                  {bank.map((tile) => {
+                  {bank.map((tile, i) => {
+                    const home = current?.puzzle.tiles[i];
+                    const key = tile?.id || home?.id || `bank-hole-${i}`;
+                    // Lifted chip: invisible spacer keeps width/position — no reflow, no outline.
+                    if (!tile) {
+                      return (
+                        <span
+                          key={key}
+                          aria-hidden
+                          className="invisible flex min-h-[46px] select-none items-center justify-center rounded-[14px] border border-transparent px-3.5 text-[15px] font-bold"
+                        >
+                          {home?.text || "·"}
+                        </span>
+                      );
+                    }
                     const draggingThis =
                       drag?.moved && drag.origin.kind === "bank" && drag.tile.id === tile.id;
                     return (
                       <button
-                        key={tile.id}
+                        key={key}
                         type="button"
                         onPointerDown={(event) => beginDrag(event, tile, { kind: "bank" })}
                         onPointerMove={moveDrag}
@@ -1008,11 +1243,3 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
   );
 }
 
-function softShuffleBank(tiles: LinkTile[]) {
-  const next = [...tiles];
-  for (let i = next.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [next[i], next[j]] = [next[j], next[i]];
-  }
-  return next;
-}

@@ -4,19 +4,30 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Settings, Shuffle } from "lucide-react";
 import { useLanguage } from "@/components/language-provider";
-import { t } from "@/lib/i18n";
+import { t, tFill } from "@/lib/i18n";
 import type { PracticeCard } from "@/lib/practice-types";
-import { pickPracticeSet, softShuffle } from "@/lib/practice-priority";
+import { softShuffle } from "@/lib/practice-priority";
+import {
+  MATCH_PAIR_COUNT,
+  isMatchBaseEligible,
+  pickMatchRoundCandidates,
+} from "@/lib/match-puzzle";
+import {
+  describeSoonestMatchWait,
+  readMatchSrsState,
+  recordMatchRoundResults,
+} from "@/lib/match-seen";
+import { bumpGamesActivity } from "@/lib/games-activity";
+import { formatFillDuration } from "@/lib/fill-stats";
 import { prefetchSpeechQueue, speakText, unlockSpeech } from "@/lib/speech";
 import { appLangToSpeechLang } from "@/lib/speech-lang";
 
 /** Fit 7 pairs on one screen. */
-const PAIR_COUNT = 7;
-/** Brief hold so the pair is readable — keep the game snappy. */
-/** Hold on green “hit”, then collect dissolve. */
-const MATCH_HOLD_MS = 360;
-const MATCH_FADE_MS = 400;
-const WRONG_MS = 260;
+const PAIR_COUNT = MATCH_PAIR_COUNT;
+/** Brief hold so the pair is readable — board unlocks immediately for the next tap. */
+const MATCH_HOLD_MS = 160;
+const MATCH_FADE_MS = 220;
+const WRONG_MS = 160;
 
 type Tile = {
   id: string;
@@ -43,15 +54,34 @@ const TILE = {
   matchedShadow: "0 12px 28px rgba(16, 185, 129, 0.28), 0 2px 6px rgba(15, 23, 42, 0.05)",
 };
 
-function pickPool(cards: PracticeCard[], excludeIds: string[] = []) {
-  return pickPracticeSet(cards, PAIR_COUNT, {
-    excludeIds,
-    requireTranslation: true,
-    bandMultiplier: 2.4,
-  });
-}
-
-function buildRound(pool: PracticeCard[]) {
+function buildRound(cards: PracticeCard[]) {
+  const srs =
+    typeof window !== "undefined"
+      ? readMatchSrsState()
+      : { turn: 0, byId: {} };
+  const pool = pickMatchRoundCandidates(cards, PAIR_COUNT, srs);
+  // #region agent log
+  const missDue = pool.filter((c) => srs.byId[c.id]?.lastOutcome === "miss").length;
+  void fetch("http://127.0.0.1:7576/ingest/03efb809-4d3e-49b8-8e4c-3d741a20de82", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Debug-Session-Id": "39e4ba" },
+    body: JSON.stringify({
+      sessionId: "39e4ba",
+      hypothesisId: "E",
+      location: "match-session.tsx:buildRound",
+      message: "MATCH pick",
+      data: {
+        runId: "post-fix",
+        turn: srs.turn,
+        picked: pool.length,
+        missInPick: missDue,
+        ids: pool.map((c) => c.id.slice(0, 8)),
+        srsMisses: Object.values(srs.byId).filter((p) => p.lastOutcome === "miss").length,
+      },
+      timestamp: Date.now(),
+    }),
+  }).catch(() => {});
+  // #endregion
   const words: Tile[] = pool.map((card) => ({
     id: `w-${card.id}`,
     cardId: card.id,
@@ -218,11 +248,12 @@ function playWin() {
 
 export function MatchSession({ cards }: { cards: PracticeCard[] }) {
   const { language, targetLanguage } = useLanguage();
-  const previousIds = useRef<string[]>([]);
   const cardsRef = useRef(cards);
   cardsRef.current = cards;
+  const roundWrongCardIds = useRef<Set<string>>(new Set());
+  const recordedRound = useRef(false);
   // Seed once — do NOT rebuild when PracticeModeEntry soft-refreshes cards (felt like a self-reload).
-  const initial = useMemo(() => buildRound(pickPool(cards)), []);
+  const initial = useMemo(() => buildRound(cards), []);
   const [words, setWords] = useState(initial.words);
   const [meanings, setMeanings] = useState(initial.meanings);
   const [total, setTotal] = useState(initial.total);
@@ -250,8 +281,9 @@ export function MatchSession({ cards }: { cards: PracticeCard[] }) {
   }
 
   function applyRound(round: ReturnType<typeof buildRound>) {
-    previousIds.current = round.ids;
     winPlayed.current = false;
+    recordedRound.current = false;
+    roundWrongCardIds.current = new Set();
     setWords(round.words);
     setMeanings(round.meanings);
     setTotal(round.total);
@@ -275,10 +307,40 @@ export function MatchSession({ cards }: { cards: PracticeCard[] }) {
       winPlayed.current = true;
       playWin();
     }
-  }, [done, total]);
+    if (done && total > 0 && !recordedRound.current) {
+      recordedRound.current = true;
+      const cardIds = new Set<string>();
+      for (const tile of words) cardIds.add(tile.cardId);
+      const results = [...cardIds].map((id) => ({
+        cardId: id,
+        success: !roundWrongCardIds.current.has(id),
+      }));
+      const state = recordMatchRoundResults(results);
+      bumpGamesActivity("match");
+      // #region agent log
+      void fetch("http://127.0.0.1:7576/ingest/03efb809-4d3e-49b8-8e4c-3d741a20de82", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Debug-Session-Id": "39e4ba" },
+        body: JSON.stringify({
+          sessionId: "39e4ba",
+          hypothesisId: "E",
+          location: "match-session.tsx:recordRound",
+          message: "MATCH round recorded",
+          data: {
+            runId: "post-fix",
+            turn: state.turn,
+            misses: results.filter((r) => !r.success).length,
+            cleans: results.filter((r) => r.success).length,
+          },
+          timestamp: Date.now(),
+        }),
+      }).catch(() => {});
+      // #endregion
+    }
+  }, [done, total, words]);
 
   function restart() {
-    applyRound(buildRound(pickPool(cardsRef.current, previousIds.current)));
+    applyRound(buildRound(cardsRef.current));
   }
 
   function pick(tile: Tile) {
@@ -317,12 +379,13 @@ export function MatchSession({ cards }: { cards: PracticeCard[] }) {
 
     const a = selected;
     const b = tile;
-    setLocked(true);
 
     if (a.cardId === b.cardId) {
       playCorrect();
       setMatchedIds([a.id, b.id]);
       setSelected(null);
+      // No board lock — next pair can be tapped while this one dissolves.
+      setMatchedCount((value) => value + 1);
       window.setTimeout(() => {
         setLeavingIds([a.id, b.id]);
         window.setTimeout(() => {
@@ -330,14 +393,15 @@ export function MatchSession({ cards }: { cards: PracticeCard[] }) {
           setClearedIds((ids) => [...ids, a.id, b.id]);
           setMatchedIds([]);
           setLeavingIds([]);
-          setMatchedCount((value) => value + 1);
-          setLocked(false);
         }, MATCH_FADE_MS);
       }, MATCH_HOLD_MS);
       return;
     }
 
+    setLocked(true);
     playWrong();
+    roundWrongCardIds.current.add(a.cardId);
+    roundWrongCardIds.current.add(b.cardId);
     setWrongIds([a.id, b.id]);
     window.setTimeout(() => {
       setWrongIds([]);
@@ -347,6 +411,14 @@ export function MatchSession({ cards }: { cards: PracticeCard[] }) {
   }
 
   if (!total) {
+    const hasEligible = cards.some((card) => isMatchBaseEligible(card));
+    const wait = typeof window !== "undefined" ? describeSoonestMatchWait() : null;
+    const restLabel =
+      wait?.kind === "turns"
+        ? tFill(language, "fillRestInTurns", { n: wait.n })
+        : wait?.kind === "time"
+          ? formatFillDuration(wait.ms)
+          : "…";
     return (
       <div className="space-y-5 text-center">
         <Link href="/games" className="flex items-center gap-2 text-left text-sm text-muted">
@@ -354,8 +426,20 @@ export function MatchSession({ cards }: { cards: PracticeCard[] }) {
         </Link>
         <div className="rounded-[16px] bg-white px-6 py-12 shadow-soft">
           <h1 className="text-2xl font-bold">MATCH</h1>
-          <p className="mt-3 text-sm text-muted">{t(language, "addWordsFirst")}</p>
-          <Link href="/cards/new" className="duo-btn mt-6">{t(language, "addWordCta")}</Link>
+          <p className="mt-3 text-sm text-muted">
+            {hasEligible
+              ? tFill(language, "matchWordsResting", { t: restLabel })
+              : t(language, "addWordsFirst")}
+          </p>
+          {hasEligible ? (
+            <button type="button" onClick={restart} className="duo-btn mt-6">
+              {t(language, "playAgain")}
+            </button>
+          ) : (
+            <Link href="/cards/new" className="duo-btn mt-6">
+              {t(language, "addWordCta")}
+            </Link>
+          )}
         </div>
       </div>
     );

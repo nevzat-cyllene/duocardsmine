@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useLanguage } from "@/components/language-provider";
 import { PracticeMode } from "@/components/practice-mode";
+import { prewarmLinkCluesFromCards } from "@/lib/link-clue-cache";
 import {
   readPracticeCache,
   readPracticeCacheSync,
@@ -29,19 +31,20 @@ function PracticeSkeleton() {
   );
 }
 
-/** Instant paint from cache (seeded on home/practice/games), then soft-refresh from API. */
+/** Instant paint from cache after mount (seeded on home/practice/games), then soft-refresh from API. */
 export function PracticeModeEntry({ mode }: { mode: string }) {
-  const [cards, setCards] = useState<PracticeCard[] | null>(() => {
-    return readPracticeCacheSync() || readPracticeCache();
-  });
-  const [settled, setSettled] = useState(() => Boolean(readPracticeCacheSync()?.length || readPracticeCache()?.length));
+  // Always null on SSR + first client paint — reading localStorage in useState() caused hydration mismatch.
+  const [cards, setCards] = useState<PracticeCard[] | null>(null);
+  const [settled, setSettled] = useState(false);
+  const { nativeLanguage, targetLanguage } = useLanguage();
 
   useEffect(() => {
-    if (!cards?.length) {
-      const stored = readPracticeCacheSync() || readPracticeCache();
-      if (stored?.length) {
-        setCards(stored);
-        setSettled(true);
+    const stored = readPracticeCacheSync() || readPracticeCache();
+    if (stored?.length) {
+      setCards(stored);
+      setSettled(true);
+      if (mode === "link") {
+        void prewarmLinkCluesFromCards(stored, targetLanguage || "en", nativeLanguage || "tr");
       }
     }
     let cancelled = false;
@@ -55,6 +58,9 @@ export function PracticeModeEntry({ mode }: { mode: string }) {
         writePracticeCache(next);
         // Only swap if empty → filled. Avoid remounting Match/Fill mid-round.
         setCards((prev) => (prev && prev.length > 0 ? prev : next));
+        if (mode === "link" && next.length) {
+          void prewarmLinkCluesFromCards(next, targetLanguage || "en", nativeLanguage || "tr");
+        }
       } catch {
         /* keep cache */
       } finally {
@@ -65,9 +71,8 @@ export function PracticeModeEntry({ mode }: { mode: string }) {
       cancelled = true;
       stopSpeech();
     };
-  }, []);
+  }, [mode, nativeLanguage, targetLanguage]);
 
-  // Cache hit → never show skeleton (paint Fill/Match immediately).
   if (cards?.length) {
     return <PracticeMode mode={mode} cards={cards} />;
   }

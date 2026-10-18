@@ -1,26 +1,29 @@
 /**
- * ORDER sentence scheduler — hybrid turn + time (same idea as FILL).
+ * ORDER sentence scheduler — miss revisit ladder + correct time floor.
  *
- * - Correct → long turn lag + Leitner time floor (don’t recycle the same set for days).
- * - Miss / Show answer → back in 7–10 turns.
- * - recentNorms ring blocks immediate re-picks when other sentences exist.
- * - Selection still prefers recently studied cards among eligible sentences.
+ * - Miss / Show answer → resurface at +1 / +4 / +8 / +16 / +32 sentences
+ *   (so the next round of 6 includes recent misses).
+ * - Correct on a miss ladder → consume due revisits, keep later ones.
+ * - Clean correct → Leitner time floor (don’t recycle for days).
+ * - recentNorms ring soft-blocks immediate re-picks when alternatives exist.
  */
 
 import { REVIEW_INTERVALS_SECONDS } from "@/lib/learning/srs";
 
-/** v3 — turn+time hybrid; resets stuck v1/v2 time-only cycles. */
-const KEY = "cyllene-order-srs-v3";
+/** v4 — miss revisit ladder (1/4/8/16/32); drops v3 3-minute miss lock. */
+const KEY = "cyllene-order-srs-v4";
 const LEGACY_KEYS = [
+  "cyllene-order-srs-v3",
   "cyllene-order-srs-v2",
   "cyllene-order-srs-v1",
   "cyllene-order-seen-v2",
   "cyllene-order-seen-v1",
 ];
 
-const MISS_LAG_MIN = 7;
-const MISS_LAG_MAX = 10;
 const RECENT_RING = 24;
+
+/** Sentence offsets after a miss (next, 4th, 8th, 16th, 32nd). */
+const MISS_REVISIT_OFFSETS = [1, 4, 8, 16, 32] as const;
 
 export type LinkSentenceProgress = {
   norm: string;
@@ -29,6 +32,8 @@ export type LinkSentenceProgress = {
   dueAt: number;
   lastAt: number;
   lastOutcome: "correct" | "miss";
+  /** Absolute session turns when a missed sentence should resurface. */
+  revisitTurns: number[];
 };
 
 export type LinkSrsState = {
@@ -46,16 +51,20 @@ function randInt(min: number, max: number) {
   return min + Math.floor(Math.random() * (max - min + 1));
 }
 
+function missRevisitTurns(fromTurn: number) {
+  // fromTurn = turn after the miss is recorded (first return = next sentence).
+  return MISS_REVISIT_OFFSETS.map((offset) => fromTurn + offset - 1);
+}
+
 function parseProgress(raw: unknown, fallbackNorm: string): LinkSentenceProgress | null {
   if (!raw || typeof raw !== "object") return null;
   const row = raw as Partial<LinkSentenceProgress> & { box?: number };
   const norm = String(row.norm || fallbackNorm || "").trim();
   if (!norm) return null;
-  // Migrate leftover Leitner `box` → strength if present.
-  const strength = Math.max(
-    0,
-    Number(row.strength) || Number(row.box) || 0,
-  );
+  const strength = Math.max(0, Number(row.strength) || Number(row.box) || 0);
+  const revisitTurns = Array.isArray(row.revisitTurns)
+    ? row.revisitTurns.map((n) => Math.max(0, Number(n) || 0)).filter((n) => n > 0)
+    : [];
   return {
     norm,
     strength,
@@ -63,6 +72,7 @@ function parseProgress(raw: unknown, fallbackNorm: string): LinkSentenceProgress
     dueAt: Math.max(0, Number(row.dueAt) || 0),
     lastAt: Math.max(0, Number(row.lastAt) || 0),
     lastOutcome: row.lastOutcome === "miss" ? "miss" : "correct",
+    revisitTurns,
   };
 }
 
@@ -117,7 +127,7 @@ export function writeLinkSrsState(state: LinkSrsState) {
 }
 
 export function correctTurnLag(strength: number) {
-  if (strength <= 1) return 18 + randInt(0, 6); // ~3+ rounds of 6
+  if (strength <= 1) return 18 + randInt(0, 6);
   if (strength === 2) return 36 + randInt(0, 10);
   return 60 + randInt(0, 18);
 }
@@ -128,19 +138,47 @@ export function correctTimeDueMs(strength: number, now = Date.now()) {
   return now + seconds * 1000;
 }
 
+/** @deprecated — miss uses revisit ladder now */
 export function missTurnLag() {
-  return randInt(MISS_LAG_MIN, MISS_LAG_MAX);
+  return MISS_REVISIT_OFFSETS[0];
 }
 
+export function isLinkMissDue(
+  progress: LinkSentenceProgress | null | undefined,
+  sessionTurn: number,
+) {
+  if (!progress || progress.lastOutcome !== "miss") return false;
+  const revisits = progress.revisitTurns || [];
+  if (revisits.length) return revisits.some((t) => t <= sessionTurn);
+  return sessionTurn >= progress.nextTurn;
+}
+
+/**
+ * Hard gate:
+ * - Miss ladder → due on revisit turns (no time lock — must land in next round).
+ * - Correct → Leitner time floor.
+ */
 export function isLinkSentenceEligible(
   progress: LinkSentenceProgress | null | undefined,
   sessionTurn: number,
   now = Date.now(),
 ) {
   if (!progress) return true;
-  if (sessionTurn < progress.nextTurn) return false;
+  if (progress.lastOutcome === "miss") {
+    return isLinkMissDue(progress, sessionTurn);
+  }
   if (now < progress.dueAt) return false;
   return true;
+}
+
+/** True when time-due / miss-due and inside soft turn preference. */
+export function isLinkSentenceTurnReady(
+  progress: LinkSentenceProgress | null | undefined,
+  sessionTurn: number,
+) {
+  if (!progress) return true;
+  if (progress.lastOutcome === "miss") return isLinkMissDue(progress, sessionTurn);
+  return sessionTurn >= progress.nextTurn;
 }
 
 /** @deprecated alias — prefer isLinkSentenceEligible */
@@ -159,7 +197,43 @@ export function recordLinkSentenceResult(norm: string, success: boolean, now = D
   const prev = state.byNorm[key];
   const turnAfter = state.turn + 1;
 
-  if (success) {
+  if (!success) {
+    const revisits = missRevisitTurns(turnAfter);
+    state.byNorm[key] = {
+      norm: key,
+      strength: 0,
+      nextTurn: revisits[0] ?? turnAfter,
+      dueAt: now,
+      lastAt: now,
+      lastOutcome: "miss",
+      revisitTurns: revisits,
+    };
+  } else if (prev?.lastOutcome === "miss" && (prev.revisitTurns?.length ?? 0) > 0) {
+    // Solved while still on miss ladder → consume due revisits, keep future ones.
+    const remaining = prev.revisitTurns.filter((t) => t > turnAfter);
+    if (remaining.length) {
+      state.byNorm[key] = {
+        norm: key,
+        strength: 0,
+        nextTurn: remaining[0]!,
+        dueAt: now,
+        lastAt: now,
+        lastOutcome: "miss",
+        revisitTurns: remaining,
+      };
+    } else {
+      const strength = 1;
+      state.byNorm[key] = {
+        norm: key,
+        strength,
+        nextTurn: turnAfter + correctTurnLag(strength),
+        dueAt: correctTimeDueMs(strength, now),
+        lastAt: now,
+        lastOutcome: "correct",
+        revisitTurns: [],
+      };
+    }
+  } else {
     const strength = (prev?.strength ?? 0) + 1;
     state.byNorm[key] = {
       norm: key,
@@ -168,15 +242,7 @@ export function recordLinkSentenceResult(norm: string, success: boolean, now = D
       dueAt: correctTimeDueMs(strength, now),
       lastAt: now,
       lastOutcome: "correct",
-    };
-  } else {
-    state.byNorm[key] = {
-      norm: key,
-      strength: 0,
-      nextTurn: turnAfter + missTurnLag(),
-      dueAt: now,
-      lastAt: now,
-      lastOutcome: "miss",
+      revisitTurns: [],
     };
   }
 
@@ -185,6 +251,31 @@ export function recordLinkSentenceResult(norm: string, success: boolean, now = D
   nextRecent.push(key);
   state.recentNorms = nextRecent.slice(-RECENT_RING);
   writeLinkSrsState(state);
+  // #region agent log
+  fetch("http://127.0.0.1:7576/ingest/03efb809-4d3e-49b8-8e4c-3d741a20de82", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Debug-Session-Id": "8b1ce6" },
+    body: JSON.stringify({
+      sessionId: "8b1ce6",
+      runId: "miss-ladder",
+      hypothesisId: "T",
+      location: "link-seen.ts:recordLinkSentenceResult",
+      message: "ORDER SRS recorded",
+      data: {
+        success,
+        normPreview: key.slice(0, 48),
+        turnBefore: turnAfter - 1,
+        turnAfter,
+        nextTurn: state.byNorm[key].nextTurn,
+        revisitTurns: state.byNorm[key].revisitTurns,
+        lastOutcome: state.byNorm[key].lastOutcome,
+        dueInMs: Math.max(0, state.byNorm[key].dueAt - now),
+        strength: state.byNorm[key].strength,
+      },
+      timestamp: Date.now(),
+    }),
+  }).catch(() => {});
+  // #endregion
   return state.byNorm[key];
 }
 
@@ -192,20 +283,34 @@ export function describeSoonestLinkWait(
   now = Date.now(),
 ): { kind: "turns"; n: number } | { kind: "time"; ms: number } | null {
   const state = readLinkSrsState();
-  let bestTurns: number | null = null;
+  let bestMissTurns: number | null = null;
+  for (const row of Object.values(state.byNorm)) {
+    if (row.lastOutcome !== "miss") continue;
+    const revisits = row.revisitTurns || [];
+    const next = revisits.length
+      ? Math.min(...revisits.filter((t) => t > state.turn), Number.POSITIVE_INFINITY)
+      : row.nextTurn;
+    if (!Number.isFinite(next)) continue;
+    const turnsLeft = next - state.turn;
+    if (turnsLeft > 0 && (bestMissTurns === null || turnsLeft < bestMissTurns)) {
+      bestMissTurns = turnsLeft;
+    }
+  }
+  if (bestMissTurns != null && bestMissTurns > 0) return { kind: "turns", n: bestMissTurns };
+
   let bestTime: number | null = null;
   for (const row of Object.values(state.byNorm)) {
-    const turnsLeft = row.nextTurn - state.turn;
-    if (turnsLeft > 0 && (bestTurns === null || turnsLeft < bestTurns)) bestTurns = turnsLeft;
+    if (row.lastOutcome === "miss") continue;
     const timeLeft = row.dueAt - now;
     if (timeLeft > 0 && (bestTime === null || timeLeft < bestTime)) bestTime = timeLeft;
   }
-  if (bestTurns != null && bestTurns > 0) {
-    if (bestTime == null || bestTurns * 20_000 < bestTime) {
-      return { kind: "turns", n: bestTurns };
-    }
-  }
   if (bestTime != null && bestTime > 0) return { kind: "time", ms: bestTime };
+
+  let bestTurns: number | null = null;
+  for (const row of Object.values(state.byNorm)) {
+    const turnsLeft = row.nextTurn - state.turn;
+    if (turnsLeft > 0 && (bestTurns === null || turnsLeft < bestTurns)) bestTurns = turnsLeft;
+  }
   if (bestTurns != null && bestTurns > 0) return { kind: "turns", n: bestTurns };
   return null;
 }

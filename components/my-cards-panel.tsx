@@ -86,6 +86,8 @@ export function MyCardsPanel({ initialCards, onCardsChange }: { initialCards: Ca
   const [cards, setCards] = useState(initialCards);
   const [menu, setMenu] = useState<string | null>(null);
   const [menuUp, setMenuUp] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<Card | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const listRef = useRef<HTMLDivElement>(null);
   const menuBtnRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
@@ -201,11 +203,27 @@ export function MyCardsPanel({ initialCards, onCardsChange }: { initialCards: Ca
     }
   }
 
-  async function remove(id: string) {
-    if (!window.confirm(t(language, "deleteConfirm"))) return;
-    const response = await fetch(`/api/cards/${id}`, { method: "DELETE" });
-    if (response.ok) commit(cards.filter((item) => item.id !== id));
+  function askRemove(card: Card) {
     setMenu(null);
+    setPendingDelete(card);
+  }
+
+  async function confirmRemove() {
+    const card = pendingDelete;
+    if (!card || deleting) return;
+    setDeleting(true);
+    const prev = cards;
+    // Optimistic remove — modal closes instantly; list updates like oil.
+    setPendingDelete(null);
+    commit(cards.filter((item) => item.id !== card.id));
+    try {
+      const response = await fetch(`/api/cards/${card.id}`, { method: "DELETE" });
+      if (!response.ok) commit(prev);
+    } catch {
+      commit(prev);
+    } finally {
+      setDeleting(false);
+    }
   }
 
   return (
@@ -329,13 +347,23 @@ export function MyCardsPanel({ initialCards, onCardsChange }: { initialCards: Ca
                       }`}
                       onClick={(event) => event.stopPropagation()}
                     >
-                      <Link href={`/cards/${card.id}/edit`} onClick={() => setMenu(null)} className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-[14px] text-[#333] hover:bg-background">
+                      <Link
+                        href={`/cards/${card.id}/edit`}
+                        prefetch
+                        onPointerDown={() => router.prefetch(`/cards/${card.id}/edit`)}
+                        onClick={() => setMenu(null)}
+                        className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-[14px] text-[#333] hover:bg-background"
+                      >
                         <Pencil size={16} /> {t(language, "edit")}
                       </Link>
                       <button type="button" onClick={() => reset(card.id)} className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-[14px] text-[#333] hover:bg-background">
                         <RotateCcw size={16} /> {t(language, "refresh")}
                       </button>
-                      <button type="button" onClick={() => remove(card.id)} className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-[14px] text-red-600 hover:bg-red-50">
+                      <button
+                        type="button"
+                        onClick={() => askRemove(card)}
+                        className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-[14px] text-red-600 hover:bg-red-50"
+                      >
                         <Trash2 size={16} /> {t(language, "delete")}
                       </button>
                     </div>
@@ -346,6 +374,58 @@ export function MyCardsPanel({ initialCards, onCardsChange }: { initialCards: Ca
           </div>
         </>
       )}
+
+      {pendingDelete ? (
+        <div
+          className="fixed inset-0 z-[80] flex items-end justify-center bg-black/40 px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-8 sm:items-center sm:pb-8"
+          role="presentation"
+          onClick={() => {
+            if (!deleting) setPendingDelete(null);
+          }}
+        >
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="delete-card-title"
+            aria-describedby="delete-card-body"
+            className="w-full max-w-[340px] overflow-hidden rounded-[20px] bg-white shadow-[0_20px_50px_rgba(15,23,42,0.22)]"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="px-5 pb-2 pt-5 text-center">
+              <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-[#FEE2E2] text-[#DC2626]">
+                <Trash2 size={22} strokeWidth={2} />
+              </div>
+              <h2 id="delete-card-title" className="text-[18px] font-bold text-[#0F172A]">
+                {t(language, "deleteConfirm")}
+              </h2>
+              <p className="mt-1 truncate text-[15px] font-semibold text-[#334155]">
+                {pendingDelete.target}
+              </p>
+              <p id="delete-card-body" className="mt-2 text-[13px] leading-5 text-[#64748B]">
+                {t(language, "deleteConfirmBody")}
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-2.5 px-4 pb-4 pt-3">
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setPendingDelete(null)}
+                className="flex h-12 items-center justify-center rounded-[14px] bg-[#F1F5F9] text-[15px] font-semibold text-[#334155] transition active:scale-[.98] disabled:opacity-50"
+              >
+                {t(language, "cancel")}
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => void confirmRemove()}
+                className="flex h-12 items-center justify-center rounded-[14px] bg-[#DC2626] text-[15px] font-semibold text-white shadow-[0_8px_18px_rgba(220,38,38,0.28)] transition active:scale-[.98] disabled:opacity-50"
+              >
+                {t(language, "delete")}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </section>
   );
 }

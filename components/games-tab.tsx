@@ -6,6 +6,13 @@ import { useRouter } from "next/navigation";
 import { ListOrdered, Shuffle, Type } from "lucide-react";
 import { useLanguage } from "@/components/language-provider";
 import { readFillStats, type FillStats } from "@/lib/fill-stats";
+import {
+  gamesActivityTotal,
+  readGamesLifetimeCounts,
+  readGamesWeekCounts,
+  type GamesActivityCounts,
+} from "@/lib/games-activity";
+import { prewarmLinkCluesFromCards } from "@/lib/link-clue-cache";
 import { readLinkStats, type LinkStats } from "@/lib/link-stats";
 import {
   readPracticeCache,
@@ -27,31 +34,77 @@ const modes: Array<{
   { title: "ORDER", href: "/games/link", blurbKey: "practiceLink", icon: ListOrdered },
 ];
 
-function warmPracticeCards() {
-  if (readPracticeCacheSync()?.length || readPracticeCache()?.length) return;
+function warmPracticeCards(
+  fromLang: string,
+  toLang: string,
+  onCards?: (cards: PracticeCard[]) => void,
+) {
+  const cached = readPracticeCacheSync() || readPracticeCache();
+  if (cached?.length) {
+    onCards?.(cached);
+    return;
+  }
   void fetch("/api/practice/cards", { cache: "no-store" })
     .then(async (response) => {
       if (!response.ok) return;
       const data = (await response.json()) as { cards?: PracticeCard[] };
-      if (data.cards?.length) writePracticeCache(data.cards);
+      if (data.cards?.length) {
+        writePracticeCache(data.cards);
+        onCards?.(data.cards);
+        void prewarmLinkCluesFromCards(data.cards, fromLang, toLang);
+      }
     })
     .catch(() => undefined);
 }
 
+function starsLine(stars: number) {
+  const n = Math.max(0, Math.min(3, stars));
+  return `${"★".repeat(n)}${"☆".repeat(3 - n)}`;
+}
+
 export function GamesTab() {
-  const { language } = useLanguage();
+  const { language, nativeLanguage, targetLanguage } = useLanguage();
   const router = useRouter();
   const [fillStats, setFillStats] = useState<FillStats | null>(null);
   const [linkStats, setLinkStats] = useState<LinkStats | null>(null);
+  const [week, setWeek] = useState<GamesActivityCounts | null>(null);
+  const [lifetime, setLifetime] = useState<GamesActivityCounts | null>(null);
 
   useEffect(() => {
+    const study = targetLanguage || "en";
+    const native = nativeLanguage || "tr";
     router.prefetch("/games/match");
     router.prefetch("/games/fill");
     router.prefetch("/games/link");
-    warmPracticeCards();
+    warmPracticeCards(study, native, (cards) => {
+      void prewarmLinkCluesFromCards(cards, study, native);
+    });
     setFillStats(readFillStats());
     setLinkStats(readLinkStats());
-  }, [router]);
+    setWeek(readGamesWeekCounts());
+    setLifetime(readGamesLifetimeCounts());
+  }, [router, nativeLanguage, targetLanguage]);
+
+  const weekCounts = week ?? { match: 0, fill: 0, link: 0 };
+  const showBoard =
+    gamesActivityTotal(weekCounts) > 0 ||
+    (lifetime != null && gamesActivityTotal(lifetime) > 0) ||
+    (fillStats != null && fillStats.roundsPlayed > 0) ||
+    (linkStats != null && linkStats.roundsPlayed > 0);
+
+  const rows: Array<{ label: string; count: number }> = [
+    { label: "MATCH", count: weekCounts.match },
+    { label: "FILL", count: weekCounts.fill },
+    { label: "ORDER", count: weekCounts.link },
+  ];
+
+  const bestBits: string[] = [];
+  if (fillStats && fillStats.bestScore > 0) {
+    bestBits.push(`FILL ${fillStats.bestScore} ${starsLine(fillStats.bestStars)}`);
+  }
+  if (linkStats && linkStats.bestScore > 0) {
+    bestBits.push(`ORDER ${linkStats.bestScore} ${starsLine(linkStats.bestStars)}`);
+  }
 
   return (
     <div className="space-y-3">
@@ -78,49 +131,27 @@ export function GamesTab() {
         ))}
       </div>
 
-      {fillStats && fillStats.roundsPlayed > 0 ? (
+      {showBoard ? (
         <div className="rounded-[16px] bg-white px-4 py-3.5 shadow-soft">
           <p className="text-[12px] font-semibold uppercase tracking-wide text-[#94A3B8]">
-            FILL · {t(language, "fillPersonalBoard")}
+            {t(language, "gamesWeekActivity")}
           </p>
-          <div className="mt-2 flex items-end justify-between gap-3">
-            <div>
-              <p className="text-[11px] text-[#94A3B8]">{t(language, "fillBest")}</p>
-              <p className="text-[22px] font-bold text-[#0F172A]">{fillStats.bestScore}</p>
-            </div>
-            <div className="text-right">
-              <p className="text-[20px] leading-none text-[#F59E0B]" aria-hidden>
-                {"★".repeat(fillStats.bestStars)}
-                {"☆".repeat(Math.max(0, 3 - fillStats.bestStars))}
-              </p>
-              <p className="mt-1 text-[12px] text-[#64748B]">
-                {fillStats.roundsPlayed} {t(language, "fillRounds").toLowerCase()}
-              </p>
-            </div>
+          <div className="mt-2 grid grid-cols-3 gap-2">
+            {rows.map(({ label, count }) => (
+              <div key={label} className="min-w-0 text-center">
+                <p className="text-[11px] font-bold uppercase tracking-wide text-[#64748B]">{label}</p>
+                <p className="mt-0.5 text-[22px] font-bold tabular-nums text-[#0F172A]">{count}</p>
+                <p className="text-[11px] text-[#94A3B8]">{t(language, "fillRounds").toLowerCase()}</p>
+              </div>
+            ))}
           </div>
-        </div>
-      ) : null}
-
-      {linkStats && linkStats.roundsPlayed > 0 ? (
-        <div className="rounded-[16px] bg-white px-4 py-3.5 shadow-soft">
-          <p className="text-[12px] font-semibold uppercase tracking-wide text-[#94A3B8]">
-            ORDER · {t(language, "linkPersonalBoard")}
-          </p>
-          <div className="mt-2 flex items-end justify-between gap-3">
-            <div>
-              <p className="text-[11px] text-[#94A3B8]">{t(language, "fillBest")}</p>
-              <p className="text-[22px] font-bold text-[#0F172A]">{linkStats.bestScore}</p>
-            </div>
-            <div className="text-right">
-              <p className="text-[20px] leading-none text-[#F59E0B]" aria-hidden>
-                {"★".repeat(linkStats.bestStars)}
-                {"☆".repeat(Math.max(0, 3 - linkStats.bestStars))}
-              </p>
-              <p className="mt-1 text-[12px] text-[#64748B]">
-                {linkStats.roundsPlayed} {t(language, "fillRounds").toLowerCase()}
-              </p>
-            </div>
-          </div>
+          {bestBits.length > 0 ? (
+            <p className="mt-3 border-t border-[#F1F5F9] pt-2.5 text-[12px] leading-5 text-[#64748B]">
+              <span className="font-semibold text-[#94A3B8]">{t(language, "gamesBestLine")}</span>
+              {" · "}
+              {bestBits.join(" · ")}
+            </p>
+          ) : null}
         </div>
       ) : null}
     </div>

@@ -1,3 +1,5 @@
+import { bumpGamesActivity } from "@/lib/games-activity";
+
 /** Local ORDER evaluation — accuracy & sentence quality (not an arcade scoreboard). */
 
 export type LinkSentenceOutcome = "clean" | "assisted" | "revealed";
@@ -181,6 +183,7 @@ export function recordLinkRound(input: {
   } catch {
     /* ignore */
   }
+  bumpGamesActivity("link", result.at);
   return result;
 }
 

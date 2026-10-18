@@ -1,3 +1,5 @@
+import { bumpGamesActivity } from "@/lib/games-activity";
+
 /** Local Fill scoreboard — personal best only (no DB / leaderboard). */
 
 export type FillRoundResult = {
@@ -96,6 +98,7 @@ export function recordFillRound(input: {
   } catch {
     /* ignore */
   }
+  bumpGamesActivity("fill", result.at);
   return result;
 }
 

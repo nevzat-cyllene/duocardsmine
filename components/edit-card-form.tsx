@@ -66,7 +66,7 @@ export function EditCardForm({ card }: { card: Card }) {
     meaningHint,
   );
 
-  async function enrichTarget(options: { fillTranslation: boolean }) {
+  async function enrichTarget(options: { fillTranslation: boolean; forExamples?: boolean }) {
     const value = form.target.trim();
     if (value.length < 2 || enrichInFlight.current) return;
     enrichInFlight.current = true;
@@ -89,10 +89,16 @@ export function EditCardForm({ card }: { card: Card }) {
         }));
       }
       setLookingUp(false);
-      setExamplesLoading(instant.examples.length === 0);
+      // Cache already has examples — no network spinner for chips.
+      setExamplesLoading(Boolean(options.forExamples) && instant.examples.length === 0);
+      if (options.forExamples && instant.examples.length >= 3) {
+        enrichInFlight.current = false;
+        setExamplesLoading(false);
+        return;
+      }
     } else {
       setLookingUp(Boolean(options.fillTranslation));
-      setExamplesLoading(true);
+      setExamplesLoading(Boolean(options.forExamples) || !options.fillTranslation);
     }
     setError("");
     try {
@@ -105,7 +111,6 @@ export function EditCardForm({ card }: { card: Card }) {
           })
             .then((res) => res.json() as Promise<TranslatePayload>)
             .then((data) => {
-              // Gloss lands first — spinner drops before enrich finishes.
               if (data?.translation) {
                 setForm((current) => ({
                   ...current,
@@ -143,10 +148,9 @@ export function EditCardForm({ card }: { card: Card }) {
             ? enrichData.translation || gloss || current.translation
             : current.translation || enrichData.translation || gloss || "",
           definition: enrichData.definition || current.definition,
-          // The usage example is never auto-filled — only a tapped chip or typing changes it.
         }));
       } else if (enrichRes.status === 429 || enrichData?.code === "ENRICH_BUSY") {
-        if (!hadInstant) setError(t(language, "examplesRetry"));
+        if (!hadInstant && options.forExamples) setError(t(language, "examplesRetry"));
         if (options.fillTranslation && gloss) {
           setForm((current) => ({ ...current, translation: current.translation || gloss }));
         }
@@ -154,7 +158,7 @@ export function EditCardForm({ card }: { card: Card }) {
         setForm((current) => ({ ...current, translation: current.translation || gloss }));
       }
     } catch {
-      if (!hadInstant) setError(t(language, "examplesRetry"));
+      if (!hadInstant && options.forExamples) setError(t(language, "examplesRetry"));
     } finally {
       enrichInFlight.current = false;
       setLookingUp(false);
@@ -166,9 +170,27 @@ export function EditCardForm({ card }: { card: Card }) {
     void enrichTarget({ fillTranslation: true });
   }
 
-  // Warm examples as soon as edit opens — cache paints first, network upgrades quietly.
+  function requestExampleSuggestions() {
+    void enrichTarget({ fillTranslation: false, forExamples: true });
+  }
+
+  function handleExampleChange(value: string) {
+    const wasFilled = form.example.trim().length > 0;
+    const nowEmpty = value.trim().length === 0;
+    setForm((current) => ({
+      ...current,
+      example: value,
+      example_translation: nowEmpty ? "" : current.example_translation,
+    }));
+    // Only fetch the 3 chips after the user clears the saved example (X or full delete).
+    if (wasFilled && nowEmpty) {
+      requestExampleSuggestions();
+    }
+  }
+
+  // Paint from local dict cache only — never stampede /api/ai/card-enrich on edit open.
   useEffect(() => {
-    const value = (form.target || card.target).trim();
+    const value = (card.target || "").trim();
     if (value.length < 2) return;
     const native = nativeLanguage || "tr";
     const study = targetLanguage || "en";
@@ -176,22 +198,16 @@ export function EditCardForm({ card }: { card: Card }) {
     if (cached && isUsableDictionary(cached)) {
       setEnriched(normalizeEnrichedWord(cached, value));
     }
-    void enrichTarget({ fillTranslation: false });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [card.id]);
-
-  function onExampleFocus() {
-    const fromAi = enriched?.examples?.filter((item) => item.english).length || 0;
-    if (fromAi >= 3 || enrichInFlight.current) return;
-    void enrichTarget({ fillTranslation: false });
-  }
+  }, [card.id, card.target, nativeLanguage, targetLanguage]);
 
   const usage = useMemo(() => splitUsage(card.usage_note), [card.usage_note]);
   const chips = useMemo(() => {
+    // While a saved example is still on the card, hide suggestion chips (no search UI).
+    if (form.example.trim()) return [];
     const fromAi = enriched?.examples?.map((item) => item.english).filter(Boolean) || [];
     if (fromAi.length) return fromAi.slice(0, 3);
     return [];
-  }, [enriched]);
+  }, [enriched, form.example]);
 
   function chooseExample(english: string) {
     const match = enriched?.examples?.find((item) => item.english === english);
@@ -219,7 +235,6 @@ export function EditCardForm({ card }: { card: Card }) {
       imageUrl = await resolveCardImage(target, enriched?.imageScene || undefined, imageMeaning || enriched?.definition);
       if (imageUrl === GENERIC_CARD_IMAGE) imageUrl = null;
     }
-    // Persist whatever illustration the editor is showing (new AI art / refreshed scene).
     if (isRealImage(previewImage)) imageUrl = previewImage;
     const payload = {
       ...form,
@@ -237,7 +252,6 @@ export function EditCardForm({ card }: { card: Card }) {
       setSaving(false);
       return;
     }
-    // Keep-alive /learn still holds the old card in memory — patch it before going back.
     notifyCardUpdated({
       id: card.id,
       target: payload.target.trim(),
@@ -252,8 +266,6 @@ export function EditCardForm({ card }: { card: Card }) {
         ? [enriched.usageNote, enriched.usageNoteTurkish].filter(Boolean).join("\n") || null
         : undefined,
     });
-    // `/cards/[id]` is the INFO chat — never send users there after edit.
-    // Return to the previous screen (learn card / library) where they tapped edit.
     if (typeof window !== "undefined" && window.history.length > 1) {
       router.back();
       router.refresh();
@@ -275,9 +287,8 @@ export function EditCardForm({ card }: { card: Card }) {
       example={form.example}
       onTargetChange={(value) => setForm((current) => ({ ...current, target: value }))}
       onTranslationChange={(value) => setForm((current) => ({ ...current, translation: value }))}
-      onExampleChange={(value) => setForm((current) => ({ ...current, example: value }))}
-      onExampleFocus={onExampleFocus}
-      examplesLoading={examplesLoading}
+      onExampleChange={handleExampleChange}
+      examplesLoading={examplesLoading && !form.example.trim()}
       onLookupTarget={() => void lookup()}
       onLookupNative={() => void lookup()}
       lookingUp={lookingUp}

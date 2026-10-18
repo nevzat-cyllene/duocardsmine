@@ -1,6 +1,6 @@
 /* Stamped at build — bytes change every deploy. */
-/* build:local-1792120390866 */
-const BUILD_ID = "local-1792120390866";
+/* build:local-1792224866376 */
+const BUILD_ID = "local-1792224866376";
 const CACHE_NAME = "cyllenecards-shell-" + BUILD_ID;
 
 const PRECACHE = [
