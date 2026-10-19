@@ -23,6 +23,7 @@ import { t } from "@/lib/i18n";
 import { appLanguageLabel } from "@/lib/language-labels";
 import { normalizeEnrichedWord, type EnrichedWord } from "@/lib/ai/schemas";
 import type { AppLanguage } from "@/components/language-provider";
+import { fetchCardEnrich } from "@/lib/card-enrich-client";
 import { isUnsafeLearnerText, sanitizeCardTextFields, sanitizeExamplePair } from "@/lib/example-safety";
 import { readLearnCache, writeLearnCache } from "@/lib/learn-cache";
 import type { LearnCard } from "@/lib/learn-types";
@@ -220,38 +221,27 @@ export function NewCardForm() {
         });
     }, hadInstant ? 0 : 60);
 
-    // Slow path: examples — wait for typing pause so partial words don't burn Groq quota.
+    // Slow path: examples — pause typing, then silent retries (never flash Groq/red errors).
     const enrichTimer = window.setTimeout(async () => {
       if (enrichRequestId !== enrichId.current) return;
-      setError((prev) => (hadInstant ? prev : ""));
+      setError("");
       const studySpeech = appLangToSpeechLang(study, readLearnOptions().accent);
       try {
-        const response = await fetch("/api/ai/card-enrich", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            target: value,
-            nativeLanguage: native,
-            targetLanguage: study,
-          }),
-          signal: enrichAbort.signal,
-        });
-        const data = await response.json();
-        if (enrichRequestId !== enrichId.current) return;
-        if (!response.ok) {
-          if (response.status === 429 || data?.code === "ENRICH_BUSY") {
-            if (!hadInstant) setError(t(language, "examplesRetry"));
-            return;
-          }
-          throw new Error(data.error || "Enrich failed");
+        const result = await fetchCardEnrich(
+          { target: value, nativeLanguage: native, targetLanguage: study },
+          { signal: enrichAbort.signal, attempts: 3 },
+        );
+        if (enrichRequestId !== enrichId.current || enrichAbort.signal.aborted) return;
+        if (!result.ok) {
+          // Keep UI calm — shimmer already stopped; user can tap translate if needed.
+          return;
         }
+        const data = result.data;
         setEnriched(data);
         writeClientDict(value, native, study, data);
         applyGloss(data.translation, "enrich");
         const exampleCount = Array.isArray(data.examples) ? data.examples.length : 0;
-        if (exampleCount === 0) {
-          if (!hadInstant) setError(t(language, "examplesRetry"));
-        } else {
+        if (exampleCount > 0) {
           setError("");
           void prefetchSpeech(value, { lang: studySpeech });
           const lines = data.examples
@@ -262,13 +252,10 @@ export function NewCardForm() {
         }
       } catch {
         if (enrichAbort.signal.aborted) return;
-        if (enrichRequestId === enrichId.current && !hadInstant) {
-          setError(t(language, "examplesRetry"));
-        }
       } finally {
         if (enrichRequestId === enrichId.current) setExamplesLoading(false);
       }
-    }, hadInstant ? 0 : 420);
+    }, hadInstant ? 0 : 380);
 
     return () => {
       window.clearTimeout(glossTimer);
@@ -319,34 +306,21 @@ export function NewCardForm() {
         })
         .catch(() => undefined);
 
-      const enrichPromise = fetch("/api/ai/card-enrich", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          target: value,
-          nativeLanguage: native,
-          targetLanguage: study,
-        }),
-      }).then(async (enrichRes) => {
-        const enrichData = await enrichRes.json();
+      const enrichPromise = fetchCardEnrich(
+        { target: value, nativeLanguage: native, targetLanguage: study },
+        { attempts: 3 },
+      ).then((result) => {
         if (enrichRequestId !== enrichId.current) return;
-        if (enrichRes.ok) {
-          setEnriched(enrichData);
-          writeClientDict(value, native, study, enrichData);
-          applyGloss(enrichData.translation, "enrich");
-          if (!Array.isArray(enrichData.examples) || enrichData.examples.length === 0) {
-            setError(t(language, "examplesMissing"));
-          } else {
-            setError("");
-          }
-        } else {
-          setError(enrichData.error || t(language, "examplesFailed"));
-        }
+        if (!result.ok) return;
+        setEnriched(result.data);
+        writeClientDict(value, native, study, result.data);
+        applyGloss(result.data.translation, "enrich");
+        setError("");
       });
 
       await Promise.all([translatePromise, enrichPromise]);
     } catch {
-      if (enrichRequestId === enrichId.current) setError(t(language, "examplesFailed"));
+      /* silent — no red Groq banners */
     } finally {
       if (translateRequestId === translateId.current) setLookingUp(false);
       if (enrichRequestId === enrichId.current) setExamplesLoading(false);

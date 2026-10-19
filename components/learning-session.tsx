@@ -61,6 +61,7 @@ import {
 } from "@/lib/pronunciation";
 import { DAILY_FIRE_GOAL, type StreakStats } from "@/lib/streak";
 import { enrichFromLearnCard, writeClientDict } from "@/lib/card-dictionary";
+import { fetchCardEnrich } from "@/lib/card-enrich-client";
 import { clearLearnCache, updateLearnCacheQueue } from "@/lib/learn-cache";
 import { requeueAgainCard } from "@/lib/learn-queue";
 import type { LearnCard } from "@/lib/learn-types";
@@ -559,21 +560,19 @@ export function LearningSession({
 
     void (async () => {
       try {
-        const response = await fetch("/api/ai/card-enrich", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
+        const result = await fetchCardEnrich(
+          {
             target,
             nativeLanguage: nativeLanguage || "tr",
             targetLanguage: targetLanguage || "en",
-          }),
-        });
-        const data = await response.json();
+          },
+          { attempts: 3 },
+        );
         if (cancelled) return;
         // Mark attempted either way so a failing language pair can't stall /learn.
         fetchedDict.current.add(target);
-        if (response.ok) {
-          setDictByTarget((current) => ({ ...current, [target]: data }));
+        if (result.ok) {
+          setDictByTarget((current) => ({ ...current, [target]: result.data }));
         }
       } catch {
         fetchedDict.current.add(target);

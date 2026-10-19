@@ -11,6 +11,7 @@ import { notifyCardUpdated } from "@/lib/learn-cache";
 import { t } from "@/lib/i18n";
 import { appLanguageLabel } from "@/lib/language-labels";
 import { normalizeEnrichedWord, type EnrichedWord } from "@/lib/ai/schemas";
+import { fetchCardEnrich } from "@/lib/card-enrich-client";
 
 type Card = {
   id: string;
@@ -123,23 +124,15 @@ export function EditCardForm({ card }: { card: Card }) {
             .catch(() => null)
         : Promise.resolve(null);
 
-      const enrichPromise = fetch("/api/ai/card-enrich", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          target: value,
-          nativeLanguage: native,
-          targetLanguage: study,
-        }),
-      }).then(async (enrichRes) => {
-        const enrichData = await enrichRes.json();
-        return { enrichRes, enrichData };
-      });
+      const enrichPromise = fetchCardEnrich(
+        { target: value, nativeLanguage: native, targetLanguage: study },
+        { attempts: 3 },
+      );
 
       const [translateData, enrichResult] = await Promise.all([translatePromise, enrichPromise]);
-      const { enrichRes, enrichData } = enrichResult;
       const gloss = translateData?.translation || "";
-      if (enrichRes.ok) {
+      if (enrichResult.ok) {
+        const enrichData = enrichResult.data;
         setEnriched(enrichData);
         writeClientDict(value, native, study, enrichData);
         setForm((current) => ({
@@ -149,16 +142,13 @@ export function EditCardForm({ card }: { card: Card }) {
             : current.translation || enrichData.translation || gloss || "",
           definition: enrichData.definition || current.definition,
         }));
-      } else if (enrichRes.status === 429 || enrichData?.code === "ENRICH_BUSY") {
-        if (!hadInstant && options.forExamples) setError(t(language, "examplesRetry"));
-        if (options.fillTranslation && gloss) {
-          setForm((current) => ({ ...current, translation: current.translation || gloss }));
-        }
+        setError("");
       } else if (options.fillTranslation && gloss) {
         setForm((current) => ({ ...current, translation: current.translation || gloss }));
       }
+      // Busy / failed enrich: stay quiet — chips shimmer already stopped; no red Groq banner.
     } catch {
-      if (!hadInstant && options.forExamples) setError(t(language, "examplesRetry"));
+      /* silent */
     } finally {
       enrichInFlight.current = false;
       setLookingUp(false);

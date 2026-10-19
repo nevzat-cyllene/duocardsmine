@@ -656,7 +656,7 @@ export async function POST(request: Request) {
     if (busy) {
       return NextResponse.json(
         {
-          error: "Örnekler şu an yoğun — bir saniye sonra tekrar dene.",
+          error: "Örnekler hazırlanıyor…",
           code: "ENRICH_BUSY",
           examples: [],
           translation: "",
@@ -664,8 +664,9 @@ export async function POST(request: Request) {
         { status: 429 },
       );
     }
+    // Never expose provider/config jargon to learners — client retries silently.
     return NextResponse.json(
-      { error: "AI kelime açıklamasını oluşturamadı. Groq ayarlarını ve bağlantıyı kontrol et." },
+      { error: "Örnekler şu an hazır değil.", code: "ENRICH_FAILED", examples: [], translation: "" },
       { status: 502 },
     );
   }

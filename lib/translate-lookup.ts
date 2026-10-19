@@ -11,6 +11,12 @@ function isQuotaMessage(text: string) {
   );
 }
 
+/** Multi-word / sentence → need idiomatic AI, not MyMemory calques. */
+export function isTranslatePhrase(text: string) {
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  return words.length >= 2;
+}
+
 /** MyMemory uses inconsistent Kurdish codes — try several pairs. */
 function langPairs(from: string, to: string): string[] {
   const pairs = new Set<string>();
@@ -26,6 +32,18 @@ function langPairs(from: string, to: string): string[] {
     add(from, "kmr");
   }
   return [...pairs];
+}
+
+/** Reject obvious machine mush so we fall through to Groq. */
+function isUsableMachineGloss(source: string, translation: string) {
+  const src = source.trim();
+  const out = translation.trim();
+  if (!out || isQuotaMessage(out)) return false;
+  if (out.toLocaleLowerCase("tr-TR") === src.toLocaleLowerCase("tr-TR")) return false;
+  // MyMemory often echoes "INVALID" / HTML / URLs
+  if (/<|\bhttps?:\/\//i.test(out)) return false;
+  if (/^(INVALID|ERROR|PLEASE SELECT)/i.test(out)) return false;
+  return out.length >= 1;
 }
 
 async function translateWithMyMemory(text: string, from: string, to: string, email?: string | null) {
@@ -44,25 +62,48 @@ async function translateWithMyMemory(text: string, from: string, to: string, ema
     if (isQuotaMessage(translation)) {
       return { ok: false as const, code: "QUOTA" as const, translation: "" };
     }
-    if (translation && translation.toLocaleLowerCase("tr-TR") !== text.toLocaleLowerCase("tr-TR")) {
+    if (isUsableMachineGloss(text, translation)) {
       return { ok: true as const, translation };
     }
   }
   return { ok: false as const, code: "EMPTY" as const, translation: "" };
 }
 
-async function translateWithGroq(text: string, from: string, to: string) {
+async function translateWithGroq(
+  text: string,
+  from: string,
+  to: string,
+  mode: "gloss" | "natural",
+) {
   const fromName = appLanguageEnglishName(from as AppLanguageCode);
   const toName = appLanguageEnglishName(to as AppLanguageCode);
-  const result = await groqJson<{ translation: string }>(
-    `You are a precise bilingual dictionary translator. Translate from ${fromName} (${from}) to ${toName} (${to}). Return ONLY JSON {"translation":"..."} with a short natural gloss (1-4 words for single words). No notes.`,
-    text,
-    { timeoutMs: 12_000, maxAttempts: 2, temperature: 0.05 },
-  );
+  const system =
+    mode === "natural"
+      ? `You are a professional translator for a language-learning app (like Duolingo quality).
+Translate from ${fromName} (${from}) to ${toName} (${to}).
+Return ONLY JSON {"translation":"..."}.
+
+Hard rules:
+- Natural, idiomatic ${toName} a fluent native speaker would actually say
+- NEVER translate word-for-word (no calques). Translate meaning and tone.
+- Idioms/expressions → sense, not literal words
+  (e.g. EN "retain your wonder" → TR "merakını / hayranlığını koru" style — NOT "şaşkınlığını koru")
+- Keep register: poetic stays warm; casual stays casual
+- No quotes, no alternatives, no notes, no pronunciation`
+      : `You are a precise bilingual dictionary for learners.
+Translate from ${fromName} (${from}) to ${toName} (${to}).
+Return ONLY JSON {"translation":"..."}.
+Short natural gloss (1–5 words for a headword). No notes, no lists.`;
+
+  const result = await groqJson<{ translation: string }>(system, text, {
+    timeoutMs: mode === "natural" ? 14_000 : 12_000,
+    maxAttempts: 2,
+    temperature: mode === "natural" ? 0.2 : 0.05,
+  });
   const translation = String(result.translation || "").trim();
   if (!translation || isQuotaMessage(translation)) return "";
   if (translation.toLocaleLowerCase("tr-TR") === text.toLocaleLowerCase("tr-TR")) return "";
-  return translation;
+  return translation.replace(/^["'«»]|["'«»]$/g, "").trim();
 }
 
 export type TranslateLookupResult = {
@@ -72,8 +113,9 @@ export type TranslateLookupResult = {
 };
 
 /**
- * Best-effort gloss for card enrich / translate API.
- * Kurdish (ku) always tries Groq when MyMemory misses — MyMemory often lacks ku|tr.
+ * Learner-quality lookup:
+ * - Phrases/sentences → Groq idiomatic first (MyMemory is calque junk)
+ * - Single words → MyMemory fast, Groq if miss/quota/junk
  */
 export async function lookupTranslation(
   text: string,
@@ -87,23 +129,49 @@ export async function lookupTranslation(
   const fromLang = from || "en";
   const toLang = to || "tr";
   const allowGroq = options?.allowGroq !== false && Boolean(process.env.GROQ_API_KEY);
+  const phrase = isTranslatePhrase(trimmed);
 
+  // Phrases: Groq first — this is the quality path for ORDER clues + example lines.
+  if (phrase && allowGroq) {
+    try {
+      const natural = await translateWithGroq(trimmed, fromLang, toLang, "natural");
+      if (natural) return { translation: natural, via: "groq" };
+    } catch (error) {
+      console.error("groq phrase translate", error);
+    }
+    const fallback = await translateWithMyMemory(trimmed, fromLang, toLang, options?.email);
+    if (fallback.ok) return { translation: fallback.translation, via: "mymemory" };
+    if (fallback.code === "QUOTA") return { translation: "", code: "QUOTA" };
+    return { translation: "", code: "EMPTY" };
+  }
+
+  // Headwords: cheap MyMemory, then Groq polish/fallback.
   const primary = await translateWithMyMemory(trimmed, fromLang, toLang, options?.email);
-  if (primary.ok) return { translation: primary.translation, via: "mymemory" };
+  if (primary.ok && !allowGroq) {
+    return { translation: primary.translation, via: "mymemory" };
+  }
 
-  // Groq when MyMemory misses (EMPTY) or is rate-limited — KU especially, but any pair.
   const needsGroq =
     allowGroq
-    && (fromLang === "ku" || toLang === "ku" || primary.code === "QUOTA" || primary.code === "EMPTY");
-  if (needsGroq) {
+    && (
+      fromLang === "ku"
+      || toLang === "ku"
+      || !primary.ok
+      || primary.code === "QUOTA"
+      || primary.code === "EMPTY"
+    );
+
+  if (needsGroq || (allowGroq && primary.ok && phrase)) {
     try {
-      const fallback = await translateWithGroq(trimmed, fromLang, toLang);
-      if (fallback) return { translation: fallback, via: "groq" };
+      const mode = phrase ? "natural" : "gloss";
+      const groqOut = await translateWithGroq(trimmed, fromLang, toLang, mode);
+      if (groqOut) return { translation: groqOut, via: "groq" };
     } catch (error) {
       console.error("groq translate lookup", error);
     }
   }
 
+  if (primary.ok) return { translation: primary.translation, via: "mymemory" };
   if (primary.code === "QUOTA") return { translation: "", code: "QUOTA" };
   return { translation: "", code: "EMPTY" };
 }
