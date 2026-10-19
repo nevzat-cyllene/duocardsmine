@@ -42,7 +42,13 @@ const BOOT_GUARD_SCRIPT = `(function(){try{window.__cylleneAppAlive=false;functi
 
 /** Capture BIP before React — required for Profile → Install prompt(). */
 const BIP_CAPTURE_SCRIPT =
-  `window.__cylleneBip=null;window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();window.__cylleneBip=e;});`;
+  `window.__cylleneBip=null;window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();window.__cylleneBip=e;try{window.dispatchEvent(new Event("cyllene-bip"))}catch(err){}});`;
+
+/**
+ * Register the SW immediately (not after React). Chrome only exposes Install
+ * after a navigation that is already controlled — one soft reload after first claim.
+ */
+const EARLY_SW_SCRIPT = `(function(){try{if(!("serviceWorker" in navigator))return;if(window.matchMedia("(display-mode: standalone)").matches)return;var BUILD=${JSON.stringify(CLIENT_BUILD)};var KEY="pwa-install-ready-reload:"+BUILD;if(sessionStorage.getItem(KEY)==="1")return;var had=!!navigator.serviceWorker.controller;navigator.serviceWorker.register("/pwa-sw.js",{scope:"/",updateViaCache:"none"}).catch(function(){});function mark(){try{sessionStorage.setItem(KEY,"1")}catch(e){}}function reloadOnce(){if(sessionStorage.getItem(KEY)==="1")return;if(window.__cylleneBip){mark();return}mark();try{location.reload()}catch(e){}}function afterClaim(){var t0=Date.now();(function wait(){if(window.__cylleneBip){mark();return}if(!navigator.serviceWorker.controller){if(Date.now()-t0<8000)setTimeout(wait,120);return}var alive=!!window.__cylleneAppAlive;var ready=alive||Date.now()-t0>2200;if(ready&&document.visibilityState==="visible"){reloadOnce();return}if(Date.now()-t0>10000)return;setTimeout(wait,120)})()}if(!had){navigator.serviceWorker.addEventListener("controllerchange",function onC(){navigator.serviceWorker.removeEventListener("controllerchange",onC);afterClaim()})}else if(!window.__cylleneBip){setTimeout(function(){if(!window.__cylleneBip&&navigator.serviceWorker.controller&&sessionStorage.getItem(KEY)!=="1"){afterClaim()}},1800)}}catch(e){}})();`;
 
 export const metadata: Metadata = {
   title: "CylleneCards — Personal language learning",
@@ -81,6 +87,8 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
       <head>
         {/* Must be first: Chrome may fire beforeinstallprompt before React mounts. */}
         <script dangerouslySetInnerHTML={{ __html: BIP_CAPTURE_SCRIPT }} />
+        {/* SW + install-ready reload — before React so claim is not late. */}
+        <script dangerouslySetInnerHTML={{ __html: EARLY_SW_SCRIPT }} />
         {/* localStorage → cookies + window.__WN_LANG__ before React (next refresh SSR-correct). */}
         <script dangerouslySetInnerHTML={{ __html: LANGUAGE_BOOT_SCRIPT }} />
         <link rel="manifest" href="/manifest.webmanifest" />

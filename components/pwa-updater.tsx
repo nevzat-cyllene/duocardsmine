@@ -200,17 +200,15 @@ export function PwaUpdater() {
     let installReadyScheduled = false;
 
     /**
-     * Chrome only fires beforeinstallprompt reliably on a navigation that is
-     * already SW-controlled. First claim mid-session is too early — wait until
-     * React is alive, then soft-reload once so Install works without a manual refresh.
+     * Backup for EARLY_SW_SCRIPT in layout: one soft reload after first SW claim
+     * so beforeinstallprompt can fire (Chrome needs a controlled navigation).
+     * Same sessionStorage key as the head script — never double-reloads.
      */
     function scheduleInstallReadyReload(reason: string) {
-      if (installReadyScheduled || cancelled) return;
-      if (isStandaloneDisplay()) return;
+      if (installReadyScheduled || cancelled || isStandaloneDisplay()) return;
       const storageKey = `${INSTALL_READY_KEY}:${BUILD_ID}`;
       try {
         if (sessionStorage.getItem(storageKey) === "1") return;
-        if (sessionStorage.getItem(FIRST_CLAIM_KEY) === "done") return;
       } catch {
         /* ignore */
       }
@@ -219,42 +217,45 @@ export function PwaUpdater() {
       dbg("I", "pwa-updater.tsx:scheduleInstallReadyReload", "scheduled", { reason });
       // #endregion
 
+      const started = Date.now();
       const attempt = () => {
         if (cancelled) return;
         if (isStandaloneDisplay() || hasCapturedBip()) {
           try {
-            sessionStorage.setItem(FIRST_CLAIM_KEY, "done");
+            sessionStorage.setItem(storageKey, "1");
           } catch {
             /* ignore */
           }
           return;
         }
+        try {
+          if (sessionStorage.getItem(storageKey) === "1") return;
+        } catch {
+          /* ignore */
+        }
         if (!navigator.serviceWorker.controller) {
-          window.setTimeout(attempt, 500);
+          if (Date.now() - started < 10_000) window.setTimeout(attempt, 150);
           return;
         }
-        // Too early → white screen / auth race. Wait for app paint + settle.
         const alive = Boolean((window as Window & { __cylleneAppAlive?: boolean }).__cylleneAppAlive);
-        const settled = Date.now() - pageBootAt >= 4_500;
-        if (!alive || !settled || document.visibilityState !== "visible") {
-          window.setTimeout(attempt, 400);
+        const waited = Date.now() - started >= 1_800;
+        if ((!alive && !waited) || document.visibilityState !== "visible") {
+          window.setTimeout(attempt, 120);
           return;
         }
         try {
           sessionStorage.setItem(storageKey, "1");
-          sessionStorage.setItem(FIRST_CLAIM_KEY, "done");
-          sessionStorage.setItem(RELOAD_GUARD_KEY, String(Date.now()));
+          sessionStorage.setItem(FIRST_CLAIM_KEY, "1");
         } catch {
           /* ignore */
         }
         // #region agent log
         dbg("I", "pwa-updater.tsx:scheduleInstallReadyReload", "soft-reload", { reason });
         // #endregion
-        // Soft reload only — keep SW + caches so BIP / installability stay intact.
         window.location.reload();
       };
 
-      window.setTimeout(attempt, 2_800);
+      window.setTimeout(attempt, 400);
     }
 
     function hardReload(reason: string) {

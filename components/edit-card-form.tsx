@@ -126,7 +126,7 @@ export function EditCardForm({ card }: { card: Card }) {
 
       const enrichPromise = fetchCardEnrich(
         { target: value, nativeLanguage: native, targetLanguage: study },
-        { attempts: 3 },
+        { attempts: 2 },
       );
 
       const [translateData, enrichResult] = await Promise.all([translatePromise, enrichPromise]);

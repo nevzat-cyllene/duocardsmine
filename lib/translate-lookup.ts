@@ -96,7 +96,7 @@ Return ONLY JSON {"translation":"..."}.
 Short natural gloss (1–5 words for a headword). No notes, no lists.`;
 
   const result = await groqJson<{ translation: string }>(system, text, {
-    timeoutMs: mode === "natural" ? 14_000 : 12_000,
+    timeoutMs: mode === "natural" ? 9_000 : 8_000,
     maxAttempts: 2,
     temperature: mode === "natural" ? 0.2 : 0.05,
   });

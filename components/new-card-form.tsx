@@ -204,7 +204,7 @@ export function NewCardForm() {
       return true;
     };
 
-    // Fast path: translation only (~60ms pause).
+    // Gloss + examples fire in parallel — short pause only to avoid per-keystroke stampede.
     const glossTimer = window.setTimeout(() => {
       void fetch("/api/translate", {
         method: "POST",
@@ -219,9 +219,8 @@ export function NewCardForm() {
         .finally(() => {
           if (translateRequestId === translateId.current) setLookingUp(false);
         });
-    }, hadInstant ? 0 : 60);
+    }, hadInstant ? 0 : 16);
 
-    // Slow path: examples — pause typing, then silent retries (never flash Groq/red errors).
     const enrichTimer = window.setTimeout(async () => {
       if (enrichRequestId !== enrichId.current) return;
       setError("");
@@ -229,7 +228,7 @@ export function NewCardForm() {
       try {
         const result = await fetchCardEnrich(
           { target: value, nativeLanguage: native, targetLanguage: study },
-          { signal: enrichAbort.signal, attempts: 3 },
+          { signal: enrichAbort.signal, attempts: 2 },
         );
         if (enrichRequestId !== enrichId.current || enrichAbort.signal.aborted) return;
         if (!result.ok) {
@@ -255,7 +254,7 @@ export function NewCardForm() {
       } finally {
         if (enrichRequestId === enrichId.current) setExamplesLoading(false);
       }
-    }, hadInstant ? 0 : 380);
+    }, hadInstant ? 0 : 140);
 
     return () => {
       window.clearTimeout(glossTimer);
@@ -308,7 +307,7 @@ export function NewCardForm() {
 
       const enrichPromise = fetchCardEnrich(
         { target: value, nativeLanguage: native, targetLanguage: study },
-        { attempts: 3 },
+        { attempts: 2 },
       ).then((result) => {
         if (enrichRequestId !== enrichId.current) return;
         if (!result.ok) return;

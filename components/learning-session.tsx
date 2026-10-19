@@ -566,7 +566,7 @@ export function LearningSession({
             nativeLanguage: nativeLanguage || "tr",
             targetLanguage: targetLanguage || "en",
           },
-          { attempts: 3 },
+          { attempts: 2 },
         );
         if (cancelled) return;
         // Mark attempted either way so a failing language pair can't stall /learn.

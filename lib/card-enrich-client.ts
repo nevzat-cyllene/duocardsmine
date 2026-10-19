@@ -15,14 +15,14 @@ export type EnrichFetchResult =
   | { ok: false; busy: boolean };
 
 /**
- * Professional enrich: silent retries on 429 / empty examples.
- * Never surfaces raw Groq errors to the UI — caller keeps a soft spinner.
+ * Fast enrich with short silent retries (429 / empty chips).
+ * Keeps the UI snappy — no multi-second backoff sleeps.
  */
 export async function fetchCardEnrich(
   body: EnrichFetchBody,
   options?: { signal?: AbortSignal; attempts?: number },
 ): Promise<EnrichFetchResult> {
-  const attempts = options?.attempts ?? 3;
+  const attempts = options?.attempts ?? 2;
   let lastBusy = false;
 
   for (let i = 0; i < attempts; i += 1) {
@@ -45,9 +45,8 @@ export async function fetchCardEnrich(
         if (examples.length > 0) {
           return { ok: true, data: data as EnrichedWord };
         }
-        // Partial dict without chips — retry once more for examples.
         if (i < attempts - 1) {
-          await sleep(850 * (i + 1));
+          await sleep(320 * (i + 1));
           continue;
         }
         return { ok: true, data: data as EnrichedWord };
@@ -55,14 +54,14 @@ export async function fetchCardEnrich(
 
       lastBusy = response.status === 429 || data?.code === "ENRICH_BUSY";
       if (i < attempts - 1) {
-        await sleep((lastBusy ? 1200 : 800) * (i + 1));
+        await sleep((lastBusy ? 480 : 280) * (i + 1));
         continue;
       }
       return { ok: false, busy: lastBusy };
     } catch {
       if (options?.signal?.aborted) return { ok: false, busy: lastBusy };
       if (i < attempts - 1) {
-        await sleep(800 * (i + 1));
+        await sleep(280 * (i + 1));
         continue;
       }
       return { ok: false, busy: lastBusy };

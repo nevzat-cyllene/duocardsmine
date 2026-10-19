@@ -91,14 +91,17 @@ export function ProfileView({ profile: initial = null }: { profile?: ProfileData
     };
     sync();
     window.addEventListener("beforeinstallprompt", onBip);
+    window.addEventListener("cyllene-bip", sync);
     window.addEventListener("appinstalled", onInstalled);
     window.addEventListener("pageshow", sync);
     // Catch BIP captured by the head script before this effect ran.
-    const id = window.setInterval(sync, 800);
+    const id = window.setInterval(sync, 600);
     window.setTimeout(sync, 0);
+    window.setTimeout(sync, 400);
     window.setTimeout(sync, 1200);
     return () => {
       window.removeEventListener("beforeinstallprompt", onBip);
+      window.removeEventListener("cyllene-bip", sync);
       window.removeEventListener("appinstalled", onInstalled);
       window.removeEventListener("pageshow", sync);
       window.clearInterval(id);
@@ -196,7 +199,29 @@ export function ProfileView({ profile: initial = null }: { profile?: ProfileData
             className="app-card flex w-full items-center gap-3 p-4 text-left transition active:scale-[0.99]"
             onClick={() => {
               void (async () => {
-                const bip = window.__cylleneBip as BeforeInstallPromptEvent | null | undefined;
+                let bip = window.__cylleneBip as BeforeInstallPromptEvent | null | undefined;
+                if (!bip && "serviceWorker" in navigator) {
+                  // One tap-driven controlled reload to capture beforeinstallprompt.
+                  try {
+                    await navigator.serviceWorker.ready;
+                    const build =
+                      document.querySelector('meta[name="cyllene-build"]')?.getAttribute("content") ||
+                      "dev";
+                    const tapKey = `pwa-install-tap:${build}`;
+                    if (
+                      navigator.serviceWorker.controller &&
+                      sessionStorage.getItem(tapKey) !== "1"
+                    ) {
+                      sessionStorage.setItem(tapKey, "1");
+                      window.location.reload();
+                      return;
+                    }
+                  } catch {
+                    /* fall through */
+                  }
+                  flash(t(language, "installHintManual"));
+                  return;
+                }
                 if (!bip) {
                   flash(t(language, "installHintManual"));
                   return;
