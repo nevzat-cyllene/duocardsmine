@@ -199,7 +199,7 @@ export function ProfileView({ profile: initial = null }: { profile?: ProfileData
             className="app-card flex w-full items-center gap-3 p-4 text-left transition active:scale-[0.99]"
             onClick={() => {
               void (async () => {
-                let bip = window.__cylleneBip as BeforeInstallPromptEvent | null | undefined;
+                const bip = window.__cylleneBip as BeforeInstallPromptEvent | null | undefined;
                 if (!bip && "serviceWorker" in navigator) {
                   // One tap-driven controlled reload to capture beforeinstallprompt.
                   try {
