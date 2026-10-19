@@ -15,7 +15,7 @@ export function SaveToastProvider({ children }: { children: React.ReactNode }) {
   const flash = useCallback((next: string) => {
     setMessage(next);
     setVisible(true);
-    window.setTimeout(() => setVisible(false), 900);
+    window.setTimeout(() => setVisible(false), 1400);
   }, []);
 
   const value = useMemo(() => ({ flash }), [flash]);

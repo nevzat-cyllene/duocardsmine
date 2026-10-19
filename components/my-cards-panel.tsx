@@ -7,6 +7,7 @@ import { ChevronDown, ChevronUp, Download, MoreVertical, Pencil, Plus, RotateCcw
 import { SpeakButton } from "@/components/speak-button";
 import { CardThumb } from "@/components/use-card-image";
 import { useLanguage } from "@/components/language-provider";
+import { useSaveToast } from "@/components/save-toast";
 import { writeFocusCard } from "@/lib/focus-card";
 import { clearLearnCache } from "@/lib/learn-cache";
 import type { LearnCard } from "@/lib/learn-types";
@@ -80,6 +81,7 @@ const NAV_CLEARANCE = 88;
 export function MyCardsPanel({ initialCards, onCardsChange }: { initialCards: Card[]; onCardsChange?: (cards: Card[]) => void }) {
   const router = useRouter();
   const { language, targetLanguage } = useLanguage();
+  const { flash } = useSaveToast();
   const accent = readLearnOptions().accent;
   const [open, setOpen] = useState(true);
   const [query, setQuery] = useState("");
@@ -218,7 +220,11 @@ export function MyCardsPanel({ initialCards, onCardsChange }: { initialCards: Ca
     commit(cards.filter((item) => item.id !== card.id));
     try {
       const response = await fetch(`/api/cards/${card.id}`, { method: "DELETE" });
-      if (!response.ok) commit(prev);
+      if (!response.ok) {
+        commit(prev);
+        return;
+      }
+      flash(t(language, "cardDeleted"));
     } catch {
       commit(prev);
     } finally {
@@ -377,7 +383,7 @@ export function MyCardsPanel({ initialCards, onCardsChange }: { initialCards: Ca
 
       {pendingDelete ? (
         <div
-          className="fixed inset-0 z-[80] flex items-end justify-center bg-black/40 px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-8 sm:items-center sm:pb-8"
+          className="fixed inset-0 z-[80] flex items-end justify-center bg-[#0F172A]/25 px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-8 backdrop-blur-[2px] sm:items-center sm:pb-8"
           role="presentation"
           onClick={() => {
             if (!deleting) setPendingDelete(null);
@@ -388,29 +394,29 @@ export function MyCardsPanel({ initialCards, onCardsChange }: { initialCards: Ca
             aria-modal="true"
             aria-labelledby="delete-card-title"
             aria-describedby="delete-card-body"
-            className="w-full max-w-[340px] overflow-hidden rounded-[20px] bg-white shadow-[0_20px_50px_rgba(15,23,42,0.22)]"
+            className="w-full max-w-[320px] overflow-hidden rounded-[16px] bg-white shadow-soft"
             onClick={(event) => event.stopPropagation()}
           >
-            <div className="px-5 pb-2 pt-5 text-center">
-              <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-[#FEE2E2] text-[#DC2626]">
-                <Trash2 size={22} strokeWidth={2} />
-              </div>
-              <h2 id="delete-card-title" className="text-[18px] font-bold text-[#0F172A]">
+            <div className="px-5 pb-1 pt-5 text-center">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#94A3B8]">
+                {t(language, "myCards")}
+              </p>
+              <h2 id="delete-card-title" className="mt-2 text-[17px] font-semibold text-[#1E293B]">
                 {t(language, "deleteConfirm")}
               </h2>
-              <p className="mt-1 truncate text-[15px] font-semibold text-[#334155]">
+              <p className="mt-1.5 truncate text-[14px] font-medium text-[#475569]">
                 {pendingDelete.target}
               </p>
-              <p id="delete-card-body" className="mt-2 text-[13px] leading-5 text-[#64748B]">
+              <p id="delete-card-body" className="mt-2 text-[13px] leading-5 text-[#94A3B8]">
                 {t(language, "deleteConfirmBody")}
               </p>
             </div>
-            <div className="grid grid-cols-2 gap-2.5 px-4 pb-4 pt-3">
+            <div className="grid grid-cols-2 gap-2 px-4 pb-4 pt-4">
               <button
                 type="button"
                 disabled={deleting}
                 onClick={() => setPendingDelete(null)}
-                className="flex h-12 items-center justify-center rounded-[14px] bg-[#F1F5F9] text-[15px] font-semibold text-[#334155] transition active:scale-[.98] disabled:opacity-50"
+                className="flex h-11 items-center justify-center rounded-[12px] bg-[#F5F7FA] text-[14px] font-semibold text-[#475569] transition active:scale-[.98] disabled:opacity-50"
               >
                 {t(language, "cancel")}
               </button>
@@ -418,8 +424,9 @@ export function MyCardsPanel({ initialCards, onCardsChange }: { initialCards: Ca
                 type="button"
                 disabled={deleting}
                 onClick={() => void confirmRemove()}
-                className="flex h-12 items-center justify-center rounded-[14px] bg-[#DC2626] text-[15px] font-semibold text-white shadow-[0_8px_18px_rgba(220,38,38,0.28)] transition active:scale-[.98] disabled:opacity-50"
+                className="flex h-11 items-center justify-center gap-1.5 rounded-[12px] bg-[#FEF2F2] text-[14px] font-semibold text-[#B91C1C] transition active:scale-[.98] disabled:opacity-50"
               >
+                <Trash2 size={15} strokeWidth={2} />
                 {t(language, "delete")}
               </button>
             </div>
