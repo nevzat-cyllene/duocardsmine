@@ -21,8 +21,12 @@ function markAppAlive() {
   if (typeof window === "undefined") return;
   try {
     window.__cylleneAppAlive = true;
+    // CSS-only / React-owned hide — never document.remove() on layout nodes.
     window.__cylleneHideColdPaint?.();
     sessionStorage.removeItem("cyllene-cold-reload");
+    sessionStorage.removeItem("cyllene-chunk-reload");
+    sessionStorage.removeItem("cyllene-app-err-reload");
+    sessionStorage.removeItem("cyllene-global-err-reload");
   } catch {
     /* ignore */
   }
