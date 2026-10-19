@@ -93,7 +93,10 @@ export function ProfileView({ profile: initial = null }: { profile?: ProfileData
     window.addEventListener("beforeinstallprompt", onBip);
     window.addEventListener("appinstalled", onInstalled);
     window.addEventListener("pageshow", sync);
-    const id = window.setInterval(sync, 1000);
+    // Catch BIP captured by the head script before this effect ran.
+    const id = window.setInterval(sync, 800);
+    window.setTimeout(sync, 0);
+    window.setTimeout(sync, 1200);
     return () => {
       window.removeEventListener("beforeinstallprompt", onBip);
       window.removeEventListener("appinstalled", onInstalled);

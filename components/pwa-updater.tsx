@@ -12,11 +12,28 @@ const BUILD_ID =
 /** Stable SW URL — query-busted URLs can pin an old worker script in Chrome. */
 const SW_URL = "/pwa-sw.js";
 const FIRST_CLAIM_KEY = "pwa-first-claim-reload";
+const INSTALL_READY_KEY = "pwa-install-ready-reload";
 const RELOAD_GUARD_KEY = "pwa-update-reload-at";
 const JUST_UPDATED_KEY = "pwa-just-updated";
 
 function isTrackableBuild(id: string) {
   return Boolean(id) && id !== "dev" && !id.startsWith("local-");
+}
+
+function isStandaloneDisplay() {
+  if (typeof window === "undefined") return false;
+  return (
+    window.matchMedia("(display-mode: standalone)").matches ||
+    Boolean((navigator as Navigator & { standalone?: boolean }).standalone)
+  );
+}
+
+function hasCapturedBip() {
+  try {
+    return Boolean((window as Window & { __cylleneBip?: unknown }).__cylleneBip);
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -76,6 +93,7 @@ export function PwaUpdater() {
     const hadController = Boolean(navigator.serviceWorker.controller);
     const pageBootAt = Date.now();
     let refreshing = false;
+    let cancelled = false;
 
     // #region agent log
     function dbg(
@@ -179,6 +197,66 @@ export function PwaUpdater() {
       navigateFresh(reason);
     }
 
+    let installReadyScheduled = false;
+
+    /**
+     * Chrome only fires beforeinstallprompt reliably on a navigation that is
+     * already SW-controlled. First claim mid-session is too early — wait until
+     * React is alive, then soft-reload once so Install works without a manual refresh.
+     */
+    function scheduleInstallReadyReload(reason: string) {
+      if (installReadyScheduled || cancelled) return;
+      if (isStandaloneDisplay()) return;
+      const storageKey = `${INSTALL_READY_KEY}:${BUILD_ID}`;
+      try {
+        if (sessionStorage.getItem(storageKey) === "1") return;
+        if (sessionStorage.getItem(FIRST_CLAIM_KEY) === "done") return;
+      } catch {
+        /* ignore */
+      }
+      installReadyScheduled = true;
+      // #region agent log
+      dbg("I", "pwa-updater.tsx:scheduleInstallReadyReload", "scheduled", { reason });
+      // #endregion
+
+      const attempt = () => {
+        if (cancelled) return;
+        if (isStandaloneDisplay() || hasCapturedBip()) {
+          try {
+            sessionStorage.setItem(FIRST_CLAIM_KEY, "done");
+          } catch {
+            /* ignore */
+          }
+          return;
+        }
+        if (!navigator.serviceWorker.controller) {
+          window.setTimeout(attempt, 500);
+          return;
+        }
+        // Too early → white screen / auth race. Wait for app paint + settle.
+        const alive = Boolean((window as Window & { __cylleneAppAlive?: boolean }).__cylleneAppAlive);
+        const settled = Date.now() - pageBootAt >= 4_500;
+        if (!alive || !settled || document.visibilityState !== "visible") {
+          window.setTimeout(attempt, 400);
+          return;
+        }
+        try {
+          sessionStorage.setItem(storageKey, "1");
+          sessionStorage.setItem(FIRST_CLAIM_KEY, "done");
+          sessionStorage.setItem(RELOAD_GUARD_KEY, String(Date.now()));
+        } catch {
+          /* ignore */
+        }
+        // #region agent log
+        dbg("I", "pwa-updater.tsx:scheduleInstallReadyReload", "soft-reload", { reason });
+        // #endregion
+        // Soft reload only — keep SW + caches so BIP / installability stay intact.
+        window.location.reload();
+      };
+
+      window.setTimeout(attempt, 2_800);
+    }
+
     function hardReload(reason: string) {
       // Never bounce during cold open — that is the intermittent white-screen loop on phones.
       if (Date.now() - pageBootAt < 12_000) {
@@ -188,7 +266,7 @@ export function PwaUpdater() {
         window.setTimeout(() => hardReload(reason), 12_000 - (Date.now() - pageBootAt) + 200);
         return;
       }
-      // First claim / SW swap: plain reload so the tab stays controlled and Install (BIP) can fire.
+      // SW swap: plain reload so the tab stays controlled and Install (BIP) can fire.
       // Do NOT clear Cache Storage here — wiping icons/manifest mid-session breaks installability.
       if (reason === "first-claim" || reason === "controllerchange") {
         if (!guardAllowsReload(reason)) return;
@@ -200,17 +278,10 @@ export function PwaUpdater() {
 
     function onControllerChange() {
       if (!hadController) {
-        // First SW claim: do NOT hard-reload. A reload here races auth cookies +
-        // in-flight navigations and briefly shows Offline / access errors on cold start.
-        // clients.claim() already controls the page; BIP still fires without a bounce.
-        try {
-          sessionStorage.setItem(FIRST_CLAIM_KEY, "1");
-        } catch {
-          /* ignore */
-        }
         // #region agent log
-        dbg("A", "pwa-updater.tsx:controllerchange", "first-claim-skip-reload", {});
+        dbg("A", "pwa-updater.tsx:controllerchange", "first-claim-schedule-install-reload", {});
         // #endregion
+        scheduleInstallReadyReload("first-claim");
         return;
       }
       // #region agent log
@@ -278,8 +349,6 @@ export function PwaUpdater() {
       }
     }
 
-    let cancelled = false;
-
     async function register() {
       try {
         const existing = await navigator.serviceWorker.getRegistrations();
@@ -343,6 +412,24 @@ export function PwaUpdater() {
             }
           });
         });
+
+        // If claim already happened (or lands soon) without BIP, arm the install-ready reload.
+        if (!hadController) {
+          if (navigator.serviceWorker.controller) {
+            scheduleInstallReadyReload("register-controlled");
+          } else {
+            let polls = 0;
+            const poll = window.setInterval(() => {
+              polls += 1;
+              if (navigator.serviceWorker.controller) {
+                window.clearInterval(poll);
+                scheduleInstallReadyReload("register-poll-controller");
+              } else if (polls >= 40 || cancelled) {
+                window.clearInterval(poll);
+              }
+            }, 400);
+          }
+        }
 
         const softUpdate = () => {
           // #region agent log
