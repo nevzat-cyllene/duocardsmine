@@ -74,6 +74,7 @@ export function PwaUpdater() {
     }
 
     const hadController = Boolean(navigator.serviceWorker.controller);
+    const pageBootAt = Date.now();
     let refreshing = false;
 
     // #region agent log
@@ -179,6 +180,14 @@ export function PwaUpdater() {
     }
 
     function hardReload(reason: string) {
+      // Never bounce during cold open — that is the intermittent white-screen loop on phones.
+      if (Date.now() - pageBootAt < 12_000) {
+        // #region agent log
+        dbg("E", "pwa-updater.tsx:hardReload", "deferred-cold-boot", { reason });
+        // #endregion
+        window.setTimeout(() => hardReload(reason), 12_000 - (Date.now() - pageBootAt) + 200);
+        return;
+      }
       // First claim / SW swap: plain reload so the tab stays controlled and Install (BIP) can fire.
       // Do NOT clear Cache Storage here — wiping icons/manifest mid-session breaks installability.
       if (reason === "first-claim" || reason === "controllerchange") {
@@ -344,8 +353,9 @@ export function PwaUpdater() {
           void registration.update().then(() => nudgeWaiting()).catch(() => undefined);
           void checkServerBuild();
         };
-        softUpdate();
-        const interval = window.setInterval(softUpdate, 4_000);
+        // First soft check after UI is up; then calm polling (4s hammered phones awake).
+        window.setTimeout(softUpdate, 8_000);
+        const interval = window.setInterval(softUpdate, 45_000);
 
         const onVisible = () => {
           if (document.visibilityState === "visible") softUpdate();

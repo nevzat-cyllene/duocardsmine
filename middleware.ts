@@ -53,9 +53,22 @@ export async function middleware(request: NextRequest) {
       },
     },
   });
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+
+  // Slow Supabase on mobile wake must not hold the HTML document (white screen).
+  type AuthSnap = { user: Awaited<ReturnType<typeof supabase.auth.getUser>>["data"]["user"] };
+  const authSnap = await Promise.race<AuthSnap | "timeout">([
+    supabase.auth.getUser().then(({ data }) => ({ user: data.user })),
+    new Promise<"timeout">((resolve) => {
+      setTimeout(() => resolve("timeout"), 2800);
+    }),
+  ]);
+
+  if (authSnap === "timeout") {
+    // Let the shell paint; client / API will re-check auth.
+    return response;
+  }
+
+  const { user } = authSnap;
 
   if (bypass) {
     if (!user) {

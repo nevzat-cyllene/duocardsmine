@@ -27,7 +27,14 @@ const CLIENT_BUILD =
   process.env.NEXT_PUBLIC_BUILD_ID ||
   "dev";
 
-const EARLY_UPDATE_SCRIPT = `(function(){try{var b=${JSON.stringify(CLIENT_BUILD)};if(!b||b==="dev"||b.indexOf("local-")===0)return;function check(){fetch("/api/build?t="+Date.now(),{cache:"no-store",headers:{Accept:"application/json"}}).then(function(r){return r.ok?r.json():null}).then(function(d){if(!d||!d.build||d.build===b)return;var key="pwa-early-at:"+d.build;var last=Number(sessionStorage.getItem(key)||"0");if(last&&Date.now()-last<15000)return;sessionStorage.setItem(key,String(Date.now()));sessionStorage.setItem("pwa-just-updated","1");try{fetch("/api/debug-pwa",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({sessionId:"7474a2",runId:"pwa-early5",hypothesisId:"P",location:"layout:early",message:"early-bust-nav",data:{clientBuild:b,serverBuild:d.build},timestamp:Date.now()}),keepalive:true}).catch(function(){})}catch(e){}try{var u=new URL(location.href);u.searchParams.set("_cc",String(Date.now()));location.replace(u.toString())}catch(e2){location.reload()}}).catch(function(){})}check();document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible")check()});window.addEventListener("pageshow",function(){check()})}catch(e){}})();`;
+/**
+ * Deploy probe — never during the first 12s of a cold open (that caused white-screen
+ * reload races). Debounce hard; skip if a reload just happened.
+ */
+const EARLY_UPDATE_SCRIPT = `(function(){try{var b=${JSON.stringify(CLIENT_BUILD)};if(!b||b==="dev"||b.indexOf("local-")===0)return;var bootAt=Date.now();function check(){if(Date.now()-bootAt<12000)return;try{if(sessionStorage.getItem("pwa-update-reload-at")&&Date.now()-Number(sessionStorage.getItem("pwa-update-reload-at")||"0")<20000)return}catch(e0){}fetch("/api/build?t="+Date.now(),{cache:"no-store",headers:{Accept:"application/json"}}).then(function(r){return r.ok?r.json():null}).then(function(d){if(!d||!d.build||d.build===b)return;var key="pwa-early-at:"+d.build;var last=Number(sessionStorage.getItem(key)||"0");if(last&&Date.now()-last<60000)return;sessionStorage.setItem(key,String(Date.now()));sessionStorage.setItem("pwa-just-updated","1");try{sessionStorage.setItem("pwa-update-reload-at",String(Date.now()))}catch(e1){}try{var u=new URL(location.href);u.searchParams.set("_cc",String(Date.now()));location.replace(u.toString())}catch(e2){location.reload()}}).catch(function(){})}setTimeout(check,14000);document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible")check()});window.addEventListener("pageshow",function(ev){if(!ev.persisted)return;check()})}catch(e){}})();`;
+
+/** Instant paint before React — never leave a blank white WebView. */
+const COLD_PAINT_SCRIPT = `(function(){try{window.__cylleneAppAlive=false;window.__cylleneHideColdPaint=function(){var el=document.getElementById("cold-paint");if(!el||el.dataset.gone==="1")return;el.dataset.gone="1";el.style.opacity="0";el.style.visibility="hidden";el.style.pointerEvents="none";setTimeout(function(){try{el.remove()}catch(e){}},420)};setTimeout(function(){if(window.__cylleneAppAlive){window.__cylleneHideColdPaint();return}try{if(sessionStorage.getItem("cyllene-cold-reload")!=="1"){sessionStorage.setItem("cyllene-cold-reload","1");location.reload();return}}catch(e){}window.__cylleneHideColdPaint()},6500);document.addEventListener("DOMContentLoaded",function(){setTimeout(function(){if(window.__cylleneAppAlive)window.__cylleneHideColdPaint()},80)})}catch(e){}})();`;
 
 /** Capture BIP before React — required for Profile → Install prompt(). */
 const BIP_CAPTURE_SCRIPT =
@@ -75,6 +82,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
         <link rel="manifest" href="/manifest.webmanifest" />
         <meta name="cyllene-build" content={CLIENT_BUILD} />
         <script dangerouslySetInnerHTML={{ __html: EARLY_UPDATE_SCRIPT }} />
+        <script dangerouslySetInnerHTML={{ __html: COLD_PAINT_SCRIPT }} />
         <meta name="mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-title" content="CylleneCards" />
@@ -98,6 +106,42 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
         />
       </head>
       <body className="font-sans" style={{ background: "#F5F7FA" }}>
+        {/* SSR paint — visible before any JS chunk runs (kills intermittent white screen). */}
+        <div
+          id="cold-paint"
+          aria-hidden="true"
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 100000,
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: "0.65rem",
+            background: "#F5F7FA",
+            transition: "opacity 0.35s ease, visibility 0.35s ease",
+          }}
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/brand/cyllene-tech-wordmark.png"
+            alt=""
+            width={148}
+            height={67}
+            style={{ width: "min(42vw, 148px)", height: "auto" }}
+            decoding="async"
+            fetchPriority="high"
+          />
+          <span
+            style={{
+              width: "2.4rem",
+              height: "2px",
+              borderRadius: 999,
+              background: "linear-gradient(90deg, transparent, #1565C0, transparent)",
+            }}
+          />
+        </div>
         <BootSplash />
         <ThemeProvider initialLanguages={initialLanguages}>{children}</ThemeProvider>
         <PwaUpdater />

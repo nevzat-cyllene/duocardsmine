@@ -3,8 +3,8 @@
 import { useEffect, useState } from "react";
 
 export const BOOT_SPLASH_KEY = "cyllene-boot-splash-seen-v7";
-const HOLD_MS = 900;
-const FADE_MS = 380;
+const HOLD_MS = 700;
+const FADE_MS = 320;
 
 type Phase = "show" | "out" | "gone";
 
@@ -14,6 +14,24 @@ function alreadySeen() {
     return window.sessionStorage.getItem(BOOT_SPLASH_KEY) === "1";
   } catch {
     return true;
+  }
+}
+
+function markAppAlive() {
+  if (typeof window === "undefined") return;
+  try {
+    window.__cylleneAppAlive = true;
+    window.__cylleneHideColdPaint?.();
+    sessionStorage.removeItem("cyllene-cold-reload");
+  } catch {
+    /* ignore */
+  }
+}
+
+declare global {
+  interface Window {
+    __cylleneAppAlive?: boolean;
+    __cylleneHideColdPaint?: () => void;
   }
 }
 
@@ -28,6 +46,9 @@ export function BootSplash() {
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
+    // React mounted — kill the SSR cold-paint immediately so the app is usable.
+    markAppAlive();
+
     if (alreadySeen()) return;
 
     let fadeTimer = 0;

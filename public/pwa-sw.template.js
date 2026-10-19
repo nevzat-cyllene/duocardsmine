@@ -2,6 +2,8 @@
 /* build:__BUILD_ID__ */
 const BUILD_ID = "__BUILD_ID__";
 const CACHE_NAME = "cyllenecards-shell-" + BUILD_ID;
+/** Lie-fi: fetch can hang without rejecting — never leave the phone on a white screen. */
+const NAV_BUDGET_MS = 2800;
 
 const PRECACHE = [
   "/manifest.webmanifest",
@@ -10,27 +12,66 @@ const PRECACHE = [
   "/brand/logo-transparent.png",
 ];
 
+function holdingPage() {
+  return new Response(
+    `<!doctype html><html lang="tr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>CylleneCards</title><style>html,body{margin:0;min-height:100%;background:#F5F7FA;color:#607080;font:500 15px system-ui,-apple-system,sans-serif}body{min-height:100dvh;display:grid;place-items:center;text-align:center;padding:1.5rem}#mark{width:min(42vw,148px);height:auto;opacity:.92}p{margin:.85rem 0 0}small{display:block;margin-top:.4rem;font-size:13px;opacity:.72}</style><body><img id="mark" src="/brand/cyllene-tech-wordmark.png" alt="Cyllene Tech" width="148" height="67"/><p>Bağlantı kuruluyor…</p><small>Bir saniye — otomatik yenilenecek.</small><script>setTimeout(function(){location.reload()},1800);window.addEventListener("online",function(){location.reload()});</script></body></html>`,
+    { status: 503, headers: { "Content-Type": "text/html; charset=utf-8" } },
+  );
+}
+
+/** Race network against a budget. Timeout rejects so we can fall through to holding. */
+function fetchWithBudget(request, ms) {
+  return new Promise(function (resolve, reject) {
+    var settled = false;
+    var timer = setTimeout(function () {
+      if (settled) return;
+      settled = true;
+      reject(new Error("nav-timeout"));
+    }, ms);
+    fetch(request).then(
+      function (response) {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(response);
+      },
+      function (err) {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        reject(err);
+      },
+    );
+  });
+}
+
 // Chrome beforeinstallprompt still wants a real fetch handler (not a no-op).
-// Navigations: network-only — never cache HTML (that froze old Android WebAPKs).
+// Navigations: network-first with timeout — never cache HTML (that froze old Android WebAPKs).
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then(async (cache) => {
-      for (const url of PRECACHE) {
-        try {
-          await cache.add(url);
-        } catch {
-          /* ignore */
+    caches
+      .open(CACHE_NAME)
+      .then(async (cache) => {
+        for (const url of PRECACHE) {
+          try {
+            await cache.add(url);
+          } catch {
+            /* ignore */
+          }
         }
-      }
-    }).then(() => self.skipWaiting()),
+      })
+      .then(() => self.skipWaiting()),
   );
 });
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))),
-    ).then(() => self.clients.claim()),
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))),
+      )
+      .then(() => self.clients.claim()),
   );
 });
 
@@ -54,26 +95,24 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // HTML: always network. respondWith keeps BIP installable; no HTML cache = no stuck shell.
-  // Promise must NEVER reject — a rejected respondWith becomes Chrome "This site can't be reached".
-  // Never pass RequestInit with a navigate Request: Chrome throws synchronously and .catch is skipped.
+  // HTML: network with budget. Promise must NEVER reject (Chrome "can't be reached").
+  // Never pass RequestInit with a navigate Request: Chrome throws sync and .catch is skipped.
   if (event.request.mode === "navigate") {
-    const holding = () =>
-      new Response(
-        `<!doctype html><html lang="tr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Bağlanıyor…</title><style>body{margin:0;min-height:100dvh;display:grid;place-items:center;background:#F5F7FA;color:#607080;font:500 15px system-ui,sans-serif;text-align:center;padding:1.5rem}</style><body><p>Bağlantı kuruluyor…</p><p style="font-size:13px;opacity:.75;margin-top:.5rem">Çevrimiçi olunca otomatik yenilenecek.</p><script>window.addEventListener("online",function(){location.reload();});</script></body></html>`,
-        { status: 503, headers: { "Content-Type": "text/html; charset=utf-8" } },
-      );
     const req = event.request;
     event.respondWith(
-      Promise.resolve()
-        .then(function () {
-          return fetch(req);
+      fetchWithBudget(req, NAV_BUDGET_MS)
+        .catch(function () {
+          return fetchWithBudget(
+            new Request(req.url, {
+              credentials: "same-origin",
+              redirect: "follow",
+              mode: "same-origin",
+            }),
+            1600,
+          );
         })
         .catch(function () {
-          return fetch(req.url, { credentials: "same-origin", redirect: "follow" });
-        })
-        .catch(function () {
-          return holding();
+          return holdingPage();
         }),
     );
     return;
