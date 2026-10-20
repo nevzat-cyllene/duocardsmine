@@ -5,8 +5,10 @@ import type { LearnCard, LearnProgress, LearnQueuePayload } from "@/lib/learn-ty
 import { fetchAllPages } from "@/lib/supabase/paginate";
 import { normalizeStudyLanguage, resolveStudyLanguage } from "@/lib/study-language";
 
-/** Cap only for pathological decks — users may study as long as they want in-session. */
+/** Hard cap — active-set logic usually yields far fewer cards. */
 export const LEARN_QUEUE_SIZE = 500;
+/** Only the newest N non-LEARNED cards rotate until one graduates. */
+export const ACTIVE_LEARN_SET_SIZE = 20;
 export const LEARN_CARD_FIELDS =
   "id,target,translation,definition,example,example_translation,phonetic,image_url,synonyms,usage_note,study_language,created_at";
 const LEGACY_CARD_FIELDS =
@@ -48,23 +50,48 @@ export type RawProgress = {
   last_reviewed_at?: string | null;
 };
 
+/** Recent left-swipe — park at the end of the active set, not the front. */
+const AGAIN_TAIL_MS = 3 * 60 * 1000;
+
+function isRecentAgain(item: RawProgress | undefined, nowMs: number) {
+  if (!item || item.state !== "LEARNING") return false;
+  if ((item.incorrect_reviews || 0) <= 0) return false;
+  const reviewed = item.last_reviewed_at ? new Date(item.last_reviewed_at).getTime() : 0;
+  if (!reviewed) return false;
+  return nowMs - reviewed <= AGAIN_TAIL_MS;
+}
+
 function learnUrgency(item: RawProgress | undefined, createdAt: string, nowMs: number) {
   if (!item || item.state === "NEW") return 50_000_000 + (Date.parse(createdAt || "") || 0);
-  const box = item.review_box || 0;
-  const total = item.total_reviews || 0;
-  // Due / learning cards only — left-swipe "again" is requeued +20 in-session, not forced to front.
-  if (item.state === "LEARNING" && box === 0 && total > 0) {
-    const dueMs = item.due_at ? new Date(item.due_at).getTime() : nowMs;
-    if (dueMs <= nowMs) return 100_000_000 + (nowMs - dueMs);
-  }
   const dueMs = item.due_at ? new Date(item.due_at).getTime() : Number.POSITIVE_INFINITY;
-  if (dueMs <= nowMs) return 100_000_000 + (nowMs - dueMs);
+  const due = dueMs <= nowMs || !item.due_at;
+  // Missed cards stay in the queue but after the rest of the active set.
+  if (due && isRecentAgain(item, nowMs)) {
+    return 10_000_000 + (item.last_reviewed_at ? new Date(item.last_reviewed_at).getTime() : 0);
+  }
+  if (due) return 100_000_000 + (nowMs - (Number.isFinite(dueMs) ? dueMs : nowMs));
   const reviewed = item.last_reviewed_at ? new Date(item.last_reviewed_at).getTime() : 0;
   return reviewed;
 }
 
-/** After left-swipe "again": show this many other cards first, then the missed one. */
-export const AGAIN_REQUEUE_OFFSET = 20;
+/** After left-swipe "again": show the rest of the active set first, then the missed one. */
+export const AGAIN_REQUEUE_OFFSET = ACTIVE_LEARN_SET_SIZE;
+
+/** Newest non-LEARNED cards that may appear in Learn until they graduate. */
+export function selectActiveLearnSet(
+  cards: RawCard[],
+  progressById: Map<string, RawProgress>,
+  size = ACTIVE_LEARN_SET_SIZE,
+): RawCard[] {
+  return [...cards]
+    .filter((card) => {
+      const item = progressById.get(card.id);
+      const state = (item?.state || "NEW").toUpperCase();
+      return state !== "LEARNED" && state !== "KNOWN";
+    })
+    .sort((a, b) => (Date.parse(b.created_at || "") || 0) - (Date.parse(a.created_at || "") || 0))
+    .slice(0, size);
+}
 
 /** Insert `card` so it becomes the Nth upcoming card (1-based). Fewer left → append. */
 export function requeueAgainCard<T extends { id: string }>(
@@ -77,7 +104,15 @@ export function requeueAgainCard<T extends { id: string }>(
   return [...without.slice(0, at), card, ...without.slice(at)];
 }
 
-/** Pure: due / NEW / reset (left-swipe) cards, urgency-sorted, capped to session size. */
+function isEligibleInActiveSet(item: RawProgress | undefined, nowMs: number) {
+  if (!item || item.state === "NEW") return true;
+  const state = (item.state || "").toUpperCase();
+  if (state === "LEARNED" || state === "KNOWN") return false;
+  if (!item.due_at) return true;
+  return new Date(item.due_at).getTime() <= nowMs;
+}
+
+/** Pure: active-set due / NEW cards, urgency-sorted (recent again at the tail). */
 export function buildLearnQueue(
   cards: RawCard[],
   progress: RawProgress[],
@@ -86,21 +121,14 @@ export function buildLearnQueue(
 ): LearnQueuePayload {
   const progressById = new Map(progress.map((item) => [item.card_id, item]));
   const nowMs = now.getTime();
-  const queue: LearnCard[] = cards
-    .filter((card) => {
-      const item = progressById.get(card.id);
-      if (!item || item.state === "NEW") return true;
-      const box = item.review_box || 0;
-      // Only when due — in-session "again" is handled by requeueAgainCard (+20), not queue-front.
-      if (item.state === "LEARNING" && box === 0 && (item.total_reviews || 0) > 0) {
-        if (item.due_at && new Date(item.due_at).getTime() <= nowMs) return true;
-        if (!item.due_at) return true;
-        return false;
-      }
-      if (item.due_at && new Date(item.due_at).getTime() <= nowMs) return true;
-      return false;
-    })
-    .sort((a, b) => learnUrgency(progressById.get(b.id), b.created_at, nowMs) - learnUrgency(progressById.get(a.id), a.created_at, nowMs))
+  const active = selectActiveLearnSet(cards, progressById, ACTIVE_LEARN_SET_SIZE);
+  const queue: LearnCard[] = active
+    .filter((card) => isEligibleInActiveSet(progressById.get(card.id), nowMs))
+    .sort(
+      (a, b) =>
+        learnUrgency(progressById.get(b.id), b.created_at, nowMs) -
+        learnUrgency(progressById.get(a.id), a.created_at, nowMs),
+    )
     .slice(0, LEARN_QUEUE_SIZE)
     .map((card) => {
       const item = progressById.get(card.id);

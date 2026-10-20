@@ -12,7 +12,7 @@ export type MetricBucket = "toLearn" | "practiced" | "learned";
 
 /**
  * Right-swipe success puts review_box ≥ 1 and a future due_at.
- * Left-swipe "again" resets box to 0 — still needs study → not practiced.
+ * Left-swipe "again" demotes one box — box 0 still needs study → not practiced.
  * My Cards return-label uses the same rule (label present ⇔ practiced).
  */
 export function isPracticedWaiting(card: ProgressLike, now = Date.now()): boolean {
@@ -32,7 +32,7 @@ export function isPracticedWaiting(card: ProgressLike, now = Date.now()): boolea
  * - learned: LEARNED / KNOWN
  *
  * Intervals after each correct swipe (then back to toLearn when due):
- * box1 30m → box2 12h → box3 2d → box4 7d → box5 30d → box6 60d → box7 120d → learned
+ * box1 30m → box2 12h → box3 24h → box4 7d → box5 30d → learned
  */
 export function metricBucket(card: ProgressLike, now = Date.now()): MetricBucket {
   const state = (card.state || "NEW").toUpperCase();
@@ -42,12 +42,12 @@ export function metricBucket(card: ProgressLike, now = Date.now()): MetricBucket
 }
 
 /**
- * Battery fill 0–100 and tone from review_box (0–7) + state.
+ * Battery fill 0–100 and tone from review_box (0–5) + state.
  * Mimics DuoCards-style charge: empty → amber → green → full.
  */
 export function batteryLevel(card: ProgressLike) {
   const state = (card.state || "NEW").toUpperCase();
-  const box = Math.max(0, Math.min(7, card.review_box ?? 0));
+  const box = Math.max(0, Math.min(5, card.review_box ?? 0));
 
   if (state === "LEARNED" || state === "KNOWN") {
     return { pct: 100, tone: "full" as const };
@@ -56,8 +56,8 @@ export function batteryLevel(card: ProgressLike) {
     return { pct: 18, tone: "low" as const };
   }
 
-  // LEARNING: box 0 ≈ 28%, box 6 ≈ 92%
-  const pct = Math.round(28 + (box / 7) * 64);
+  // LEARNING: box 0 ≈ 28%, box 5 ≈ 92%
+  const pct = Math.round(28 + (box / 5) * 64);
   if (pct < 40) return { pct, tone: "low" as const };
   if (pct < 72) return { pct, tone: "mid" as const };
   return { pct, tone: "high" as const };

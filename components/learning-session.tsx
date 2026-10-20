@@ -63,7 +63,12 @@ import { DAILY_FIRE_GOAL, type StreakStats } from "@/lib/streak";
 import { enrichFromLearnCard, writeClientDict } from "@/lib/card-dictionary";
 import { fetchCardEnrich } from "@/lib/card-enrich-client";
 import { clearLearnCache, updateLearnCacheQueue } from "@/lib/learn-cache";
-import { requeueAgainCard } from "@/lib/learn-queue";
+import {
+  applyAgainOrderTail,
+  forgetAgainCard,
+  rememberAgainCard,
+} from "@/lib/learn-again-order";
+import { AGAIN_REQUEUE_OFFSET, requeueAgainCard } from "@/lib/learn-queue";
 import type { LearnCard } from "@/lib/learn-types";
 import { clearPracticeCache } from "@/lib/practice-cache";
 import { publishProgressPatch } from "@/lib/progress-live";
@@ -316,7 +321,9 @@ export function LearningSession({
           streakStats?: StreakStats;
         };
         if (cancelled) return;
-        const more = (fresh.queue || []).filter((item) => !seenIdsRef.current.has(item.id));
+        const more = applyAgainOrderTail(
+          (fresh.queue || []).filter((item) => !seenIdsRef.current.has(item.id)),
+        );
         if (!more.length) {
           setDeckExhausted(true);
           return;
@@ -769,19 +776,26 @@ export function LearningSession({
 
     await new Promise((resolve) => window.setTimeout(resolve, 160));
     setUndoStack((stack) => [...stack.slice(-19), { card: reviewed, result }]);
-    // Left ("again"): reinsert as the ~20th upcoming card — never front of deck.
+    // Left ("again"): park after the rest of the active set — never front of deck.
     // Right ("correct"): drop from this session queue.
+    if (result === "again") rememberAgainCard(reviewedId);
+    else forgetAgainCard(reviewedId);
     setAllCards((items) => {
       const without = items.filter((item) => item.id !== reviewedId);
       if (result !== "again") return without;
-      return requeueAgainCard(without, {
-        ...reviewed,
-        progress: {
-          state: "LEARNING",
-          review_box: 0,
-          due_at: reviewed.progress?.due_at ?? null,
+      const prevBox = Math.max(0, Number(reviewed.progress?.review_box) || 0);
+      return requeueAgainCard(
+        without,
+        {
+          ...reviewed,
+          progress: {
+            state: "LEARNING",
+            review_box: Math.max(0, prevBox - 1),
+            due_at: reviewed.progress?.due_at ?? null,
+          },
         },
-      });
+        AGAIN_REQUEUE_OFFSET,
+      );
     });
     bumpFire();
     setIndex(0);

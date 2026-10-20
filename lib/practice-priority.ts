@@ -17,8 +17,8 @@ function ts(value?: string | null) {
 }
 
 /**
- * Left-swipe ("again") resets review_box to 0 and bumps incorrect_reviews.
- * Those cards must stay at the front of practice / learn queues.
+ * Left-swipe ("again") demotes toward box 0 and bumps incorrect_reviews.
+ * Fresh misses stay high priority in practice queues.
  */
 export function isResetPriority(card: PracticeCard) {
   const box = card.review_box ?? 0;

@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { LearningSession } from "@/components/learning-session";
 import { useLanguage } from "@/components/language-provider";
 import { prioritizeLearnCard, takeFocusCard } from "@/lib/focus-card";
+import { applyAgainOrderToLearnCards } from "@/lib/learn-again-order";
 import { readLearnCache, readLearnCacheSync, writeLearnCache } from "@/lib/learn-cache";
 import { DAILY_FIRE_GOAL } from "@/lib/streak";
 import type { LearnCard, LearnQueuePayload } from "@/lib/learn-types";
@@ -43,11 +44,12 @@ export function LearnSkeleton() {
 }
 
 function withFocus(queue: LearnCard[], focusId: string | null, focusCard: LearnCard | null) {
-  if (focusCard) return prioritizeLearnCard(queue, focusCard);
-  if (!focusId) return queue;
-  const hit = queue.find((card) => card.id === focusId);
-  if (!hit) return queue;
-  return prioritizeLearnCard(queue, hit);
+  const ordered = applyAgainOrderToLearnCards(queue);
+  if (focusCard) return prioritizeLearnCard(ordered, focusCard);
+  if (!focusId) return ordered;
+  const hit = ordered.find((card) => card.id === focusId);
+  if (!hit) return ordered;
+  return prioritizeLearnCard(ordered, hit);
 }
 
 /**
