@@ -322,7 +322,12 @@ export function LearningSession({
         };
         if (cancelled) return;
         const more = applyAgainOrderTail(
-          (fresh.queue || []).filter((item) => !seenIdsRef.current.has(item.id)),
+          (fresh.queue || []).filter((item) => {
+            if (!seenIdsRef.current.has(item.id)) return true;
+            // Due/again from an earlier batch may re-enter the same session.
+            const due = item.progress?.due_at ? Date.parse(item.progress.due_at) : NaN;
+            return Number.isFinite(due) && due <= Date.now();
+          }),
         );
         if (!more.length) {
           setDeckExhausted(true);

@@ -1,11 +1,10 @@
-/** Leitner-style boxes 0–5. Index = box after the review. */
+/** Leitner-style boxes 0–4. Index = box after the review. */
 export const REVIEW_INTERVALS_SECONDS = [
-  90, // again / box 0 — come back in ~1.5 min
-  30 * 60, // box 1 — 30 min
-  12 * 60 * 60, // box 2 — 12 h
-  24 * 60 * 60, // box 3 — 24 h
-  7 * 24 * 60 * 60, // box 4 — 7 d
-  30 * 24 * 60 * 60, // box 5 — 30 d; next correct → LEARNED
+  12 * 60 * 60, // box 0 pad / demote land
+  12 * 60 * 60, // box 1 — 12 h
+  24 * 60 * 60, // box 2 — 24 h
+  7 * 24 * 60 * 60, // box 3 — 7 d
+  30 * 24 * 60 * 60, // box 4 — 30 d; next correct → LEARNED
 ] as const;
 
 export const MAX_REVIEW_BOX = REVIEW_INTERVALS_SECONDS.length - 1;
@@ -18,7 +17,7 @@ export function calculateNextReview(
   result: ReviewResult,
   now = new Date(),
 ): { nextBox: number; dueAt: Date; state: ProgressState } {
-  // Clamp legacy DB boxes (6–7) into the shorter ladder.
+  // Clamp legacy DB boxes (5–7) into the shorter ladder.
   const safeBox = Math.max(0, Math.min(Number(previousBox) || 0, MAX_REVIEW_BOX));
 
   if (result === "again") {

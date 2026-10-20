@@ -5,9 +5,9 @@ import type { LearnCard, LearnProgress, LearnQueuePayload } from "@/lib/learn-ty
 import { fetchAllPages } from "@/lib/supabase/paginate";
 import { normalizeStudyLanguage, resolveStudyLanguage } from "@/lib/study-language";
 
-/** Hard cap — active-set logic usually yields far fewer cards. */
+/** Hard cap for due backlog + NEW intro combined. */
 export const LEARN_QUEUE_SIZE = 500;
-/** Only the newest N non-LEARNED cards rotate until one graduates. */
+/** How many brand-new cards to introduce per queue fill. */
 export const ACTIVE_LEARN_SET_SIZE = 20;
 export const LEARN_CARD_FIELDS =
   "id,target,translation,definition,example,example_translation,phonetic,image_url,synonyms,usage_note,study_language,created_at";
@@ -74,23 +74,49 @@ function learnUrgency(item: RawProgress | undefined, createdAt: string, nowMs: n
   return reviewed;
 }
 
-/** After left-swipe "again": show the rest of the active set first, then the missed one. */
+/** After left-swipe "again": show the rest of the batch first, then the missed one. */
 export const AGAIN_REQUEUE_OFFSET = ACTIVE_LEARN_SET_SIZE;
 
-/** Newest non-LEARNED cards that may appear in Learn until they graduate. */
-export function selectActiveLearnSet(
+function progressState(item: RawProgress | undefined) {
+  return (item?.state || "NEW").toUpperCase();
+}
+
+function isLearnedState(state: string) {
+  return state === "LEARNED" || state === "KNOWN";
+}
+
+function isNewCard(item: RawProgress | undefined) {
+  return !item || progressState(item) === "NEW";
+}
+
+/** Due / again / reset — any batch, no intro cap. */
+export function isDueForLearn(item: RawProgress | undefined, nowMs: number) {
+  if (isNewCard(item)) return false;
+  const state = progressState(item);
+  if (isLearnedState(state)) return false;
+  if (!item?.due_at) return true;
+  return new Date(item.due_at).getTime() <= nowMs;
+}
+
+/** Newest NEW cards to introduce this fill (waiting LEARNING cards are skipped). */
+export function selectNewLearnBatch(
   cards: RawCard[],
   progressById: Map<string, RawProgress>,
   size = ACTIVE_LEARN_SET_SIZE,
 ): RawCard[] {
   return [...cards]
-    .filter((card) => {
-      const item = progressById.get(card.id);
-      const state = (item?.state || "NEW").toUpperCase();
-      return state !== "LEARNED" && state !== "KNOWN";
-    })
+    .filter((card) => isNewCard(progressById.get(card.id)))
     .sort((a, b) => (Date.parse(b.created_at || "") || 0) - (Date.parse(a.created_at || "") || 0))
     .slice(0, size);
+}
+
+/** @deprecated Prefer selectNewLearnBatch — kept for any external imports. */
+export function selectActiveLearnSet(
+  cards: RawCard[],
+  progressById: Map<string, RawProgress>,
+  size = ACTIVE_LEARN_SET_SIZE,
+): RawCard[] {
+  return selectNewLearnBatch(cards, progressById, size);
 }
 
 /** Insert `card` so it becomes the Nth upcoming card (1-based). Fewer left → append. */
@@ -104,15 +130,30 @@ export function requeueAgainCard<T extends { id: string }>(
   return [...without.slice(0, at), card, ...without.slice(at)];
 }
 
-function isEligibleInActiveSet(item: RawProgress | undefined, nowMs: number) {
-  if (!item || item.state === "NEW") return true;
-  const state = (item.state || "").toUpperCase();
-  if (state === "LEARNED" || state === "KNOWN") return false;
-  if (!item.due_at) return true;
-  return new Date(item.due_at).getTime() <= nowMs;
+function toLearnCard(card: RawCard, item: RawProgress | undefined): LearnCard {
+  const cardProgress: LearnProgress = item
+    ? { state: item.state, review_box: item.review_box || 0, due_at: item.due_at }
+    : { state: "NEW", review_box: 0, due_at: null };
+  const safe = safeCardFields(card);
+  return {
+    id: card.id,
+    target: safe.target,
+    translation: safe.translation,
+    definition: safe.definition ?? card.definition,
+    example: safe.example,
+    example_translation: safe.example_translation,
+    phonetic: card.phonetic,
+    image_url: card.image_url ?? null,
+    synonyms: Array.isArray(card.synonyms) ? card.synonyms.map(String) : [],
+    usage_note: card.usage_note ?? null,
+    progress: cardProgress,
+  };
 }
 
-/** Pure: active-set due / NEW cards, urgency-sorted (recent again at the tail). */
+/**
+ * Due/again cards from any batch first (uncapped by intro size),
+ * then up to ACTIVE_LEARN_SET_SIZE brand-new cards.
+ */
 export function buildLearnQueue(
   cards: RawCard[],
   progress: RawProgress[],
@@ -121,35 +162,22 @@ export function buildLearnQueue(
 ): LearnQueuePayload {
   const progressById = new Map(progress.map((item) => [item.card_id, item]));
   const nowMs = now.getTime();
-  const active = selectActiveLearnSet(cards, progressById, ACTIVE_LEARN_SET_SIZE);
-  const queue: LearnCard[] = active
-    .filter((card) => isEligibleInActiveSet(progressById.get(card.id), nowMs))
+
+  const dueCards = cards
+    .filter((card) => isDueForLearn(progressById.get(card.id), nowMs))
     .sort(
       (a, b) =>
         learnUrgency(progressById.get(b.id), b.created_at, nowMs) -
         learnUrgency(progressById.get(a.id), a.created_at, nowMs),
-    )
-    .slice(0, LEARN_QUEUE_SIZE)
-    .map((card) => {
-      const item = progressById.get(card.id);
-      const cardProgress: LearnProgress = item
-        ? { state: item.state, review_box: item.review_box || 0, due_at: item.due_at }
-        : { state: "NEW", review_box: 0, due_at: null };
-      const safe = safeCardFields(card);
-      return {
-        id: card.id,
-        target: safe.target,
-        translation: safe.translation,
-        definition: safe.definition ?? card.definition,
-        example: safe.example,
-        example_translation: safe.example_translation,
-        phonetic: card.phonetic,
-        image_url: card.image_url ?? null,
-        synonyms: Array.isArray(card.synonyms) ? card.synonyms.map(String) : [],
-        usage_note: card.usage_note ?? null,
-        progress: cardProgress,
-      };
-    });
+    );
+
+  const newBatch = selectNewLearnBatch(cards, progressById, ACTIVE_LEARN_SET_SIZE);
+  const dueIds = new Set(dueCards.map((card) => card.id));
+  const ordered = [...dueCards, ...newBatch.filter((card) => !dueIds.has(card.id))].slice(
+    0,
+    LEARN_QUEUE_SIZE,
+  );
+  const queue = ordered.map((card) => toLearnCard(card, progressById.get(card.id)));
 
   return {
     queue,
