@@ -1,12 +1,13 @@
 /** Server-side Microsoft Edge Read Aloud synthesis for the neural card voices. */
-import { createHash, randomBytes } from "crypto";
+import { randomBytes } from "crypto";
 import WebSocket from "ws";
+import { generateSecMsGecV2 } from "@/lib/edge-tts-gec";
 
 const TRUSTED_CLIENT_TOKEN = "6A5AA1D4EAFF4E9FB37E23D68491D6F4";
 const CHROMIUM_FULL_VERSION = "143.0.3650.75";
 const CHROMIUM_MAJOR = CHROMIUM_FULL_VERSION.split(".")[0];
-const SEC_MS_GEC_VERSION = `1-${CHROMIUM_FULL_VERSION}`;
-const WINDOWS_EPOCH_SECONDS = 11_644_473_600;
+// edge-tts 7.3+ — Microsoft rejects legacy Sec-MS-GEC v1 on many edges (incl. Vercel).
+const SEC_MS_GEC_VERSION = `2-${CHROMIUM_FULL_VERSION}`;
 const MIN_AUDIO_BYTES = 600;
 const RETRYABLE_ERROR_WINDOW_MS = 1_500;
 
@@ -76,21 +77,12 @@ function parseAudio(message: Buffer) {
   return payload.length ? payload : null;
 }
 
-function generateSecMsGec() {
-  let ticks = Date.now() / 1000 + clockSkewSeconds + WINDOWS_EPOCH_SECONDS;
-  ticks -= ticks % 300;
-  ticks *= 10_000_000;
-  return createHash("sha256")
-    .update(`${ticks.toFixed(0)}${TRUSTED_CLIENT_TOKEN}`, "ascii")
-    .digest("hex")
-    .toUpperCase();
-}
-
 function edgeUrl() {
+  const gec = generateSecMsGecV2(Date.now() / 1000 + clockSkewSeconds);
   return (
     "wss://api.msedgeservices.com/tts/cognitiveservices/websocket/v1" +
     `?Ocp-Apim-Subscription-Key=${TRUSTED_CLIENT_TOKEN}` +
-    `&Sec-MS-GEC=${generateSecMsGec()}` +
+    `&Sec-MS-GEC=${gec}` +
     `&Sec-MS-GEC-Version=${SEC_MS_GEC_VERSION}` +
     `&ConnectionId=${connectionId()}`
   );
