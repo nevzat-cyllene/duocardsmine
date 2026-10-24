@@ -5,7 +5,6 @@
 const TRUSTED_CLIENT_TOKEN = "6A5AA1D4EAFF4E9FB37E23D68491D6F4";
 const WIN_EPOCH = 11_644_473_600;
 const S_TO_NS = 1e9;
-const U32 = 0xffff_ffff;
 
 const SHA256_INITIAL = [
   0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
@@ -77,10 +76,10 @@ function sigma1(value: number) {
 
 /** ROTR helpers via (x * 2^32+1) >> n — matches edge-tts drm.py. */
 function rotXor(value: number, shifts: number[]) {
-  const wide = BigInt(u32(value)) * 0x1_0000_0001n;
-  let out = 0n;
+  const wide = BigInt(u32(value)) * BigInt("0x100000001");
+  let out = BigInt(0);
   for (const shift of shifts) out ^= wide >> BigInt(shift);
-  return Number(out & 0xffff_ffffn);
+  return Number(out & BigInt("0xffffffff"));
 }
 
 function wordsLe4Even(data: Buffer) {
@@ -225,8 +224,8 @@ function sha256Digest(data: Buffer) {
 }
 
 function cs64Digest(data: Buffer, digest: Buffer): [number, number] {
-  let keyA = digest.readUInt32LE(0) | 1;
-  let keyB = digest.readUInt32LE(4) | 1;
+  const keyA = digest.readUInt32LE(0) | 1;
+  const keyB = digest.readUInt32LE(4) | 1;
   const factors: [number, number] = [u32(Math.imul(keyA, CS64_FACTOR)), u32(Math.imul(keyB, CS64_FACTOR))];
   const terms = CS64_COEFFICIENTS.map(([coefficient], index) =>
     u32(Math.imul(coefficient, factors[index % 2])),
