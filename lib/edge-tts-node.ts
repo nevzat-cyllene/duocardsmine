@@ -96,8 +96,14 @@ function edgeUrl() {
   );
 }
 
-function isForbidden(error: unknown): error is EdgeTtsError {
-  return error instanceof EdgeTtsError && error.statusCode === 403;
+function isHandshakeAuthError(error: unknown): error is EdgeTtsError {
+  // Classic GEC rejection is 403. Some Azure egress paths return 200 instead of
+  // Switching Protocols — still worth one clock-corrected retry when Date is present.
+  return (
+    error instanceof EdgeTtsError &&
+    (error.statusCode === 403 || error.statusCode === 200) &&
+    Boolean(error.serverDate)
+  );
 }
 
 /**
@@ -160,12 +166,28 @@ function synthesizeOnce(text: string, voice: string, rate: string, timeoutMs: nu
     const timer = setTimeout(() => finish(new Error("Edge neural TTS timeout")), timeoutMs);
 
     ws.once("unexpected-response", (request, response) => {
-      const error = new EdgeTtsError(`Edge neural TTS rejected (${response.statusCode || "unknown"})`);
-      error.statusCode = response.statusCode;
-      error.serverDate = typeof response.headers.date === "string" ? response.headers.date : undefined;
-      request.destroy(error);
-      response.destroy();
-      finish(error);
+      const chunks: Buffer[] = [];
+      response.on("data", (chunk) => {
+        if (chunks.reduce((n, c) => n + c.length, 0) < 240) {
+          chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+        }
+      });
+      response.on("end", () => {
+        const preview = Buffer.concat(chunks).toString("utf8").replace(/\s+/g, " ").trim().slice(0, 160);
+        const error = new EdgeTtsError(
+          `Edge neural TTS rejected (${response.statusCode || "unknown"})${preview ? `: ${preview}` : ""}`,
+        );
+        error.statusCode = response.statusCode;
+        error.serverDate = typeof response.headers.date === "string" ? response.headers.date : undefined;
+        finish(error);
+      });
+      response.on("error", () => {
+        const error = new EdgeTtsError(`Edge neural TTS rejected (${response.statusCode || "unknown"})`);
+        error.statusCode = response.statusCode;
+        error.serverDate = typeof response.headers.date === "string" ? response.headers.date : undefined;
+        finish(error);
+      });
+      request.destroy();
     });
     ws.on("open", () => {
       const timestamp = edgeTimestamp();
@@ -213,8 +235,8 @@ export async function synthesizeEdgeNode(
   try {
     return await synthesizeOnce(cleaned, voice, rate, timeoutMs);
   } catch (error) {
-    if (isForbidden(error)) {
-      // A 403 can contain Edge's date; correct the GEC clock once and retry.
+    if (isHandshakeAuthError(error)) {
+      // Handshake Date lets us correct the GEC clock once and retry.
       adjustClock(error);
       return synthesizeOnce(cleaned, voice, rate, timeoutMs);
     }

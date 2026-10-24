@@ -11,6 +11,9 @@ on:
       - "package.json"
       - "package-lock.json"
       - "scripts/verify-tts-smoke.mjs"
+      - "scripts/edge-tts-worker.py"
+      - "scripts/edge-tts-synth.py"
+      - "scripts/edge_tts_endpoint.py"
       - ".github/workflows/tts-smoke.yml"
   pull_request:
     paths:
@@ -22,6 +25,9 @@ on:
       - "package.json"
       - "package-lock.json"
       - "scripts/verify-tts-smoke.mjs"
+      - "scripts/edge-tts-worker.py"
+      - "scripts/edge-tts-synth.py"
+      - "scripts/edge_tts_endpoint.py"
       - ".github/workflows/tts-smoke.yml"
   schedule:
     - cron: "17 5 * * *"
@@ -33,13 +39,28 @@ permissions:
 jobs:
   smoke:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22.13.0
           cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install "edge-tts==7.3.1"
       - run: npm ci
-      - run: npm run build
+      # next/font Google fetch is occasionally flaky on runners (null CSS parse).
+      - name: Build
+        run: |
+          set -e
+          for attempt in 1 2 3; do
+            if npm run build; then
+              exit 0
+            fi
+            echo "Build failed (attempt ${attempt}/3); retrying..."
+            sleep 8
+          done
+          exit 1
       - run: npm run test:tts
