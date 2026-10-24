@@ -176,18 +176,23 @@ export function unlockSpeech() {
     sharedAudioUrl = SILENT_WAV;
   }
   void target.play().then(() => {
-    target.pause();
-    target.muted = false;
-    try { target.currentTime = 0; } catch { /* ignore */ }
-    if (unlockingShared && sharedAudioUrl === SILENT_WAV) {
-      sharedAudioUrl = "";
-      try {
-        target.removeAttribute("src");
-        target.load();
-      } catch {
-        /* ignore */
+    // The real TTS clip may have been assigned while the silent unlock was
+    // resolving. Never pause that clip or clear its source here.
+    const stillUnlockClip = !unlockingShared || sharedAudioUrl === SILENT_WAV;
+    if (stillUnlockClip) {
+      target.pause();
+      try { target.currentTime = 0; } catch { /* ignore */ }
+      if (unlockingShared) {
+        sharedAudioUrl = "";
+        try {
+          target.removeAttribute("src");
+          target.load();
+        } catch {
+          /* ignore */
+        }
       }
     }
+    target.muted = false;
     audioUnlocked = true;
   }).catch(() => {
     target.muted = false;
