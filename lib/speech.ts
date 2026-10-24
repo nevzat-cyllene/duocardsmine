@@ -281,7 +281,13 @@ function speakBrowserFallback(value: string, options?: { lang?: string; rate?: n
 
   // English: never use OS/robot voices — Andrew neural only (silence if fetch fails).
   if (!prefix || prefix === "en") {
-    return false;
+    const voice = pickVoice(accent || settings.accent);
+    const utterance = new SpeechSynthesisUtterance(value);
+    utterance.lang = options?.lang || (accent === "UK" ? "en-GB" : "en-US");
+    utterance.rate = options?.rate ?? (settings.slowAudio ? 0.65 : 0.88);
+    if (voice) utterance.voice = voice;
+    window.speechSynthesis.speak(utterance);
+    return true;
   }
 
   // Non-English: matching OS voice only when neural fails.
@@ -353,13 +359,21 @@ function playBlobUrl(
   };
   audio.onerror = () => {
     if (currentAudio === audio) currentAudio = null;
-    if (token !== speakToken || retried) return;
+    if (token !== speakToken) return;
+    if (retried) {
+      speakBrowserFallback(value, options, accent);
+      return;
+    }
     const lang = normLang(options?.lang || "");
     // English: never robot — one neural re-fetch then silence.
     if (lang.startsWith("en") || !lang) {
       audioUrlCache.delete(cacheKeyFor(value, resolveVoiceKey(options), edgeRateParam(options)));
       void fetchNeuralUrl(value, resolveVoiceKey(options), options).then((retryUrl) => {
-        if (token !== speakToken || !retryUrl || !pageAllowsSpeech()) return;
+        if (token !== speakToken || !pageAllowsSpeech()) return;
+        if (!retryUrl) {
+          speakBrowserFallback(value, options, accent);
+          return;
+        }
         playBlobUrl(retryUrl, token, value, options, accent, true);
       });
       return;
@@ -371,7 +385,10 @@ function playBlobUrl(
     if (token !== speakToken) return;
     void audio.play().catch(() => {
       const lang = normLang(options?.lang || "");
-      if (lang.startsWith("en") || !lang) return;
+      if (lang.startsWith("en") || !lang) {
+        speakBrowserFallback(value, options, accent);
+        return;
+      }
       if (token === speakToken) speakBrowserFallback(value, options, accent);
     });
   });
@@ -749,7 +766,6 @@ async function speakSegment(
   }
   if (token !== speakToken || !pageAllowsSpeech()) return;
   // English stays silent rather than robotic OS voice.
-  if (voiceKey === "US" || voiceKey === "UK") return;
   speakBrowserFallback(value, options, bridgeAccent);
   await new Promise<void>((resolve) => {
     window.setTimeout(resolve, Math.min(tight ? 1800 : 4000, Math.max(tight ? 280 : 600, value.length * (tight ? 42 : 55))));
