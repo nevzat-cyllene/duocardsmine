@@ -457,7 +457,7 @@ export async function GET(request: Request) {
     const cacheKey =
       voiceKey === "KU"
         ? `KU|${kuSpeaker}|${rateParam || "default"}|${text}`
-        : `${voiceKey}|48n4-edge-api|${rate}|${text}`;
+        : `${voiceKey}|48n5-bing-v2|${rate}|${text}`;
     const contentType = "audio/mpeg";
 
     const cached = audioCache.get(cacheKey);

@@ -78,10 +78,13 @@ function parseAudio(message: Buffer) {
 }
 
 function edgeUrl() {
+  // Stock edge-tts 7.3.1 still uses speech.platform.bing.com + TrustedClientToken.
+  // api.msedgeservices.com often returns HTTP 200 instead of a WebSocket upgrade
+  // (broken on Vercel and many residential edges) — do not use it for Node.
   const gec = generateSecMsGecV2(Date.now() / 1000 + clockSkewSeconds);
   return (
-    "wss://api.msedgeservices.com/tts/cognitiveservices/websocket/v1" +
-    `?Ocp-Apim-Subscription-Key=${TRUSTED_CLIENT_TOKEN}` +
+    "wss://speech.platform.bing.com/consumer/speech/synthesize/readaloud/edge/v1" +
+    `?TrustedClientToken=${TRUSTED_CLIENT_TOKEN}` +
     `&Sec-MS-GEC=${gec}` +
     `&Sec-MS-GEC-Version=${SEC_MS_GEC_VERSION}` +
     `&ConnectionId=${connectionId()}`
@@ -142,6 +145,8 @@ function synthesizeOnce(text: string, voice: string, rate: string, timeoutMs: nu
     };
 
     const ws = new WebSocket(edgeUrl(), {
+      // Match edge-tts 7.3.1 WSS_HEADERS (+ muid cookie). Avoid Accept-Encoding on
+      // the upgrade request — some edges mishandle it and return HTTP 200.
       headers: {
         Pragma: "no-cache",
         "Cache-Control": "no-cache",
@@ -149,10 +154,10 @@ function synthesizeOnce(text: string, voice: string, rate: string, timeoutMs: nu
         "User-Agent":
           `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) ` +
           `Chrome/${CHROMIUM_MAJOR}.0.0.0 Safari/537.36 Edg/${CHROMIUM_MAJOR}.0.0.0`,
-        "Accept-Encoding": "gzip, deflate, br, zstd",
         "Accept-Language": "en-US,en;q=0.9",
         Cookie: `muid=${randomBytes(16).toString("hex").toUpperCase()};`,
       },
+      perMessageDeflate: true,
       handshakeTimeout: timeoutMs,
     });
     const timer = setTimeout(() => finish(new Error("Edge neural TTS timeout")), timeoutMs);
