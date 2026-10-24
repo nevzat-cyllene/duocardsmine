@@ -7,6 +7,9 @@ export async function middleware(request: NextRequest) {
   const config = getSupabaseConfig();
   const pathname = request.nextUrl.pathname;
   const bypass = isAuthBypass();
+  // The speech route chooses cache policy per response: immutable local MP3s
+  // are safe to reuse, while its JSON failures are explicitly no-store.
+  const speechControlsItsCache = pathname === "/api/speech";
   const publicPath =
     pathname === "/login" ||
     pathname === "/register" ||
@@ -26,16 +29,20 @@ export async function middleware(request: NextRequest) {
 
   if (!config || (!bypass && publicPath)) {
     const open = NextResponse.next();
-    open.headers.set("Cache-Control", "private, no-store, no-cache, must-revalidate");
-    open.headers.set("CDN-Cache-Control", "no-store");
+    if (!speechControlsItsCache) {
+      open.headers.set("Cache-Control", "private, no-store, no-cache, must-revalidate");
+      open.headers.set("CDN-Cache-Control", "no-store");
+    }
     return open;
   }
 
   // Speech/build/etc. stay open even during trial.
   if (bypass && publicPath && pathname.startsWith("/api/")) {
     const open = NextResponse.next();
-    open.headers.set("Cache-Control", "private, no-store, no-cache, must-revalidate");
-    open.headers.set("CDN-Cache-Control", "no-store");
+    if (!speechControlsItsCache) {
+      open.headers.set("Cache-Control", "private, no-store, no-cache, must-revalidate");
+      open.headers.set("CDN-Cache-Control", "no-store");
+    }
     return open;
   }
 

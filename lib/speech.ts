@@ -14,8 +14,12 @@ let audioUnlocked = false;
 const audioUrlCache = new Map<string, string>();
 const inflight = new Map<string, Promise<string | null>>();
 const MAX_AUDIO_CACHE = 80;
-const SPEECH_VERSION = "v26-mpeg-trim";
-const FETCH_TIMEOUT_MS = 16_000;
+// Bump this whenever the server-side synthesis protocol changes so stale
+// browser responses cannot survive an Edge rollout.
+const SPEECH_VERSION = "v28-edge-api";
+// Edge normally responds in 2–5 seconds. This leaves room for a cold request
+// without keeping a card silent through the former 16-second wait.
+const FETCH_TIMEOUT_MS = 7_500;
 const SILENT_WAV =
   "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
 
@@ -490,8 +494,9 @@ async function fetchNeuralUrl(
     const timer = window.setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
     try {
       const response = await fetch(speechUrl(value, voiceKey, rateKey, options?.lang, bill), {
-        // Never HTTP-cache speech — stale 500/JSON from outages became "silent → robot".
-        cache: "no-store",
+        // The route marks successful MP3s immutable and every error no-store.
+        // Reuse valid audio across reloads instead of regenerating familiar cards.
+        cache: "default",
         signal: controller.signal,
       });
       if (response.status === 402) {
@@ -750,8 +755,16 @@ async function speakSegment(
     await playBlobUrlTight(cached, token, value, options, bridgeAccent);
     return;
   }
+  const firstAttemptAt = Date.now();
   let url = await fetchNeuralUrl(value, voiceKey, options);
-  if ((!url || !pageAllowsSpeech()) && token === speakToken && voiceKey !== "KU") {
+  const firstAttemptMs = Date.now() - firstAttemptAt;
+  if (
+    (!url || !pageAllowsSpeech()) &&
+    token === speakToken &&
+    voiceKey !== "KU" &&
+    // Do not repeat a timeout: that made the browser fallback wait twice.
+    firstAttemptMs < 1_500
+  ) {
     // One retry for Edge voices — avoids a single aborted fetch becoming silence forever.
     url = await fetchNeuralUrl(value, voiceKey, options);
   }

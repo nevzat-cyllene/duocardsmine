@@ -72,7 +72,9 @@ if (!g.__duocardsEdgeWorkerChain) g.__duocardsEdgeWorkerChain = Promise.resolve(
 
 const CACHE_TTL_MS = 1000 * 60 * 60 * 6;
 const MAX_ENTRIES = 80;
-const SYNTH_TIMEOUT_MS = 10_000;
+// Keep this below the browser fetch budget so a broken upstream reaches the
+// fallback once instead of making the client wait through two long attempts.
+const SYNTH_TIMEOUT_MS = 6_500;
 const KU_SYNTH_TIMEOUT_MS = 18_000;
 const MIN_AUDIO_BYTES = 600;
 const PYTHON_WORKER = path.join(process.cwd(), "scripts", "edge-tts-worker.py");
@@ -401,10 +403,24 @@ function audioResponse(
     headers: {
       "Content-Type": contentType,
       "Content-Length": String(bytes.length),
-      "Cache-Control": "public, max-age=2592000, immutable",
+      // Cache only in the learner's browser; never put card text/audio into a
+      // shared CDN cache.
+      "Cache-Control": "private, max-age=2592000, immutable",
+      "CDN-Cache-Control": "no-store",
       "X-Speech-Cache": cacheState,
       ...(meta?.engine ? { "X-Speech-Engine": meta.engine } : {}),
       ...(typeof meta?.ms === "number" ? { "X-Speech-Ms": String(meta.ms) } : {}),
+    },
+  });
+}
+
+/** Browser audio may be cached; transient API errors must never be. */
+function noStoreJson(body: Record<string, unknown>, status: number) {
+  return NextResponse.json(body, {
+    status,
+    headers: {
+      "Cache-Control": "no-store",
+      "CDN-Cache-Control": "no-store",
     },
   });
 }
@@ -421,13 +437,15 @@ function warmWorker() {
   }
 }
 
-warmWorker();
+// Route modules are evaluated during `next build`; do not spawn a networked
+// worker while producing the deployment artifact.
+if (process.env.NEXT_PHASE !== "phase-production-build") warmWorker();
 
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
     const text = (searchParams.get("text") || "").trim().slice(0, 220);
-    if (!text) return NextResponse.json({ error: "Missing text" }, { status: 400 });
+    if (!text) return noStoreJson({ error: "Missing text" }, 400);
 
     const voiceKey = resolveVoiceKey(searchParams);
     const rateParam = searchParams.get("rate");
@@ -437,7 +455,7 @@ export async function GET(request: Request) {
     const cacheKey =
       voiceKey === "KU"
         ? `KU|${kuSpeaker}|${rateParam || "default"}|${text}`
-        : `${voiceKey}|48n2|${rate}|${text}`;
+        : `${voiceKey}|48n4-edge-api|${rate}|${text}`;
     const contentType = "audio/mpeg";
 
     const cached = audioCache.get(cacheKey);
@@ -457,7 +475,7 @@ export async function GET(request: Request) {
           data: { user },
         } = await supabase.auth.getUser();
         if (!user) {
-          return NextResponse.json({ error: "Sign in required", code: "AUTH" }, { status: 401 });
+          return noStoreJson({ error: "Sign in required", code: "AUTH" }, 401);
         }
         kuUserId = user.id;
         // Free prefetch/auto: skip plan + quota DB — auth alone is enough.
@@ -466,7 +484,7 @@ export async function GET(request: Request) {
           kuPlan = await loadUserPlan(supabase, user.id, user.email);
           const quota = await checkKuQuota(supabase, user.id, kuPlan);
           if (!quota.ok) {
-            return NextResponse.json(
+            return noStoreJson(
               {
                 error: "QUOTA_EXCEEDED",
                 code: "QUOTA_EXCEEDED",
@@ -475,12 +493,12 @@ export async function GET(request: Request) {
                 monthly: quota.monthly,
                 limit: quota.limit,
               },
-              { status: 402 },
+              402,
             );
           }
         }
       } catch {
-        return NextResponse.json({ error: "Sign in required", code: "AUTH" }, { status: 401 });
+        return noStoreJson({ error: "Sign in required", code: "AUTH" }, 401);
       }
     }
 
@@ -543,13 +561,13 @@ export async function GET(request: Request) {
     });
   } catch (error) {
     if (error instanceof QuotaError || (error instanceof Error && error.message === "QUOTA_EXCEEDED")) {
-      return NextResponse.json(
+      return noStoreJson(
         { error: "QUOTA_EXCEEDED", code: "QUOTA_EXCEEDED" },
-        { status: 402 },
+        402,
       );
     }
     console.error("speech error", error);
     const detail = error instanceof Error ? error.message : String(error);
-    return NextResponse.json({ error: "Speech failed", detail: detail.slice(0, 240) }, { status: 500 });
+    return noStoreJson({ error: "Speech failed", detail: detail.slice(0, 240) }, 500);
   }
 }
