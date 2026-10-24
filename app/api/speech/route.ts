@@ -396,7 +396,7 @@ function audioResponse(
   bytes: Buffer,
   contentType: string,
   cacheState: "hit" | "miss" | "shared",
-  meta?: { engine?: string; ms?: number },
+  meta?: { engine?: string; ms?: number; voice?: string },
 ) {
   return new NextResponse(new Uint8Array(bytes), {
     status: 200,
@@ -410,6 +410,7 @@ function audioResponse(
       "X-Speech-Cache": cacheState,
       ...(meta?.engine ? { "X-Speech-Engine": meta.engine } : {}),
       ...(typeof meta?.ms === "number" ? { "X-Speech-Ms": String(meta.ms) } : {}),
+      ...(meta?.voice ? { "X-Speech-Voice": meta.voice } : {}),
     },
   });
 }
@@ -448,6 +449,7 @@ export async function GET(request: Request) {
     if (!text) return noStoreJson({ error: "Missing text" }, 400);
 
     const voiceKey = resolveVoiceKey(searchParams);
+    const edgeVoice = voiceKey === "KU" ? undefined : VOICES[voiceKey];
     const rateParam = searchParams.get("rate");
     const rate = resolveEdgeRate(rateParam);
     const kuSpeaker = resolveKuSpeaker(searchParams.get("speaker"));
@@ -460,7 +462,7 @@ export async function GET(request: Request) {
 
     const cached = audioCache.get(cacheKey);
     if (cached && Date.now() - cached.at < CACHE_TTL_MS) {
-      return audioResponse(cached.bytes, cached.contentType, "hit", { engine: "cache" });
+      return audioResponse(cached.bytes, cached.contentType, "hit", { engine: "cache", voice: edgeVoice });
     }
 
     // Kurmanji API credit: only gate/bill manual speaker taps (`bill=1`).
@@ -521,6 +523,7 @@ export async function GET(request: Request) {
       return audioResponse(shared.bytes, shared.contentType, "shared", {
         engine: shared.engine,
         ms: shared.ms,
+        voice: edgeVoice,
       });
     }
 
@@ -531,7 +534,7 @@ export async function GET(request: Request) {
       if (voiceKey === "KU") {
         bytes = await synthesizeKurmanji(text, rateParam, kuSpeaker);
       } else {
-        const synth = await synthesize(text, VOICES[voiceKey], rate);
+        const synth = await synthesize(text, edgeVoice!, rate);
         bytes = synth.bytes;
         engine = synth.engine;
       }
@@ -558,6 +561,7 @@ export async function GET(request: Request) {
     return audioResponse(result.bytes, result.contentType, "miss", {
       engine: result.engine,
       ms: result.ms,
+      voice: edgeVoice,
     });
   } catch (error) {
     if (error instanceof QuotaError || (error instanceof Error && error.message === "QUOTA_EXCEEDED")) {

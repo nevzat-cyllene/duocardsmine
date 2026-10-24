@@ -1,0 +1,45 @@
+name: Andrew TTS smoke
+
+on:
+  push:
+    paths:
+      - "app/api/speech/route.ts"
+      - "lib/edge-tts-node.ts"
+      - "lib/speech.ts"
+      - "middleware.ts"
+      - "next.config.ts"
+      - "package.json"
+      - "package-lock.json"
+      - "scripts/verify-tts-smoke.mjs"
+      - ".github/workflows/tts-smoke.yml"
+  pull_request:
+    paths:
+      - "app/api/speech/route.ts"
+      - "lib/edge-tts-node.ts"
+      - "lib/speech.ts"
+      - "middleware.ts"
+      - "next.config.ts"
+      - "package.json"
+      - "package-lock.json"
+      - "scripts/verify-tts-smoke.mjs"
+      - ".github/workflows/tts-smoke.yml"
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.13.0
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm run test:tts

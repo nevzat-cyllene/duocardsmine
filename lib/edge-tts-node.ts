@@ -8,6 +8,7 @@ const CHROMIUM_MAJOR = CHROMIUM_FULL_VERSION.split(".")[0];
 const SEC_MS_GEC_VERSION = `1-${CHROMIUM_FULL_VERSION}`;
 const WINDOWS_EPOCH_SECONDS = 11_644_473_600;
 const MIN_AUDIO_BYTES = 600;
+const RETRYABLE_ERROR_WINDOW_MS = 1_500;
 
 // Edge's server clock is commonly a few seconds behind a serverless instance.
 let clockSkewSeconds = -2;
@@ -97,6 +98,20 @@ function edgeUrl() {
 
 function isForbidden(error: unknown): error is EdgeTtsError {
   return error instanceof EdgeTtsError && error.statusCode === 403;
+}
+
+/**
+ * A brief connection reset can happen before Edge accepts the WebSocket. Retry
+ * only these fast transport failures; timeouts and rejected requests should
+ * still return promptly so the browser never waits through two full budgets.
+ */
+function isRetryableTransportError(error: unknown) {
+  const errno = error as NodeJS.ErrnoException;
+  if (["ECONNRESET", "ECONNREFUSED", "EPIPE", "ENETUNREACH", "EHOSTUNREACH", "EAI_AGAIN"].includes(errno?.code || "")) {
+    return true;
+  }
+  const message = error instanceof Error ? error.message : String(error);
+  return /socket hang up|socket closed without audio|network error|connection reset|connection aborted/i.test(message);
 }
 
 function adjustClock(error: EdgeTtsError) {
@@ -194,11 +209,27 @@ export async function synthesizeEdgeNode(
 ): Promise<Buffer> {
   const cleaned = text.replace(/\s+/g, " ").trim();
   if (!cleaned) throw new Error("Empty TTS text");
+  const startedAt = Date.now();
   try {
     return await synthesizeOnce(cleaned, voice, rate, timeoutMs);
   } catch (error) {
-    if (!isForbidden(error)) throw error;
-    adjustClock(error);
-    return synthesizeOnce(cleaned, voice, rate, timeoutMs);
+    if (isForbidden(error)) {
+      // A 403 can contain Edge's date; correct the GEC clock once and retry.
+      adjustClock(error);
+      return synthesizeOnce(cleaned, voice, rate, timeoutMs);
+    }
+
+    const elapsedMs = Date.now() - startedAt;
+    const remainingMs = timeoutMs - elapsedMs;
+    if (
+      !isRetryableTransportError(error) ||
+      elapsedMs > RETRYABLE_ERROR_WINDOW_MS ||
+      remainingMs < RETRYABLE_ERROR_WINDOW_MS
+    ) {
+      throw error;
+    }
+
+    // Never extend the route's original timeout budget on a retry.
+    return synthesizeOnce(cleaned, voice, rate, remainingMs);
   }
 }
