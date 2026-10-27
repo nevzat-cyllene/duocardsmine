@@ -41,3 +41,10 @@ export function clearPracticeCache() {
     /* ignore */
   }
 }
+
+/** Drop a deleted card so ORDER/MATCH/FILL cannot keep serving it from session cache. */
+export function removePracticeCacheCard(cardId: string) {
+  const current = memory || readPracticeCache();
+  if (!current?.length) return;
+  writePracticeCache(current.filter((card) => card.id !== cardId));
+}

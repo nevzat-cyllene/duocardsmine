@@ -11,6 +11,7 @@ import { useSaveToast } from "@/components/save-toast";
 import { writeFocusCard } from "@/lib/focus-card";
 import { clearLearnCache } from "@/lib/learn-cache";
 import type { LearnCard } from "@/lib/learn-types";
+import { removePracticeCacheCard } from "@/lib/practice-cache";
 import {
   batteryLevel,
   batteryToneClass,
@@ -218,6 +219,7 @@ export function MyCardsPanel({ initialCards, onCardsChange }: { initialCards: Ca
     // Optimistic remove — modal closes instantly; list updates like oil.
     setPendingDelete(null);
     commit(cards.filter((item) => item.id !== card.id));
+    removePracticeCacheCard(card.id);
     try {
       const response = await fetch(`/api/cards/${card.id}`, { method: "DELETE" });
       if (!response.ok) {
