@@ -77,14 +77,17 @@ function parseAudio(message: Buffer) {
   return payload.length ? payload : null;
 }
 
-function edgeUrl() {
-  // Stock edge-tts 7.3.1 still uses speech.platform.bing.com + TrustedClientToken.
-  // api.msedgeservices.com often returns HTTP 200 instead of a WebSocket upgrade
-  // (broken on Vercel and many residential edges) — do not use it for Node.
+type EdgeEndpoint = "modern" | "legacy";
+
+function edgeUrl(endpoint: EdgeEndpoint) {
   const gec = generateSecMsGecV2(Date.now() / 1000 + clockSkewSeconds);
+  const base = endpoint === "modern"
+    ? "wss://api.msedgeservices.com/tts/cognitiveservices/websocket/v1" +
+      `?Ocp-Apim-Subscription-Key=${TRUSTED_CLIENT_TOKEN}`
+    : "wss://speech.platform.bing.com/consumer/speech/synthesize/readaloud/edge/v1" +
+      `?TrustedClientToken=${TRUSTED_CLIENT_TOKEN}`;
   return (
-    "wss://speech.platform.bing.com/consumer/speech/synthesize/readaloud/edge/v1" +
-    `?TrustedClientToken=${TRUSTED_CLIENT_TOKEN}` +
+    base +
     `&Sec-MS-GEC=${gec}` +
     `&Sec-MS-GEC-Version=${SEC_MS_GEC_VERSION}` +
     `&ConnectionId=${connectionId()}`
@@ -121,7 +124,13 @@ function adjustClock(error: EdgeTtsError) {
   if (Number.isFinite(serverMs)) clockSkewSeconds = serverMs / 1000 - Date.now() / 1000;
 }
 
-function synthesizeOnce(text: string, voice: string, rate: string, timeoutMs: number): Promise<Buffer> {
+function synthesizeOnce(
+  text: string,
+  voice: string,
+  rate: string,
+  timeoutMs: number,
+  endpoint: EdgeEndpoint,
+): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
     let lastTextMessage = "";
@@ -144,7 +153,7 @@ function synthesizeOnce(text: string, voice: string, rate: string, timeoutMs: nu
       else resolve(audio);
     };
 
-    const ws = new WebSocket(edgeUrl(), {
+    const ws = new WebSocket(edgeUrl(endpoint), {
       // Match edge-tts 7.3.1 WSS_HEADERS (+ muid cookie). Avoid Accept-Encoding on
       // the upgrade request — some edges mishandle it and return HTTP 200.
       headers: {
@@ -230,12 +239,12 @@ export async function synthesizeEdgeNode(
   if (!cleaned) throw new Error("Empty TTS text");
   const startedAt = Date.now();
   try {
-    return await synthesizeOnce(cleaned, voice, rate, timeoutMs);
+    return await synthesizeOnce(cleaned, voice, rate, timeoutMs, "modern");
   } catch (error) {
     if (isHandshakeAuthError(error)) {
       // Handshake Date lets us correct the GEC clock once and retry.
       adjustClock(error);
-      return synthesizeOnce(cleaned, voice, rate, timeoutMs);
+      return synthesizeOnce(cleaned, voice, rate, timeoutMs, "modern");
     }
 
     const elapsedMs = Date.now() - startedAt;
@@ -249,6 +258,9 @@ export async function synthesizeEdgeNode(
     }
 
     // Never extend the route's original timeout budget on a retry.
-    return synthesizeOnce(cleaned, voice, rate, remainingMs);
+    // Microsoft is gradually moving Read Aloud traffic between its current
+    // cognitive-services host and the legacy Bing host. A fast transport/no-audio
+    // failure on one is retried once on the other within the original budget.
+    return synthesizeOnce(cleaned, voice, rate, remainingMs, "legacy");
   }
 }

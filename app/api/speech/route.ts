@@ -62,7 +62,6 @@ type SpeechGlobals = {
   >;
   __duocardsEdgeWorker?: WorkerState | null;
   __duocardsEdgeWorkerChain?: Promise<unknown>;
-  __duocardsEdgeWarmed?: boolean;
 };
 
 const g = globalThis as typeof globalThis & SpeechGlobals;
@@ -140,7 +139,6 @@ function resolveVoiceKey(searchParams: URLSearchParams): VoiceKey | "KU" {
 function killWorker(reason?: string) {
   const state = g.__duocardsEdgeWorker ?? null;
   g.__duocardsEdgeWorker = null;
-  g.__duocardsEdgeWarmed = false;
   if (!state) return;
   for (const wake of state.readyWaiters.splice(0)) wake();
   if (state.pending) {
@@ -425,22 +423,6 @@ function noStoreJson(body: Record<string, unknown>, status: number) {
     },
   });
 }
-
-function warmWorker() {
-  if (g.__duocardsEdgeWarmed) return;
-  g.__duocardsEdgeWarmed = true;
-  // Warm the primary Node path (also used on Vercel).
-  void synthesizeEdgeNode("hi", VOICES.US, "-8%", 8_000).catch(() => {
-    g.__duocardsEdgeWarmed = false;
-  });
-  if (!skipPythonTts()) {
-    void synthesizeViaWorker("hi", VOICES.US, "-8%").catch(() => undefined);
-  }
-}
-
-// Route modules are evaluated during `next build`; do not spawn a networked
-// worker while producing the deployment artifact.
-if (process.env.NEXT_PHASE !== "phase-production-build") warmWorker();
 
 export async function GET(request: Request) {
   try {
