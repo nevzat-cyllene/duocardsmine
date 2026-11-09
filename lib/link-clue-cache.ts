@@ -55,12 +55,14 @@ async function translateOnce(text: string, fromLang: string, toLang: string): Pr
   const response = await fetch("/api/translate", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
+    signal: AbortSignal.timeout(14000),
     body: JSON.stringify({
       text,
       from: fromLang || "en",
       to: toLang || "tr",
     }),
   });
+  if (!response.ok) return "";
   const data = (await response.json()) as { translation?: string };
   return String(data.translation || "").trim().replace(/\s+/g, " ");
 }

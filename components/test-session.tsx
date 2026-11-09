@@ -446,6 +446,7 @@ export function TestSession({ cards }: { cards: PracticeCard[] }) {
     void (async () => {
       const body = {
         cardId: answeredId,
+        reviewId: crypto.randomUUID(),
         result: correct ? "correct" : "again",
         direction: "target_to_native",
       };

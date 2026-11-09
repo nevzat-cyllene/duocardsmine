@@ -146,8 +146,9 @@ export function CardEditorLayout({
 
   const titleWord = target.trim() || "…";
   // meaningTr = native-language explanation; meaningEn = study/target-language explanation.
-  const meaningBody = pane === "native" ? (meaningTr || meaningEn) : (meaningEn || meaningTr);
-  const commonUse = pane === "native" ? (commonUseTr || commonUseEn) : (commonUseEn || commonUseTr);
+  const englishStudy = (targetLanguage || "en") === "en";
+  const meaningBody = englishStudy ? (pane === "native" ? meaningTr : meaningEn) : pane === "native" ? (meaningTr || meaningEn) : (meaningEn || meaningTr);
+  const commonUse = englishStudy ? (pane === "native" ? commonUseTr : commonUseEn) : pane === "native" ? (commonUseTr || commonUseEn) : (commonUseEn || commonUseTr);
   const nativeCode = (nativeLanguage || "tr") as AppLanguage;
   const studyCode = (targetLanguage || "en") as AppLanguage;
   // Dictionary chrome follows the selected pane (TR info → Turkish labels, EN → English), not UI lang.

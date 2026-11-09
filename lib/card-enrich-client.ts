@@ -1,3 +1,4 @@
+import { hasThreeExamples } from "@/lib/card-content";
 import type { EnrichedWord } from "@/lib/ai/schemas";
 
 function sleep(ms: number) {
@@ -22,7 +23,8 @@ export async function fetchCardEnrich(
   body: EnrichFetchBody,
   options?: { signal?: AbortSignal; attempts?: number },
 ): Promise<EnrichFetchResult> {
-  const attempts = options?.attempts ?? 2;
+  const english = body.targetLanguage === "en";
+  const attempts = english ? 1 : options?.attempts ?? 2;
   let lastBusy = false;
 
   for (let i = 0; i < attempts; i += 1) {
@@ -32,7 +34,7 @@ export async function fetchCardEnrich(
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
-        signal: options?.signal,
+        signal: english ? (options?.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(16000)]) : AbortSignal.timeout(16000)) : options?.signal,
       });
       const data = (await response.json()) as EnrichedWord & {
         error?: string;
@@ -41,6 +43,7 @@ export async function fetchCardEnrich(
       };
 
       if (response.ok) {
+        if (english) return hasThreeExamples(data) ? { ok: true, data } : { ok: false, busy: false };
         const examples = Array.isArray(data.examples) ? data.examples : [];
         if (examples.length > 0) {
           return { ok: true, data: data as EnrichedWord };

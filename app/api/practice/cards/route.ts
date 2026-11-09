@@ -24,6 +24,7 @@ export async function GET(request: Request) {
       || null;
     const studyLanguage = await resolveStudyLanguage(supabase, user.id, preferred);
     type CardRow = {
+      notes?: string | null;
       id: string;
       target: string;
       translation: string | null;
@@ -46,7 +47,7 @@ export async function GET(request: Request) {
       fetchAllPages<CardRow>(async (from, to) => {
         const res = await supabase
           .from("cards")
-          .select("id,target,translation,example,example_translation,created_at,updated_at")
+          .select("id,target,translation,example,example_translation,notes,created_at,updated_at")
           .eq("user_id", user.id)
           .eq("study_language", studyLanguage)
           .order("created_at", { ascending: false })
@@ -54,7 +55,7 @@ export async function GET(request: Request) {
         if (res.error && /study_language|column/i.test(res.error.message || "")) {
           const legacy = await supabase
             .from("cards")
-            .select("id,target,translation,example,example_translation,created_at,updated_at")
+            .select("id,target,translation,example,example_translation,notes,created_at,updated_at")
             .eq("user_id", user.id)
             .order("created_at", { ascending: false })
             .range(from, to);
@@ -92,6 +93,7 @@ export async function GET(request: Request) {
       return {
         id: card.id,
         target: card.target,
+        notes: card.notes,
         translation: card.translation,
         example: card.example,
         example_translation: card.example_translation,

@@ -54,7 +54,9 @@ async function translateWithMyMemory(text: string, from: string, to: string, ema
 
     const response = await fetch(`https://api.mymemory.translated.net/get?${params.toString()}`, {
       cache: "no-store",
+      signal: AbortSignal.timeout(6000),
     });
+    if (!response.ok) return { ok: false as const, code: "EMPTY" as const, translation: "" };
     const data = (await response.json()) as {
       responseData?: { translatedText?: string };
     };

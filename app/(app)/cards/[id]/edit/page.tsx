@@ -10,7 +10,7 @@ export default async function EditCardPage({ params }: { params: Promise<{ id: s
   const supabase = await createClient();
   const { data: card } = await supabase
     .from("cards")
-    .select("id,target,translation,definition,example,example_translation,part_of_speech,usage_note,synonyms,image_url")
+    .select("id,target,translation,definition,example,example_translation,part_of_speech,usage_note,synonyms,image_url,notes,study_language")
     .eq("id", id)
     .maybeSingle();
   if (!card) notFound();

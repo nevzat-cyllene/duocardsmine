@@ -1,6 +1,9 @@
 import type { LearnCard } from "@/lib/learn-types";
+import { readCardContent } from "@/lib/card-content";
 
 export type WordDetail = {
+  definitionTurkish?: string | null;
+  studyLanguage?: string;
   target: string;
   definition: string | null;
   translation: string | null;
@@ -29,7 +32,7 @@ const CLIENT_KEY = "wordnest-dict-cache-v5";
 type CacheMap = Record<string, EnrichedPayload & { at?: number }>;
 
 function cacheKey(target: string, native: string, study: string) {
-  return `${native}|${study}|${target.normalize("NFKC").trim().toLocaleLowerCase("en-US")}`;
+  return `${study === "en" ? "en-v2|" : ""}${native}|${study}|${target.normalize("NFKC").trim().toLocaleLowerCase("en-US")}`;
 }
 
 function splitUsage(note: string | null | undefined) {
@@ -43,6 +46,7 @@ function splitUsage(note: string | null | undefined) {
 
 /** Build a usable dictionary payload from fields already saved on the card. */
 export function enrichFromLearnCard(card: LearnCard): EnrichedPayload {
+  const stored = readCardContent(card.notes, card.target);
   const usage = splitUsage(card.usage_note);
   const examples: Array<{ english: string; turkish: string }> = [];
   if ((card.example || "").trim()) {
@@ -54,12 +58,12 @@ export function enrichFromLearnCard(card: LearnCard): EnrichedPayload {
   const definition = (card.definition || "").trim();
   return {
     definition,
-    definitionTurkish: definition,
+    definitionTurkish: stored?.definitionTurkish || (card.study_language === "en" ? "" : definition),
     translation: (card.translation || "").trim(),
     usageNote: usage.en,
     usageNoteTurkish: usage.tr || usage.en,
     synonyms: Array.isArray(card.synonyms) ? card.synonyms.map(String).filter(Boolean) : [],
-    examples,
+    examples: stored?.examples.length ? stored.examples : examples,
     partOfSpeech: "",
   };
 }
@@ -80,7 +84,7 @@ export function enrichFromWordDetail(word: WordDetail): EnrichedPayload {
   const definition = (word.definition || "").trim();
   return {
     definition,
-    definitionTurkish: definition,
+    definitionTurkish: word.definitionTurkish || (word.studyLanguage === "en" ? "" : definition),
     translation: (word.translation || "").trim(),
     usageNote: (word.usageNote || "").trim(),
     usageNoteTurkish: (word.usageNoteTurkish || word.usageNote || "").trim(),

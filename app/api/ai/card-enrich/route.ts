@@ -1,3 +1,4 @@
+import { hasThreeExamples } from "@/lib/card-content";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { groqJson } from "@/lib/ai/groq";
@@ -345,6 +346,11 @@ function buildSystem(nativeLanguage: string, targetLanguage: string, level: stri
     );
   }
 
+  if (targetLanguage === "en") lines.push(
+    "For a complete input sentence, translation must preserve the ENTIRE meaning, tense, negation, names and tone. Never reduce it to a dictionary gloss. Examples may be natural related paraphrases; do not embed the whole sentence as a headword.",
+    "For words and idioms, choose one clear common sense and use that SAME sense in the translation and all three examples. Examples should be distinct, natural, concrete everyday sentences (usually 5-12 words).",
+    "Do not invent dictionary definitions from a guessed translation. Keep explanations concise. Return all three bilingual pairs together."
+  );
   return lines.join(" ");
 }
 
@@ -368,8 +374,8 @@ async function enrichOnce(
   return normalizeEnrichedWord(
     await groqJson<EnrichedWord>(system, user, {
       // KU: one fast shot — depth/extra passes only if examples missing.
-      timeoutMs: targetLanguage === "ku" ? 18_000 : 45_000,
-      maxAttempts: targetLanguage === "ku" ? 1 : 3,
+      timeoutMs: targetLanguage === "ku" ? 18_000 : targetLanguage === "en" ? 12_000 : 45_000,
+      maxAttempts: targetLanguage === "ku" || targetLanguage === "en" ? 1 : 3,
       temperature: targetLanguage === "ku" ? 0.35 : 0.25,
     }),
     target,
@@ -485,7 +491,7 @@ export async function POST(request: Request) {
     const target = typeof body.target === "string" ? body.target.trim() : "";
     debugTarget = target;
     const force = body.force === true;
-    if (!target || target.length > 120) {
+    if (!target || target.length > 400) {
       return NextResponse.json({ error: "Geçerli bir kelime veya ifade gir." }, { status: 400 });
     }
 
@@ -497,6 +503,9 @@ export async function POST(request: Request) {
 
     const nativeLanguage = asLang(body.nativeLanguage ?? profile?.native_language, "tr");
     const targetLanguage = asLang(body.targetLanguage ?? profile?.target_language, "en");
+    if (targetLanguage !== "en" && target.length > 120) {
+      return NextResponse.json({ error: "Geçerli bir kelime veya ifade gir." }, { status: 400 });
+    }
     debugNative = nativeLanguage;
     debugStudy = targetLanguage;
     // Full enrich pipeline is only ready for EN + KU study languages.
@@ -595,7 +604,7 @@ export async function POST(request: Request) {
         } catch {
           result = normalizeEnrichedWord({}, target);
         }
-        if (!isQuality(result, targetLanguage)) {
+        if (targetLanguage !== "en" && !isQuality(result, targetLanguage)) {
           try {
             result = await enrichOnce(system, targetLanguage, target, nativeLanguage, true);
           } catch {
@@ -604,7 +613,10 @@ export async function POST(request: Request) {
         }
       }
 
-      const phonetic = await phoneticSafe(target, targetLanguage);
+      if (targetLanguage === "en" && (!result.translation.trim() || !hasThreeExamples(result))) {
+        throw Object.assign(new Error("Incomplete English examples"), { code: "ENRICH_BUSY" });
+      }
+      const phonetic = targetLanguage === "en" ? "" : await phoneticSafe(target, targetLanguage);
       let payload = { ...result, phonetic: phonetic || "" };
 
       // KU: keep gloss/defs if usable, but never invent template examples.

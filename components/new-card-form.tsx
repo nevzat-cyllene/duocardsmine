@@ -1,6 +1,8 @@
 "use client";
 
-import { FormEvent, useEffect, useRef, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { hasThreeExamples, writeCardContent } from "@/lib/card-content";
+import { clearPracticeCache } from "@/lib/practice-cache";
 import { useRouter } from "next/navigation";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/browser";
@@ -163,6 +165,40 @@ export function NewCardForm() {
   }, [target, targetLanguage]);
 
   // Gloss fires quickly; enrich waits for a typing pause so we don't stampede Groq (429).
+  const lookupEnglish = useCallback(async (value: string, signal?: AbortSignal) => {
+    const id = ++enrichId.current;
+    ++translateId.current;
+    const native = nativeLanguage || "tr";
+    const cached = readClientDict(value, native, "en");
+    if (cached && hasThreeExamples(cached)) {
+      const data = normalizeEnrichedWord(cached, value);
+      setEnriched(data);
+      if (!translationEdited.current) setTranslation(data.translation);
+      setLookingUp(false);
+      setExamplesLoading(false);
+      return;
+    }
+    setLookingUp(true);
+    setExamplesLoading(true);
+    setError("");
+    try {
+      const result = await fetchCardEnrich({ target: value, nativeLanguage: native, targetLanguage: "en" }, { signal, attempts: 1 });
+      if (signal?.aborted || id !== enrichId.current) return;
+      if (!result.ok) {
+        setError(language === "tr" ? "Örnekler hazırlanamadı. Tekrar dene; yazdığın metin korunuyor." : "Examples could not be prepared. Retry; your text is preserved.");
+        return;
+      }
+      setEnriched(result.data);
+      writeClientDict(value, native, "en", result.data);
+      if (!translationEdited.current) setTranslation(result.data.translation);
+    } finally {
+      if (id === enrichId.current && !signal?.aborted) {
+        setLookingUp(false);
+        setExamplesLoading(false);
+      }
+    }
+  }, [nativeLanguage, language]);
+
   // Session cache paints instantly; network upgrades in the background.
   useEffect(() => {
     const value = target.trim();
@@ -172,6 +208,12 @@ export function NewCardForm() {
       setEnriched(null);
       setExamplesLoading(false);
       return;
+    }
+    if ((targetLanguage || "en") === "en") {
+      const abort = new AbortController();
+      const cached = readClientDict(value, nativeLanguage || "tr", "en");
+      const timer = window.setTimeout(() => void lookupEnglish(value, abort.signal), hasThreeExamples(cached) ? 0 : 450);
+      return () => { window.clearTimeout(timer); abort.abort(); };
     }
     const translateRequestId = ++translateId.current;
     const enrichRequestId = ++enrichId.current;
@@ -261,12 +303,13 @@ export function NewCardForm() {
       window.clearTimeout(enrichTimer);
       enrichAbort.abort();
     };
-  }, [target, language, nativeLanguage, targetLanguage]);
+  }, [target, language, nativeLanguage, targetLanguage, lookupEnglish]);
 
   async function lookupTarget() {
     const value = target.trim();
     if (value.length < 2) return;
     translationEdited.current = false;
+    if ((targetLanguage || "en") === "en") { await lookupEnglish(value); return; }
     const native = nativeLanguage || "tr";
     const study = targetLanguage || "en";
     const cached = readClientDict(value, native, study);
@@ -335,6 +378,7 @@ export function NewCardForm() {
   }
 
   function seedAfterSave(card: LearnCard, studyLanguage: string) {
+    clearPracticeCache();
     writeFocusCard(card);
     const existing = readLearnCache(studyLanguage);
     writeLearnCache({
@@ -420,10 +464,12 @@ export function NewCardForm() {
         throw new Error(t(language, "studyLangSoonHint"));
       }
       const trimmed = target.trim();
+      if (!trimmed || !translation.trim()) throw new Error(language === "tr" ? "Kelime ve çevirisini tamamla." : "Enter a word and its translation.");
+      if ((targetLanguage || "en") === "en" && examplesLoading) throw new Error(language === "tr" ? "Örneklerin hazırlanmasını bekle." : "Please wait for the examples.");
       if (duplicateId) {
         throw new Error(t(language, "wordAlreadyInCards"));
       }
-      if (isUnsafeLearnerText(trimmed) || isUnsafeLearnerText(translation)) {
+      if ((targetLanguage || "en") !== "en" && (isUnsafeLearnerText(trimmed) || isUnsafeLearnerText(translation))) {
         throw new Error(
           language === "tr"
             ? "Bu ifade sınıf ortamı için uygun değil. Lütfen başka bir kelime/cümle gir."
@@ -456,8 +502,18 @@ export function NewCardForm() {
 
       const match = enriched?.examples.find((item) => item.english === sentence.trim());
       const rawExample = sentence.trim();
-      const rawExampleTr = match?.turkish || "";
-      const safeExample = rawExample
+      let rawExampleTr = match?.turkish || "";
+      if ((targetLanguage || "en") === "en" && rawExample && !rawExampleTr) {
+        const response = await fetch("/api/translate", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text: rawExample, from: "en", to: nativeLanguage || "tr" }),
+          signal: AbortSignal.timeout(15000),
+        });
+        const translated = await response.json();
+        if (!response.ok || !translated.translation) throw new Error(language === "tr" ? "Cümle çevrilemedi. Lütfen tekrar dene." : "Could not translate the example. Please retry.");
+        rawExampleTr = translated.translation;
+      }
+      const safeExample = (targetLanguage || "en") === "en" ? { english: rawExample, turkish: rawExampleTr } : rawExample
         ? sanitizeExamplePair(rawExample, rawExampleTr, trimmed, translation.trim())
         : { english: "", turkish: "" };
       const safeFields = sanitizeCardTextFields({
@@ -466,7 +522,7 @@ export function NewCardForm() {
         definition: enriched?.definition || null,
         example: safeExample.english || null,
         example_translation: safeExample.turkish || null,
-      });
+      }, (targetLanguage || "en") === "en");
       const imageMeaning =
         translation.trim()
         || enriched?.translation?.trim()
@@ -480,7 +536,13 @@ export function NewCardForm() {
         imageUrl = url === GENERIC_CARD_IMAGE ? null : url;
       }
       const studyLanguage = (targetLanguage || "en").toLowerCase();
+      const notes = studyLanguage === "en" ? writeCardContent(null, {
+        target: trimmed, nativeLanguage: nativeLanguage || "tr",
+        definitionTurkish: enriched?.definitionTurkish || "",
+        examples: enriched?.examples || [],
+      }) : null;
       const cardPayload = {
+        notes,
         user_id: userId,
         target: safeFields.target,
         normalized_target: normalizeTarget(safeFields.target),
@@ -533,6 +595,8 @@ export function NewCardForm() {
       }
       const learnCard: LearnCard = {
         id: card.id,
+        notes,
+        study_language: studyLanguage,
         target: safeFields.target,
         translation: safeFields.translation,
         definition: safeFields.definition || null,
@@ -560,12 +624,14 @@ export function NewCardForm() {
   const meaningTr = (() => {
     const def = enriched?.definitionTurkish?.trim() || "";
     if (def && !isKuMeaningPlaceholder(def, headword)) return def;
+    if ((targetLanguage || "en") === "en") return "";
     if (gloss) return nativeDefinitionFromGloss(gloss, headword, nativeLanguage || "tr", enriched?.partOfSpeech);
     return def;
   })();
   const meaningEn = (() => {
     const def = enriched?.definition?.trim() || "";
     if (def && !isKuMeaningPlaceholder(def, headword)) return def;
+    if ((targetLanguage || "en") === "en") return "";
     if (gloss) return studyDefinitionFromGloss(gloss, headword, nativeLanguage || "tr", enriched?.partOfSpeech);
     return def;
   })();
@@ -577,6 +643,11 @@ export function NewCardForm() {
       example={sentence}
       onTargetChange={(value) => {
         translationEdited.current = false;
+        if ((targetLanguage || "en") === "en") {
+          ++enrichId.current; ++translateId.current;
+          setTranslation(""); setEnriched(null); setSentence("");
+          setExamplesLoading(value.trim().length >= 2);
+        }
         setTarget(value);
       }}
       onTranslationChange={(value) => { translationEdited.current = true; setTranslation(value); }}
@@ -589,6 +660,7 @@ export function NewCardForm() {
       selectedExample={sentence}
       onChooseExample={chooseExample}
       saving={saving}
+      saveDisabled={(targetLanguage || "en") === "en" && (examplesLoading || !translation.trim())}
       duplicate={duplicateId ? { onEditOriginal: editOriginal, onResetProgress: () => void resetProgress(), busy: duplicateBusy } : null}
       error={error}
       onSubmit={submit}

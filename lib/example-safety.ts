@@ -7,7 +7,8 @@ const UNSAFE =
   /\b(sexual|sexually|sex\b|turn[\s-]?ons?|turn[\s-]?offs?|orgasm|porn|pornograph(?:y|ic)|nude|naked|erotic|fetish|horny|arousal|aroused|make\s+love|hook[\s-]?up|one[\s-]?night\s+stand|blowjob|handjob|vagina|penis|genital|intercourse|masturbat(?:e|ion)|bdsm|kinky|nsfw|cinsel|seks(?:üel|uel)?|pornografi(?:k)?|erotik|çıplak|orgazm|uyarıcı)\b/i;
 
 export function isUnsafeLearnerText(text: string): boolean {
-  return UNSAFE.test(text || "");
+  // Switching a light/device on or off is an ordinary phrasal verb.
+  return UNSAFE.test((text || "").replace(/\bturn[\s-]?(?:on|off)(?=\s+(?:the|a|an|your|my|his|her|our|their|this|that)\b)/gi, "switch"));
 }
 
 /** @deprecated use isUnsafeLearnerText */
@@ -67,7 +68,9 @@ export type CardTextFields = {
  * Sanitize target + translation + example. When the headword itself is unsafe,
  * replace the whole card text with a neutral conversation prompt.
  */
-export function sanitizeCardTextFields<T extends CardTextFields>(card: T): T {
+export function sanitizeCardTextFields<T extends CardTextFields>(card: T, preserveOriginal = false): T {
+  // Authored English cards are source material, never silently rewrite them.
+  if (preserveOriginal) return card;
   const target = (card.target || "").trim();
   const translation = (card.translation || "").trim();
   const definition = (card.definition || "").trim();

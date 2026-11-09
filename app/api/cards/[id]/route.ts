@@ -9,14 +9,19 @@ async function currentUser() { const supabase = await createClient(); const { da
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params; const { supabase, user } = await currentUser(); if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const body = await request.json() as Record<string, unknown>;
+  const { data: existing } = await supabase.from("cards").select("target,study_language").eq("id", id).eq("user_id", user.id).maybeSingle();
+  if (!existing) return NextResponse.json({ error: "Card not found." }, { status: 404 });
+  if (typeof body.target === "string" && !body.target.trim()) return NextResponse.json({ error: "Target is required." }, { status: 400 });
   const safe = sanitizeCardTextFields({
-    target: typeof body.target === "string" ? body.target : "",
+    target: typeof body.target === "string" ? body.target : existing.target,
     translation: typeof body.translation === "string" ? body.translation : null,
     definition: typeof body.definition === "string" ? body.definition : null,
     example: typeof body.example === "string" ? body.example : null,
     example_translation: typeof body.example_translation === "string" ? body.example_translation : null,
-  });
+  }, (existing.study_language || "en") === "en");
   const allowed = {
+    updated_at: new Date().toISOString(),
+    normalized_target: typeof body.target === "string" ? body.target.trim().toLocaleLowerCase("en-US").replace(/[.,!?;:]+$/g, "").replace(/\s+/g, " ").trim() : undefined,
     target: body.target !== undefined ? safe.target || body.target : undefined,
     translation: body.translation !== undefined ? safe.translation : undefined,
     definition: body.definition !== undefined ? safe.definition : undefined,

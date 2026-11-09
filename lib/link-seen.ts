@@ -251,31 +251,7 @@ export function recordLinkSentenceResult(norm: string, success: boolean, now = D
   nextRecent.push(key);
   state.recentNorms = nextRecent.slice(-RECENT_RING);
   writeLinkSrsState(state);
-  // #region agent log
-  fetch("http://127.0.0.1:7576/ingest/03efb809-4d3e-49b8-8e4c-3d741a20de82", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-Debug-Session-Id": "8b1ce6" },
-    body: JSON.stringify({
-      sessionId: "8b1ce6",
-      runId: "miss-ladder",
-      hypothesisId: "T",
-      location: "link-seen.ts:recordLinkSentenceResult",
-      message: "ORDER SRS recorded",
-      data: {
-        success,
-        normPreview: key.slice(0, 48),
-        turnBefore: turnAfter - 1,
-        turnAfter,
-        nextTurn: state.byNorm[key].nextTurn,
-        revisitTurns: state.byNorm[key].revisitTurns,
-        lastOutcome: state.byNorm[key].lastOutcome,
-        dueInMs: Math.max(0, state.byNorm[key].dueAt - now),
-        strength: state.byNorm[key].strength,
-      },
-      timestamp: Date.now(),
-    }),
-  }).catch(() => {});
-  // #endregion
+
   return state.byNorm[key];
 }
 

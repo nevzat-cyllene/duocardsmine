@@ -1,3 +1,4 @@
+import { ENGLISH_DAILY_NEW_LIMIT, ENGLISH_ACTIVE_LIMIT, ENGLISH_INTRO_BATCH, studyDay } from "@/lib/learning/english-srs";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { cardTextNeedsHeal, sanitizeCardTextFields } from "@/lib/example-safety";
 import { computeStreakStats, DAILY_FIRE_GOAL } from "@/lib/streak";
@@ -10,11 +11,12 @@ export const LEARN_QUEUE_SIZE = 500;
 /** How many brand-new cards to introduce per queue fill. */
 export const ACTIVE_LEARN_SET_SIZE = 20;
 export const LEARN_CARD_FIELDS =
-  "id,target,translation,definition,example,example_translation,phonetic,image_url,synonyms,usage_note,study_language,created_at";
+  "id,target,translation,definition,example,example_translation,phonetic,image_url,synonyms,usage_note,notes,study_language,created_at";
 const LEGACY_CARD_FIELDS =
   "id,target,translation,definition,example,example_translation,phonetic,created_at";
 
 export type RawCard = {
+  notes?: string | null;
   id: string;
   target: string;
   translation: string | null;
@@ -36,7 +38,7 @@ function safeCardFields(card: RawCard) {
     definition: card.definition,
     example: card.example,
     example_translation: card.example_translation,
-  });
+  }, (card.study_language || "en") === "en");
 }
 
 export type RawProgress = {
@@ -137,6 +139,8 @@ function toLearnCard(card: RawCard, item: RawProgress | undefined): LearnCard {
   const safe = safeCardFields(card);
   return {
     id: card.id,
+    notes: card.notes,
+    study_language: card.study_language || "en",
     target: safe.target,
     translation: safe.translation,
     definition: safe.definition ?? card.definition,
@@ -159,19 +163,35 @@ export function buildLearnQueue(
   progress: RawProgress[],
   reviewTimestamps: string[],
   now = new Date(),
+  reviewStamps: Array<{ card_id?: string; previous_state?: string | null; created_at: string }> = [],
+  studyLanguage = "en",
 ): LearnQueuePayload {
   const progressById = new Map(progress.map((item) => [item.card_id, item]));
   const nowMs = now.getTime();
 
+  const english = studyLanguage === "en";
   const dueCards = cards
-    .filter((card) => isDueForLearn(progressById.get(card.id), nowMs))
+    .filter((card) => {
+      const p = progressById.get(card.id);
+      if (english && p?.state === "LEARNED") return Boolean(p.due_at && Date.parse(p.due_at) <= nowMs);
+      return isDueForLearn(p, nowMs);
+    })
     .sort(
       (a, b) =>
-        learnUrgency(progressById.get(b.id), b.created_at, nowMs) -
-        learnUrgency(progressById.get(a.id), a.created_at, nowMs),
+        english
+          ? (Date.parse(progressById.get(a.id)?.due_at || "") || 0) - (Date.parse(progressById.get(b.id)?.due_at || "") || 0)
+          : learnUrgency(progressById.get(b.id), b.created_at, nowMs) - learnUrgency(progressById.get(a.id), a.created_at, nowMs),
     );
 
-  const newBatch = selectNewLearnBatch(cards, progressById, ACTIVE_LEARN_SET_SIZE);
+  const cardIds = new Set(cards.map((card) => card.id));
+  const introducedToday = new Set(reviewStamps.filter((row) => row.previous_state === "NEW" && row.card_id && cardIds.has(row.card_id) && studyDay(row.created_at) === studyDay(now)).map((row) => row.card_id));
+  const active = cards.filter((card) => {
+    const p = progressById.get(card.id);
+    return p?.state === "LEARNING" && (p.review_box || 0) < 3;
+  }).length;
+  const newRemaining = Math.max(0, ENGLISH_DAILY_NEW_LIMIT - introducedToday.size);
+  const introSize = english ? Math.min(ENGLISH_INTRO_BATCH, newRemaining, Math.max(0, ENGLISH_ACTIVE_LIMIT - active)) : ACTIVE_LEARN_SET_SIZE;
+  const newBatch = selectNewLearnBatch(cards, progressById, introSize);
   const dueIds = new Set(dueCards.map((card) => card.id));
   const ordered = [...dueCards, ...newBatch.filter((card) => !dueIds.has(card.id))].slice(
     0,
@@ -179,7 +199,10 @@ export function buildLearnQueue(
   );
   const queue = ordered.map((card) => toLearnCard(card, progressById.get(card.id)));
 
+  const future = cards.map((card) => progressById.get(card.id)).filter((p) => p && p.state !== "KNOWN" && p.due_at && Date.parse(p.due_at) > nowMs).map((p) => p!.due_at!).sort();
   return {
+    nextDueAt: future[0] || null,
+    newRemaining: english ? newRemaining : undefined,
     queue,
     streakStats: computeStreakStats(reviewTimestamps, DAILY_FIRE_GOAL, now),
     fetchedAt: nowMs,
@@ -227,16 +250,17 @@ export async function fetchLearnSources(supabase: SupabaseClient, userId: string
         .range(from, to);
       return { data: (res.data as RawProgress[] | null) ?? null, error: res.error };
     }),
-    fetchAllPages<{ created_at: string; result?: string | null }>(async (from, to) => {
+    fetchAllPages<{ created_at: string; result?: string | null; card_id?: string; previous_state?: string | null }>(async (from, to) => {
       const res = await supabase
         .from("reviews")
-        .select("created_at,result")
+        .select("created_at,result,card_id,previous_state")
+        .eq("response_mode", "swipe")
         .eq("user_id", userId)
         .gte("created_at", since.toISOString())
         .order("created_at", { ascending: false })
         .range(from, to);
       return {
-        data: (res.data as Array<{ created_at: string; result?: string | null }> | null) ?? null,
+        data: (res.data as Array<{ created_at: string; result?: string | null; card_id?: string; previous_state?: string | null }> | null) ?? null,
         error: res.error,
       };
     }),
@@ -346,7 +370,7 @@ export async function loadLearnQueue(
   userId: string,
   preferredStudyLanguage?: string | null,
 ): Promise<LearnQueuePayload> {
-  const [{ cards, progress, reviewTimestamps }, studyLanguage] = await Promise.all([
+  const [{ cards, progress, reviewTimestamps, reviewStamps }, studyLanguage] = await Promise.all([
     fetchLearnSources(supabase, userId),
     resolveStudyLanguage(supabase, userId, preferredStudyLanguage),
   ]);
@@ -390,6 +414,6 @@ export async function loadLearnQueue(
       ),
     );
   }
-  const payload = buildLearnQueue(scoped, progress, reviewTimestamps);
+  const payload = buildLearnQueue(scoped, progress, reviewTimestamps, new Date(), reviewStamps, studyLanguage);
   return { ...payload, studyLanguage };
 }

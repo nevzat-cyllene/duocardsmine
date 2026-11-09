@@ -13,21 +13,23 @@ export async function loadUserPlan(
   userId: string,
   email?: string | null,
 ): Promise<PlanId> {
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("profiles")
     .select("plan")
     .eq("id", userId)
     .maybeSingle();
+  if (error) throw error;
   return planFromProfile(email, data?.plan);
 }
 
 export async function loadToLearnCount(supabase: SupabaseClient, userId: string) {
   // Only NEW/LEARNING can sit in To Learn — skip LEARNED/KNOWN rows for a faster gate.
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("card_progress")
     .select("state,review_box,due_at")
     .eq("user_id", userId)
     .or("state.eq.NEW,state.eq.LEARNING,state.is.null");
+  if (error) throw error;
   return countToLearn(data || []);
 }
 

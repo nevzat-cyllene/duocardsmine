@@ -62,13 +62,15 @@ function withFocus(queue: LearnCard[], focusId: string | null, focusCard: LearnC
  */
 export function LearningSessionEntry({ shellActive = true }: { shellActive?: boolean }) {
   const searchParams = useSearchParams();
-  const { targetLanguage } = useLanguage();
+  const { targetLanguage, language } = useLanguage();
   const study = (targetLanguage || "en").toLowerCase();
   const focusId = searchParams.get("card");
 
   const [focusCard, setFocusCard] = useState<LearnCard | null>(null);
   const [payload, setPayload] = useState<LearnQueuePayload | null>(null);
   const [settled, setSettled] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
   const interacted = useRef(false);
   const focusRef = useRef<LearnCard | null>(null);
 
@@ -92,9 +94,11 @@ export function LearningSessionEntry({ shellActive = true }: { shellActive?: boo
       setPayload(null);
       setSettled(false);
     }
-  }, [focusId, study]);
+  }, [focusId, study, shellActive]);
 
   useEffect(() => {
+    if (!shellActive) return;
+    setFailed(false);
     let cancelled = false;
     const focused = focusRef.current;
     void (async () => {
@@ -110,7 +114,7 @@ export function LearningSessionEntry({ shellActive = true }: { shellActive?: boo
         writeLearnCache({ ...fresh, queue: queued, studyLanguage: study });
         if (!interacted.current) setPayload({ ...fresh, queue: queued, studyLanguage: study });
       } catch {
-        /* keep whatever the cache had */
+        if (!cancelled) setFailed(true);
       } finally {
         if (!cancelled) setSettled(true);
       }
@@ -119,7 +123,7 @@ export function LearningSessionEntry({ shellActive = true }: { shellActive?: boo
       cancelled = true;
       stopSpeech();
     };
-  }, [focusId, study]);
+  }, [focusId, study, shellActive, retry]);
 
   const cards = useMemo(() => payload?.queue || [], [payload]);
   const startedEmpty = !payload || cards.length === 0;
@@ -141,6 +145,7 @@ export function LearningSessionEntry({ shellActive = true }: { shellActive?: boo
 
   if (!payload) {
     if (!settled) return <LearnSkeleton />;
+    if (failed) return <div className="app-card mt-8 p-6 text-center"><p role="alert">{language === "tr" ? "Kartlar yüklenemedi. İlerlemen korunuyor." : "Cards could not be loaded. Your progress is preserved."}</p><button type="button" className="tap-target mt-4 border border-border" onClick={() => setRetry((n) => n + 1)}>{language === "tr" ? "Tekrar dene" : "Retry"}</button></div>;
     return (
       <LearningSession
         initialCards={[]}

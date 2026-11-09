@@ -20,7 +20,7 @@ export async function loadHomePayload(
   ]);
   const studyCards = await scopeCardsForStudyLanguage(supabase, userId, cards, progress, studyLanguage);
   const learn = {
-    ...buildLearnQueue(studyCards, progress, reviewTimestamps),
+    ...buildLearnQueue(studyCards, progress, reviewTimestamps, new Date(), reviewStamps, studyLanguage),
     studyLanguage,
   };
   const progressById = new Map(progress.map((item) => [item.card_id, item]));
@@ -63,6 +63,7 @@ export async function loadHomePayload(
       translation: card.translation,
       example: card.example,
       example_translation: card.example_translation,
+      notes: card.notes,
       last_reviewed_at: p?.last_reviewed_at ?? null,
       due_at: p?.due_at ?? null,
       state: p?.state || "NEW",

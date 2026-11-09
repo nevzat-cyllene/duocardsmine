@@ -58,13 +58,7 @@ export function PracticeModeEntry({ mode }: { mode: string }) {
         writePracticeCache(next);
         // Keep a warm cache paint, but never keep cards the server no longer has
         // (My Cards delete used to leave ghosts in ORDER/MATCH/FILL).
-        setCards((prev) => {
-          if (!prev?.length) return next;
-          const ids = new Set(next.map((card) => card.id));
-          const kept = prev.filter((card) => ids.has(card.id));
-          if (kept.length !== prev.length) return next;
-          return prev;
-        });
+        setCards(next);
         if (mode === "link" && next.length) {
           void prewarmLinkCluesFromCards(next, targetLanguage || "en", nativeLanguage || "tr");
         }

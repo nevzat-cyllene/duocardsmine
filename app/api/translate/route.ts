@@ -8,7 +8,8 @@ export const runtime = "nodejs";
 export async function POST(request: Request) {
   try {
     const body = (await request.json()) as { text?: string; from?: string; to?: string };
-    const text = (body.text || "").trim().slice(0, 400);
+    const text = (body.text || "").trim();
+    if (text.length > 400) return NextResponse.json({ error: "Please translate at most 400 characters at a time." }, { status: 400 });
     if (text.length < 1) return NextResponse.json({ translation: "" });
 
     const from = body.from || "en";

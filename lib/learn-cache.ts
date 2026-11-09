@@ -7,7 +7,7 @@ let memory: LearnQueuePayload | null = null;
 
 function sanitizeQueue(queue: LearnCard[]): LearnCard[] {
   return queue.map((card) => {
-    const safe = sanitizeCardTextFields(card);
+    const safe = sanitizeCardTextFields(card, card.study_language === "en");
     return { ...card, ...safe };
   });
 }
@@ -81,13 +81,14 @@ export function patchLearnCacheCard(id: string, patch: Partial<LearnCard>) {
     if (card.id !== id) return card;
     touched = true;
     const merged = { ...card, ...patch };
-    return { ...merged, ...sanitizeCardTextFields(merged) };
+    return { ...merged, ...sanitizeCardTextFields(merged, merged.study_language === "en") };
   });
   if (!touched) return;
   writeLearnCache({ ...current, queue });
 }
 
 export type CardUpdatedDetail = {
+  notes?: string | null;
   id: string;
   target?: string;
   translation?: string | null;

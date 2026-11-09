@@ -1,0 +1,77 @@
+import assert from "node:assert/strict";
+import { moduleLoader } from "./load-ts-module.mjs";
+
+const load = moduleLoader();
+const { calculateEnglishReview, englishReviewDirection, studyDay } = load("lib/learning/english-srs.ts");
+const { calculateNextReview } = load("lib/learning/srs.ts");
+const { buildLearnQueue, requeueAgainCard } = load("lib/learn-queue.ts");
+const { readCardContent, writeCardContent, hasThreeExamples } = load("lib/card-content.ts");
+const { sanitizeCardTextFields, isUnsafeLearnerText } = load("lib/example-safety.ts");
+const { collectLinkExamplePairs, pickOrderRoundCandidates, normalizeLinkAnswer } = load("lib/link-puzzle.ts");
+const { enrichFromLearnCard } = load("lib/card-dictionary.ts");
+const { canAddCard } = load("lib/plan-limits.ts");
+const now = new Date("2026-11-08T09:00:00.000Z");
+
+for (const [box, seconds] of [90, 1800, 43200, 172800, 1209600, 5184000].entries()) {
+  const next = calculateEnglishReview(box, "correct", now);
+  assert.equal(next.nextBox, box + 1);
+  assert.equal(next.dueAt.getTime() - now.getTime(), seconds * 1000);
+  assert.equal(next.state, "LEARNING");
+}
+assert.equal(calculateEnglishReview(6, "correct", now).state, "LEARNED");
+assert.equal(calculateEnglishReview(5, "again", now).nextBox, 4);
+assert.equal(calculateEnglishReview(0, "again", now).dueAt.getTime() - now.getTime(), 90000);
+assert.equal(calculateNextReview(0, "correct", now).dueAt.getTime() - now.getTime(), 43200000, "Other languages retain their schedule");
+assert.equal(englishReviewDirection(0, true), "target_to_native");
+assert.equal(englishReviewDirection(1, true), "native_to_target");
+assert.equal(englishReviewDirection(1, false), "target_to_native");
+assert.equal(studyDay("2026-11-08T21:01:00Z"), studyDay("2026-11-09T00:01:00+03:00"));
+
+const cards = Array.from({ length: 500 }, (_, i) => ({ id: String(i), target: `word ${i}`, translation: "meaning", study_language: "en", created_at: new Date(now.getTime() - i * 1000).toISOString(), example: null, example_translation: null, definition: null, phonetic: null }));
+const progress = [], history = [];
+for (let batch = 0; batch < 4; batch++) {
+  const queue = buildLearnQueue(cards, progress, [], now, history, "en").queue;
+  assert.equal(queue.length, 5);
+  for (const card of queue) {
+    progress.push({ card_id: card.id, state: "LEARNING", review_box: 1, due_at: new Date(+now + 90000).toISOString() });
+    history.push({ card_id: card.id, previous_state: "NEW", created_at: now.toISOString() });
+  }
+}
+assert.equal(buildLearnQueue(cards, progress, [], now, history, "en").queue.length, 0, "500 cards must not auto-introduce beyond 20");
+assert.equal(buildLearnQueue(cards, progress, [], now, history, "en").newRemaining, 0);
+const later = new Date(+now + 90000);
+assert.equal(buildLearnQueue(cards, progress, [], later, history, "en").queue.length, 20, "Short reviews return when due");
+const mastered = [{ card_id: "0", state: "LEARNED", review_box: 6, due_at: "2020-01-01T00:00:00Z" }];
+assert.equal(buildLearnQueue(cards.slice(0, 1), mastered, [], now, [], "en").queue.length, 1);
+assert.equal(buildLearnQueue(cards.slice(0, 1), mastered, [], now, [], "ku").queue.length, 0);
+assert.equal(buildLearnQueue(cards, [], [], now, [], "ku").queue.length, 20);
+assert.deepEqual(requeueAgainCard([{ id: "b" }], { id: "a" }).map((r) => r.id), ["b", "a"]);
+
+const examples = [
+  { english: "We take the train every morning.", turkish: "Her sabah trene bineriz." },
+  { english: "Please take your coat with you.", turkish: "Lütfen montunu yanına al." },
+  { english: "They take a break after lunch.", turkish: "Öğle yemeğinden sonra mola verirler." },
+];
+const notes = writeCardContent("My own note", { target: "take", nativeLanguage: "tr", definitionTurkish: "Almak, götürmek.", examples });
+assert.ok(notes.startsWith("My own note"));
+assert.deepEqual(readCardContent(notes, "take").examples, examples);
+assert.equal(readCardContent(notes, "other"), null);
+assert.equal(readCardContent("{bad json}"), null);
+assert.ok(hasThreeExamples({ examples }));
+assert.equal(hasThreeExamples({ examples: [examples[0], examples[0], examples[1]] }), false);
+const word = { ...cards[0], target: "take", notes };
+assert.equal(enrichFromLearnCard(word).examples.length, 3);
+assert.equal(enrichFromLearnCard(word).definitionTurkish, "Almak, götürmek.");
+assert.equal(collectLinkExamplePairs(word).length, 3, "Saved examples work without browser cache");
+const original = { ...cards[0], target: "Turn off the light.", translation: "Işığı kapat." };
+assert.equal(isUnsafeLearnerText(original.target), false);
+assert.equal(sanitizeCardTextFields(original, true).target, original.target);
+assert.equal(collectLinkExamplePairs(original)[0].english, original.target);
+const longer = { ...original, target: "I would like to visit my grandparents after work tomorrow" };
+assert.equal(collectLinkExamplePairs(longer).length, 1, "Long original sentences are eligible");
+const state = { turn: 5, byNorm: { [normalizeLinkAnswer(examples[2].english)]: { lastOutcome: "miss", revisitTurns: [2], nextTurn: 2 } }, recentNorms: [] };
+assert.equal(pickOrderRoundCandidates([word], 1, { targetLanguage: "en" }, state, +now)[0].puzzle.displaySentence, examples[2].english, "A fresh example must not hide a due miss from the same card");
+assert.equal(canAddCard("FREE", 20).ok, false);
+assert.equal(canAddCard("FREE", 19).ok, true);
+assert.equal(canAddCard("PREMIUM", 500).ok, true);
+console.log("English learning: production SRS, 500-card workload, language isolation, saved content, Order and plan limits passed.");

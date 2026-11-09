@@ -1,3 +1,4 @@
+import { readCardContent } from "@/lib/card-content";
 import { readClientDict } from "@/lib/card-dictionary";
 import {
   isLinkMissDue,
@@ -80,12 +81,12 @@ export function isUsableLinkEnglish(text: string) {
   return true;
 }
 
-export function isLinkEligibleExample(example: string) {
+export function isLinkEligibleExample(example: string, expanded = false) {
   if (!isUsableLinkEnglish(example)) return false;
   const tokens = tokenizeLinkExample(example);
-  if (tokens.length < LINK_MIN_TOKENS || tokens.length > LINK_MAX_TOKENS) return false;
+  if (tokens.length < LINK_MIN_TOKENS || tokens.length > (expanded ? 16 : LINK_MAX_TOKENS)) return false;
   const joined = tokens.join(" ");
-  if (joined.length > LINK_MAX_CHARS) return false;
+  if (joined.length > (expanded ? 180 : LINK_MAX_CHARS)) return false;
   // Need at least two distinct tokens or shuffle is pointless.
   const unique = new Set(tokens.map((t) => t.toLocaleLowerCase()));
   return unique.size >= 2;
@@ -151,7 +152,7 @@ export function collectLinkExamplePairs(
 
   const push = (englishRaw: string, turkishRaw: string) => {
     const english = formatLinkSentence(englishRaw);
-    if (!english || !isLinkEligibleExample(english)) return;
+    if (!english || !isLinkEligibleExample(english, (opts.targetLanguage || "en") === "en")) return;
     const rawTr = turkishRaw.trim().replace(/\s+/g, " ");
     // Never fall back to card.translation — that injects gloss lists into the clue.
     const turkish = isUsableLinkClue(rawTr) ? rawTr : "";
@@ -163,7 +164,14 @@ export function collectLinkExamplePairs(
 
   const native = (opts.nativeLanguage || "tr").toLowerCase();
   const study = (opts.targetLanguage || "en").toLowerCase();
-  if (typeof window !== "undefined" && card.target) {
+  const stored = study === "en" ? readCardContent(card.notes, card.target) : null;
+  if (study === "en" && card.target.trim().split(/\s+/).length >= 3) {
+    push(card.target, card.translation || "");
+  }
+  if (stored?.nativeLanguage === native) {
+    for (const ex of stored.examples) push(ex.english, ex.turkish);
+  }
+  if (!stored && typeof window !== "undefined" && card.target) {
     const dict = readClientDict(card.target, native, study);
     for (const ex of dict?.examples || []) {
       push(String(ex.english || ""), String(ex.turkish || ""));
@@ -279,16 +287,15 @@ export function pickOrderRoundCandidates(
   srs: LinkSrsState = { turn: 0, byNorm: {}, recentNorms: [] },
   now = Date.now(),
 ): LinkRoundCandidate[] {
-  const withExample = cards.filter((card) => Boolean((card.example || "").trim()));
   const eligibleCards = cards.filter((card) => isLinkEligibleCard(card, opts));
   if (!eligibleCards.length || count <= 0) return [];
 
   const rankedCards = [...eligibleCards].sort((a, b) => {
     const aClue = Number(Boolean((a.example_translation || "").trim()));
     const bClue = Number(Boolean((b.example_translation || "").trim()));
-    if (bClue !== aClue) return bClue - aClue;
     const recency = cardRecencyTs(b) - cardRecencyTs(a);
     if (recency !== 0) return recency;
+    if (bClue !== aClue) return bClue - aClue;
     return (a.target || "").localeCompare(b.target || "");
   });
 
@@ -303,7 +310,6 @@ export function pickOrderRoundCandidates(
   const dueTurnSoft: Ranked[] = [];
   const usedNorms = new Set<string>();
   const usedCards = new Set<string>();
-  let skippedCooling = 0;
 
   for (const card of rankedCards) {
     const puzzles = [...listLinkPuzzleCandidates(card, opts)].sort(
@@ -315,7 +321,6 @@ export function pickOrderRoundCandidates(
       if (!sentenceNorm || usedNorms.has(sentenceNorm)) continue;
       const progress = srs.byNorm[sentenceNorm] || null;
       if (!isLinkSentenceEligible(progress, srs.turn, now)) {
-        skippedCooling += 1;
         continue;
       }
       const turnReady = isLinkSentenceTurnReady(progress, srs.turn);
@@ -329,8 +334,7 @@ export function pickOrderRoundCandidates(
         missDue,
       };
       if (!progress) {
-        if (!chosen || (!chosen.puzzle.clue && puzzle.clue)) chosen = item;
-        if (puzzle.clue) break;
+        if (!chosen || (!chosen.missDue && chosen.progress !== null) || (!chosen.missDue && !chosen.puzzle.clue && puzzle.clue)) chosen = item;
         continue;
       }
       if (!chosen) chosen = item;
@@ -379,47 +383,7 @@ export function pickOrderRoundCandidates(
   take(dueTurnSoft);
 
   const result = picked.slice(0, count);
-  // #region agent log
-  if (typeof window !== "undefined") {
-    const blocked = Object.values(srs.byNorm).filter(
-      (p) => !isLinkSentenceEligible(p, srs.turn, now),
-    ).length;
-    fetch("http://127.0.0.1:7576/ingest/03efb809-4d3e-49b8-8e4c-3d741a20de82", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-Debug-Session-Id": "8b1ce6" },
-      body: JSON.stringify({
-        sessionId: "8b1ce6",
-        runId: "miss-ladder",
-        hypothesisId: "T",
-        location: "link-puzzle.ts:pickOrderRoundCandidates",
-        message: "ORDER round pick",
-        data: {
-          srsTurn: srs.turn,
-          srsNormCount: Object.keys(srs.byNorm).length,
-          cardTotal: cards.length,
-          withExample: withExample.length,
-          eligibleCards: eligibleCards.length,
-          blockedByTime: blocked,
-          skippedCooling,
-          missDue: missDuePool.length,
-          fresh: fresh.length,
-          dueTurnReady: dueTurnReady.length,
-          dueTurnSoft: dueTurnSoft.length,
-          picked: result.length,
-          pickedMiss: result.filter((r) => isLinkMissDue(srs.byNorm[r.sentenceNorm], srs.turn))
-            .length,
-          pickedPreviews: result.map((r) => ({
-            n: r.sentenceNorm.slice(0, 40),
-            miss: isLinkMissDue(srs.byNorm[r.sentenceNorm], srs.turn),
-            revisits: srs.byNorm[r.sentenceNorm]?.revisitTurns?.slice(0, 5) ?? [],
-            nextTurn: srs.byNorm[r.sentenceNorm]?.nextTurn ?? null,
-          })),
-        },
-        timestamp: Date.now(),
-      }),
-    }).catch(() => {});
-  }
-  // #endregion
+
   return result;
 }
 

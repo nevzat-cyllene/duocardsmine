@@ -1,4 +1,5 @@
 export type PracticeCard = {
+  notes?: string | null;
   id: string;
   target: string;
   translation: string | null;

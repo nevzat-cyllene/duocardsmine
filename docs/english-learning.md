@@ -1,0 +1,63 @@
+# English learning behavior
+
+## Source and scope
+
+The English schedule follows the published DuoCards ladder: 90 seconds, 30 minutes,
+12 hours, 2 days, 2 weeks, 2 months. Recognition and recall alternate in the early
+boxes. DuoCards does not publish every internal transition; our one-box demotion
+and 90-second relearning delay are explicit product choices.
+
+- https://duocards.com/en/faqs/
+- https://app.duocards.com/library/s/how-to-make-language-learning-with-flashcards-as-effective-as-possible
+
+The published free-tier 20-card addition limit is separate from our learning
+workload policy: introduce at most 20 new English cards per Istanbul calendar day,
+in batches of five, with at most 20 cards in the early learning stages. Due reviews
+remain available after that budget is used. Other languages keep their existing
+schedule. Existing due dates are not mass-rescheduled.
+
+## Content
+
+English creation uses one dictionary response for meaning and exactly three unique
+bilingual examples. It waits for a typing pause, uses a bounded request, and shows
+an explicit retry state on incomplete results. User edits are not overwritten by a
+late response. Original authored English text is never replaced by a safety template.
+
+Dictionary examples and the native definition are stored in a versioned suffix in
+the existing `cards.notes` text column. `lib/card-content.ts` is the sole codec; it
+preserves preceding personal notes and rejects metadata for a different headword.
+This requires no database migration. The selected example remains in the existing
+`example` and `example_translation` columns for older consumers. Legacy cards are
+not bulk-regenerated, and no paid AI backfill runs during deployment.
+
+Order reads saved sentences and saved examples before transient dictionary data.
+English puzzles accept 3–16 tokens / 180 characters. Original multiword inputs are
+eligible; newer content is preferred, while due misses take precedence. Assisted
+answers do not count as clean recall. New card data refreshes subsequent rounds
+without disrupting a round already in play.
+
+## Review persistence
+
+Each swipe carries a stable UUID. A server-written review journal stores the
+previous and next progress snapshots in `reviews.answer_text`; its `response_mode`
+is `swipe_pending`, `swipe`, or `swipe_undone`. Only committed `swipe` rows count
+toward activity and the daily introduction budget.
+
+Progress updates compare the stored timestamp and review count before writing.
+Retries can finish an interrupted write without incrementing twice. Undo restores
+the snapshot only if no newer update exists; it never resets the whole card.
+This is a recoverable journal over the existing REST schema, not a multi-table SQL
+transaction. Concurrent daily-budget checks across separate devices are not an
+atomic global quota. A future database RPC can make both operations transactional.
+
+## Verification
+
+`npm run test:srs` executes production TypeScript modules, not copied algorithms.
+It covers intervals, language isolation, a 500-card workload, source preservation,
+content persistence, Order selection, plan limits, duplicate review requests,
+undo, partial-write recovery and ownership checks. Database and model boundaries
+are mocked in these tests; they do not establish live provider latency or translation
+accuracy. Production builds additionally check the actual Next.js application.
+
+Premium payment collection remains the existing waitlist flow. No payment provider,
+price, subscription activation or changes to other language quotas are introduced.

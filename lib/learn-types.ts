@@ -3,6 +3,8 @@ import type { StreakStats } from "@/lib/streak";
 export type LearnProgress = { state: string; review_box: number; due_at: string | null };
 
 export type LearnCard = {
+  notes?: string | null;
+  study_language?: string | null;
   id: string;
   target: string;
   translation: string | null;
@@ -17,6 +19,8 @@ export type LearnCard = {
 };
 
 export type LearnQueuePayload = {
+  nextDueAt?: string | null;
+  newRemaining?: number;
   queue: LearnCard[];
   streakStats: StreakStats;
   fetchedAt: number;

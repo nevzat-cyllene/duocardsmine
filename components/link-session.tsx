@@ -367,8 +367,12 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
     });
   }
 
+  const bootLanguage = useRef(langOpts);
   // Client-only: wait until every round item has a usable native clue, then paint.
   useEffect(() => {
+    const languageChanged = bootLanguage.current !== langOpts;
+    bootLanguage.current = langOpts;
+    if (!languageChanged && round.length > 0) return;
     let cancelled = false;
     setBooting(true);
     setLinkStats(readLinkStats());
@@ -381,15 +385,21 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- mount + lang change only
-  }, [langOpts]);
+    // Preserve a round already in play; refresh an empty pool when cards arrive.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [langOpts, cards]);
+
+  useEffect(() => {
+    nextRoundPromiseRef.current = null;
+    nextRoundRef.current = null;
+  }, [cards]);
 
   // Results screen: build + TTS-warm the next round so Play again is instant.
   useEffect(() => {
     if (!done) return;
     startPrefetchNextRound();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [done, langOpts]);
+  }, [done, langOpts, cards]);
 
   function finishSentence(success: boolean) {
     if (current) {
@@ -401,31 +411,8 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
           : "assisted";
       // Same Leitner ladder as flashcards — correct delays return; miss comes back soon.
       const norm = normalizeLinkAnswer(current.puzzle.displaySentence || "");
-      // #region agent log
-      fetch("http://127.0.0.1:7576/ingest/03efb809-4d3e-49b8-8e4c-3d741a20de82", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "X-Debug-Session-Id": "8b1ce6" },
-        body: JSON.stringify({
-          sessionId: "8b1ce6",
-          runId: "post-fix",
-          hypothesisId: "C",
-          location: "link-session.tsx:finishSentence",
-          message: "ORDER sentence finished",
-          data: {
-            success,
-            outcome,
-            normPreview: norm.slice(0, 48),
-            answerNormPreview: (current.puzzle.answerNorm || "").slice(0, 48),
-            normsEqual: norm === current.puzzle.answerNorm,
-            cardTarget: (current.card.target || "").slice(0, 24),
-            index,
-            total,
-          },
-          timestamp: Date.now(),
-        }),
-      }).catch(() => {});
-      // #endregion
-      recordLinkSentenceResult(norm, success);
+
+      recordLinkSentenceResult(norm, outcome === "clean");
       setHistory((prev) => [
         ...prev,
         { item: current, success, outcome, wrongs, hintsUsed: hintsThis },
