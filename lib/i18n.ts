@@ -2650,6 +2650,14 @@ const messages = {
     de: "Weiter",
     fr: "Suivant",
   },
+  linkListenAndNext: {
+    tr: "Dinle ve devam",
+    en: "Listen & next",
+    ku: "Guhdarî bike û berdewam bike",
+    es: "Escuchar y seguir",
+    de: "Hören & weiter",
+    fr: "Écouter et suivant",
+  },
   linkReview: {
     tr: "İncele",
     en: "Review",
