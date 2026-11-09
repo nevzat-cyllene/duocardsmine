@@ -33,6 +33,7 @@ import {
   describeSoonestLinkWait,
   readLinkSrsState,
   recordLinkSentenceResult,
+  skipLinkSentence,
 } from "@/lib/link-seen";
 import {
   ensureLinkSentenceClue,
@@ -290,13 +291,12 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
   const current = round[index];
   const done = finished;
   const speechLang = appLangToSpeechLang(targetLanguage);
-  const progressed = solvedCount + failedCount;
+  const progressed = finished ? total : index;
   /** 1-based current sentence (1/6 on first item — not completed count). */
   const currentNo = total ? (done ? total : Math.min(total, index + 1)) : 0;
   const progress = total ? Math.min(1, progressed / total) : 0;
   const revealing = status === "reveal";
   const triesLeft = Math.max(0, MAX_WRONGS_PER_SENTENCE - wrongs);
-  const canShowAnswer = wrongs > 0 || hintsLeft <= 0;
 
   function loadItem(item: RoundItem | undefined) {
     if (!item) return;
@@ -401,8 +401,13 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [done, langOpts, cards]);
 
-  function finishSentence(success: boolean) {
-    if (current) {
+  function finishSentence(success: boolean, skipped = false) {
+    if (current && skipped) {
+      skipLinkSentence(normalizeLinkAnswer(current.puzzle.displaySentence));
+      nextRoundRef.current = null;
+      nextRoundPromiseRef.current = null;
+    }
+    if (current && !skipped) {
       const hintsThis = Math.max(0, HINTS_PER_SENTENCE - hintsLeft);
       const outcome: LinkSentenceOutcome = !success
         ? "revealed"
@@ -419,9 +424,9 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
       ]);
     }
     const nextSolved = success ? solvedCount + 1 : solvedCount;
-    const nextFailed = success ? failedCount : failedCount + 1;
+    const nextFailed = success || skipped ? failedCount : failedCount + 1;
     if (success) setSolvedCount(nextSolved);
-    else setFailedCount(nextFailed);
+    else if (!skipped) setFailedCount(nextFailed);
     if (index + 1 >= total) {
       setFinished(true);
       setLocked(false);
@@ -465,24 +470,6 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
   /** After Show answer on the board → same spoken reveal as a correct solve, then Next advances. */
   function continueAfterShownAnswer() {
     if (!current) return;
-    // #region agent log
-    fetch("http://127.0.0.1:7576/ingest/03efb809-4d3e-49b8-8e4c-3d741a20de82", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-Debug-Session-Id": "8b1ce6" },
-      body: JSON.stringify({
-        sessionId: "8b1ce6",
-        runId: "miss-ladder",
-        hypothesisId: "U",
-        location: "link-session.tsx:continueAfterShownAnswer",
-        message: "ORDER show-answer → spoken reveal",
-        data: {
-          sentencePreview: current.puzzle.displaySentence.slice(0, 48),
-          index,
-        },
-        timestamp: Date.now(),
-      }),
-    }).catch(() => {});
-    // #endregion
     startReveal(false);
   }
 
@@ -503,7 +490,7 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
         wrongsPerSentence: history.map((entry) => entry.wrongs),
         hintsPerSentence: history.map((entry) => entry.hintsUsed),
         solved: solvedCount,
-        total,
+        total: history.length,
         hintsUsed: hintsUsedRef.current,
         durationMs: Date.now() - roundStartedAt.current,
       });
@@ -1000,7 +987,7 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
           </div>
         </div>
       ) : (
-        <div className="relative z-[1] flex min-h-0 flex-1 flex-col px-1 pb-2">
+        <div className="relative z-[1] flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-1 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
           {history.length > 0 ? (
             <div className="mb-2">
               <p className="mb-1 px-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#94A3B8]">
@@ -1034,6 +1021,17 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
               </p>
             </div>
           ) : null}
+
+          <div className="sticky top-0 z-10 mb-3 flex shrink-0 gap-2 rounded-[14px] bg-[#F5F7FA] py-2">
+            <button type="button" onClick={() => showAnswerOnBoard()} disabled={locked || (status !== "play" && status !== "wrong")}
+              className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-[12px] border border-[#DDD6FE] bg-white px-2 text-sm font-semibold text-[#6D28D9] disabled:opacity-40">
+              <Eye size={16} />{t(language, "linkShowAnswer")}
+            </button>
+            <button type="button" onClick={() => finishSentence(false, true)} disabled={roundBusy || (locked && status !== "shown")}
+              className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-[12px] border border-[#E2E8F0] bg-white px-2 text-sm font-semibold text-[#475569] disabled:opacity-40">
+              {t(language, "linkSkip")}<ChevronRight size={16} />
+            </button>
+          </div>
 
           <div
             className={[
@@ -1158,18 +1156,6 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
                     <Lightbulb size={16} className="text-[#F59E0B]" />
                     {t(language, "linkHint")}
                     {hintsLeft > 0 ? ` (${hintsLeft})` : ""}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (!canShowAnswer || locked || status !== "play") return;
-                      showAnswerOnBoard();
-                    }}
-                    disabled={locked || status !== "play" || !canShowAnswer}
-                    className="flex h-12 flex-1 items-center justify-center gap-2 rounded-[14px] border border-[#E2E8F0] bg-white text-[14px] font-semibold text-[#475569] transition active:scale-[.99] disabled:opacity-40"
-                  >
-                    <Eye size={16} className="text-[#7C3AED]" />
-                    {t(language, "linkShowAnswer")}
                   </button>
                 </div>
                 <p className="text-center text-[11px] text-[#9AA3AD]">{t(language, "linkTapHint")}</p>

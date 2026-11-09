@@ -5,7 +5,7 @@ import { moduleLoader } from "./load-ts-module.mjs";
 const userId = randomUUID(), cardId = randomUUID();
 const initial = { state: "NEW", review_box: 0, due_at: null, total_reviews: 0, correct_reviews: 0, incorrect_reviews: 0, last_reviewed_at: null, updated_at: "2026-01-01T00:00:00Z" };
 const tables = { cards: [{ id: cardId, user_id: userId, study_language: "en" }], card_progress: [{ ...initial, card_id: cardId, user_id: userId }], reviews: [] };
-let failCommit = false;
+let failCommit = false, legacySchema = false;
 class Query {
   constructor(table) { this.table = table; this.filters = []; this.operation = "select"; this.columns = "*"; }
   select(columns = "*") { this.columns = columns; return this; }
@@ -17,6 +17,7 @@ class Query {
   single() { this.single = true; return this; }
   then(resolve, reject) { return Promise.resolve().then(() => this.execute()).then(resolve, reject); }
   execute() {
+    if (legacySchema && this.columns.includes("study_language")) return { data: null, error: { code: "42703", message: "column cards.study_language does not exist" } };
     const rows = tables[this.table];
     if (failCommit && this.table === "reviews" && this.operation === "update" && this.value.response_mode === "swipe") {
       failCommit = false; return { data: null, error: { message: "Simulated lost connection after progress commit" } };
@@ -66,4 +67,15 @@ assert.equal((await call({ reviewId: randomUUID(), result: "correct" })).status,
 tables.card_progress[0].updated_at = "2090-01-01T00:00:00Z";
 assert.equal((await call({ reviewId: interruptedId, action: "undo" })).status, 409, "Undo must not overwrite a newer update");
 assert.equal((await call({ reviewId: randomUUID(), cardId: randomUUID(), result: "correct" })).status, 404);
+// Production currently has the original English-only cards schema.
+legacySchema = true;
+tables.card_progress[0] = { ...initial, card_id: cardId, user_id: userId };
+tables.reviews.length = 0;
+response = await call({ reviewId: randomUUID(), result: "correct" });
+assert.equal(response.status, 200, "Legacy schema must accept swipes without cards.study_language");
+assert.equal(tables.card_progress[0].total_reviews, 1);
+const { PATCH } = load("app/api/cards/[id]/route.ts");
+const edited = await PATCH(new Request("http://localhost/api/cards/" + cardId, { method: "PATCH", body: JSON.stringify({ translation: "Saved meaning" }) }), { params: Promise.resolve({ id: cardId }) });
+assert.equal(edited.status, 200, "Legacy schema must also accept card edits");
+assert.equal(tables.cards[0].translation, "Saved meaning");
 console.log("Review API: idempotent save, exact undo, partial-failure recovery, due-time guard and ownership checks passed.");

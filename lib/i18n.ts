@@ -2617,6 +2617,7 @@ const messages = {
     de: "{n} Versuche übrig",
     fr: "{n} essais restants",
   },
+  linkSkip: { tr: "Geç", en: "Skip", ku: "Derbas bike", es: "Saltar", de: "Überspringen", fr: "Passer" },
   linkShowAnswer: {
     tr: "Cevabı göster",
     en: "Show answer",

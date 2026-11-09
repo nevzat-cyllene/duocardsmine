@@ -2,7 +2,7 @@ import { sanitizeCardTextFields } from "@/lib/example-safety";
 import type { LearnCard, LearnQueuePayload } from "@/lib/learn-types";
 import { normalizeStudyLanguage } from "@/lib/study-language";
 
-const KEY = "wordnest-learn-queue-v3";
+const KEY = "wordnest-learn-queue-v4";
 let memory: LearnQueuePayload | null = null;
 
 function sanitizeQueue(queue: LearnCard[]): LearnCard[] {

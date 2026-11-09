@@ -47,7 +47,13 @@ export async function POST(request: Request) {
     const undo = body.action === "undo";
     const result: ReviewResult | null = body.result === "correct" || body.result === "again" ? body.result : null;
     if (!UUID.test(cardId) || !reviewId || (!undo && !result)) return NextResponse.json({ error: "Invalid review." }, { status: 400 });
-    const { data: card, error: cardError } = await db.from("cards").select("id,study_language").eq("id", cardId).eq("user_id", user.id).maybeSingle();
+    let { data: card, error: cardError } = await db.from("cards").select("id,study_language").eq("id", cardId).eq("user_id", user.id).maybeSingle();
+    const legacyLanguage = Boolean(cardError && cardError.code === "42703" && cardError.message.includes("study_language"));
+    if (legacyLanguage) {
+      const legacy = await db.from("cards").select("id").eq("id", cardId).eq("user_id", user.id).maybeSingle();
+      card = legacy.data ? { ...legacy.data, study_language: "en" } : null;
+      cardError = legacy.error;
+    }
     if (cardError) throw cardError;
     if (!card) return NextResponse.json({ error: "Card not found." }, { status: 404 });
     const { data: existing, error: historyError } = await db.from("reviews").select("card_id,result,response_mode,answer_text").eq("id", reviewId).eq("user_id", user.id).maybeSingle();
@@ -83,11 +89,14 @@ export async function POST(request: Request) {
       const english = (card.study_language || "en") === "en";
       if (english && progress.due_at && Date.parse(progress.due_at) > now.getTime()) return NextResponse.json({ error: "This card is waiting for its next review." }, { status: 409 });
       if (english && progress.state === "NEW") {
-        const { data: introduced, error } = await db.from("reviews").select("card_id,created_at,cards!inner(study_language)")
-          .eq("user_id", user.id).eq("previous_state", "NEW").eq("response_mode", "swipe").eq("cards.study_language", "en")
+        let introductions = db.from("reviews").select(legacyLanguage ? "card_id,created_at" : "card_id,created_at,cards!inner(study_language)")
+          .eq("user_id", user.id).eq("previous_state", "NEW").eq("response_mode", "swipe")
           .gte("created_at", new Date(now.getTime() - 86400000).toISOString());
+        if (!legacyLanguage) introductions = introductions.eq("cards.study_language", "en");
+        const { data: introduced, error } = await introductions;
         if (error) throw error;
-        const ids = new Set((introduced || []).filter((r) => studyDay(r.created_at) === studyDay(now)).map((r) => r.card_id));
+        const introducedRows = (introduced || []) as unknown as Array<{ card_id: string; created_at: string }>;
+        const ids = new Set(introducedRows.filter((r) => studyDay(r.created_at) === studyDay(now)).map((r) => r.card_id));
         if (ids.size >= ENGLISH_DAILY_NEW_LIMIT) return NextResponse.json({ error: "Daily new-card goal reached. Due reviews remain available." }, { status: 409 });
       }
       const next = english ? calculateEnglishReview(progress.review_box, result!, now) : calculateNextReview(progress.review_box, result!, now);

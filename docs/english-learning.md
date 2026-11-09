@@ -15,6 +15,8 @@ workload policy: introduce at most 20 new English cards per Istanbul calendar da
 in batches of five, with at most 20 cards in the early learning stages. Due reviews
 remain available after that budget is used. Other languages keep their existing
 schedule. Existing due dates are not mass-rescheduled.
+Each English queue contains at most 20 cards, including overdue reviews. Finishing
+a batch fetches the next batch rather than loading the entire overdue backlog.
 
 ## Content
 
@@ -31,10 +33,15 @@ This requires no database migration. The selected example remains in the existin
 not bulk-regenerated, and no paid AI backfill runs during deployment.
 
 Order reads saved sentences and saved examples before transient dictionary data.
-English puzzles accept 3–16 tokens / 180 characters. Original multiword inputs are
+English puzzles accept 3–16 tokens / 180 characters. Each card uses one sentence:
+its original sentence input, selected example, or a short saved example. Completing
+that sentence never unlocks the card's remaining dictionary examples. Original multiword inputs are
 eligible; newer content is preferred, while due misses take precedence. Assisted
 answers do not count as clean recall. New card data refreshes subsequent rounds
 without disrupting a round already in play.
+Show answer is available immediately. Skip excludes the sentence from scoring and
+pauses it for 15 minutes without starting the failure ladder. Long boards scroll
+on small screens, with answer and skip controls above the tiles.
 
 ## Review persistence
 
@@ -49,6 +56,10 @@ the snapshot only if no newer update exists; it never resets the whole card.
 This is a recoverable journal over the existing REST schema, not a multi-table SQL
 transaction. Concurrent daily-budget checks across separate devices are not an
 atomic global quota. A future database RPC can make both operations transactional.
+The deployed original cards schema has no `study_language` column. Review, edit,
+and queue reads retry without that column and treat those legacy cards as English;
+the daily-budget query also avoids the language join on that schema. No database
+migration is required for this compatibility path.
 
 ## Verification
 

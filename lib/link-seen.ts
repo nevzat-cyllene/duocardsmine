@@ -34,6 +34,7 @@ export type LinkSentenceProgress = {
   lastOutcome: "correct" | "miss";
   /** Absolute session turns when a missed sentence should resurface. */
   revisitTurns: number[];
+  snoozedUntil?: number;
 };
 
 export type LinkSrsState = {
@@ -73,6 +74,7 @@ function parseProgress(raw: unknown, fallbackNorm: string): LinkSentenceProgress
     lastAt: Math.max(0, Number(row.lastAt) || 0),
     lastOutcome: row.lastOutcome === "miss" ? "miss" : "correct",
     revisitTurns,
+    snoozedUntil: Math.max(0, Number(row.snoozedUntil) || 0),
   };
 }
 
@@ -164,6 +166,7 @@ export function isLinkSentenceEligible(
   now = Date.now(),
 ) {
   if (!progress) return true;
+  if (now < (progress.snoozedUntil || 0)) return false;
   if (progress.lastOutcome === "miss") {
     return isLinkMissDue(progress, sessionTurn);
   }
@@ -188,6 +191,23 @@ export function isLinkSentenceDue(
 ) {
   const state = typeof window !== "undefined" ? readLinkSrsState() : empty();
   return isLinkSentenceEligible(progress, state.turn, now);
+}
+
+/** Skipping is a break, not a failed recall or a mastered sentence. */
+export function skipLinkSentence(norm: string, now = Date.now()) {
+  const key = norm.trim();
+  if (!key) return;
+  const state = readLinkSrsState();
+  const previous = state.byNorm[key] || {
+    norm: key, strength: 0, nextTurn: 0, dueAt: 0, lastAt: now,
+    lastOutcome: "correct" as const, revisitTurns: [],
+  };
+  state.byNorm[key] = {
+    ...previous,
+    snoozedUntil: now + 15 * 60 * 1000,
+  };
+  state.turn += 1;
+  writeLinkSrsState(state);
 }
 
 export function recordLinkSentenceResult(norm: string, success: boolean, now = Date.now()) {
@@ -261,6 +281,7 @@ export function describeSoonestLinkWait(
   const state = readLinkSrsState();
   let bestMissTurns: number | null = null;
   for (const row of Object.values(state.byNorm)) {
+    if ((row.snoozedUntil || 0) > now) continue;
     if (row.lastOutcome !== "miss") continue;
     const revisits = row.revisitTurns || [];
     const next = revisits.length
@@ -276,8 +297,8 @@ export function describeSoonestLinkWait(
 
   let bestTime: number | null = null;
   for (const row of Object.values(state.byNorm)) {
-    if (row.lastOutcome === "miss") continue;
-    const timeLeft = row.dueAt - now;
+    if (row.lastOutcome === "miss" && (row.snoozedUntil || 0) <= now) continue;
+    const timeLeft = Math.max(row.dueAt, row.snoozedUntil || 0) - now;
     if (timeLeft > 0 && (bestTime === null || timeLeft < bestTime)) bestTime = timeLeft;
   }
   if (bestTime != null && bestTime > 0) return { kind: "time", ms: bestTime };

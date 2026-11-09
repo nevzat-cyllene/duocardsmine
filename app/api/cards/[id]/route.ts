@@ -9,7 +9,13 @@ async function currentUser() { const supabase = await createClient(); const { da
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params; const { supabase, user } = await currentUser(); if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const body = await request.json() as Record<string, unknown>;
-  const { data: existing } = await supabase.from("cards").select("target,study_language").eq("id", id).eq("user_id", user.id).maybeSingle();
+  let { data: existing, error: lookupError } = await supabase.from("cards").select("target,study_language").eq("id", id).eq("user_id", user.id).maybeSingle();
+  if (lookupError?.code === "42703" && lookupError.message.includes("study_language")) {
+    const legacy = await supabase.from("cards").select("target").eq("id", id).eq("user_id", user.id).maybeSingle();
+    existing = legacy.data ? { ...legacy.data, study_language: "en" } : null;
+    lookupError = legacy.error;
+  }
+  if (lookupError) return NextResponse.json({ error: "Card could not be loaded." }, { status: 500 });
   if (!existing) return NextResponse.json({ error: "Card not found." }, { status: 404 });
   if (typeof body.target === "string" && !body.target.trim()) return NextResponse.json({ error: "Target is required." }, { status: 400 });
   const safe = sanitizeCardTextFields({

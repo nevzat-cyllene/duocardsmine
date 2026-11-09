@@ -195,7 +195,7 @@ export function buildLearnQueue(
   const dueIds = new Set(dueCards.map((card) => card.id));
   const ordered = [...dueCards, ...newBatch.filter((card) => !dueIds.has(card.id))].slice(
     0,
-    LEARN_QUEUE_SIZE,
+    english ? ENGLISH_ACTIVE_LIMIT : LEARN_QUEUE_SIZE,
   );
   const queue = ordered.map((card) => toLearnCard(card, progressById.get(card.id)));
 
@@ -228,13 +228,14 @@ export async function fetchLearnSources(supabase: SupabaseClient, userId: string
   let cards: RawCard[];
   try {
     cards = await loadCards(LEARN_CARD_FIELDS);
-  } catch {
-    const legacy = await loadCards(LEGACY_CARD_FIELDS);
+  } catch (error) {
+    const missingLanguage = /study_language/.test(String((error as { message?: string })?.message || error));
+    const legacy = await loadCards(missingLanguage ? LEARN_CARD_FIELDS.replace(",study_language", "") : LEGACY_CARD_FIELDS);
     cards = legacy.map((card) => ({
       ...card,
-      image_url: null,
-      synonyms: [],
-      usage_note: null,
+      image_url: card.image_url ?? null,
+      synonyms: card.synonyms ?? [],
+      usage_note: card.usage_note ?? null,
       study_language: "en",
     }));
   }

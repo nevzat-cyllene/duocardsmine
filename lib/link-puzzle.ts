@@ -168,8 +168,9 @@ export function collectLinkExamplePairs(
   if (study === "en" && card.target.trim().split(/\s+/).length >= 3) {
     push(card.target, card.translation || "");
   }
+  push(card.example || "", card.example_translation || "");
   if (stored?.nativeLanguage === native) {
-    for (const ex of stored.examples) push(ex.english, ex.turkish);
+    for (const ex of [...stored.examples].sort((a, b) => tokenizeLinkExample(a.english).length - tokenizeLinkExample(b.english).length)) push(ex.english, ex.turkish);
   }
   if (!stored && typeof window !== "undefined" && card.target) {
     const dict = readClientDict(card.target, native, study);
@@ -259,10 +260,10 @@ export function buildLinkPuzzle(
   return puzzleFromPair(pair);
 }
 
-/** All eligible puzzles for a card (one per unique example sentence). */
+/** One stable sentence per card; completing it never unlocks extra examples. */
 export function listLinkPuzzleCandidates(card: PracticeCard, opts: LinkLangOpts = {}): LinkPuzzle[] {
   const pairs = collectLinkExamplePairs(card, opts);
-  if (pairs.length) return pairs.map((pair) => puzzleFromPair(pair));
+  if (pairs.length) return [puzzleFromPair(pairs[0])];
   const fallback = buildLinkPuzzle(card, opts);
   return fallback ? [fallback] : [];
 }

@@ -961,7 +961,7 @@ export function LearningSession({
         />
       </header>
 
-      <p className="px-2 pb-1 text-center text-xs text-slate-500" role="status">{savingReview ? (language === "tr" ? "Kaydediliyor..." : "Saving...") : englishStudy ? (language === "tr" ? `${cards.length} kart ? Önce hatırla, sonra cevabı aç` : `${cards.length} cards ? Recall, then reveal`) : ""}</p>
+      <p className="px-2 pb-1 text-center text-xs text-slate-500" role="status">{savingReview ? (language === "tr" ? "Kaydediliyor..." : "Saving...") : englishStudy ? (language === "tr" ? `${cards.length} kart · Cevabı düşün, kartı çevir` : `${cards.length} cards · Think, then flip`) : ""}</p>
       <div className="relative min-h-0 flex-1 overflow-hidden">
         {cards[index + 2] ? <DeckPeek depth={2} /> : null}
         {cards[index + 1] ? <DeckPeek depth={1} /> : null}
