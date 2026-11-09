@@ -2643,12 +2643,12 @@ const messages = {
     fr: "Bravo — bon ordre !",
   },
   linkContinue: {
-    tr: "Dinle ve devam",
-    en: "Listen & next",
-    ku: "Guhdarî bike û berdewam bike",
-    es: "Escuchar y seguir",
-    de: "Hören & weiter",
-    fr: "Écouter et suivant",
+    tr: "Sonraki",
+    en: "Next",
+    ku: "Pêşve",
+    es: "Siguiente",
+    de: "Weiter",
+    fr: "Suivant",
   },
   linkReview: {
     tr: "İncele",
