@@ -1167,7 +1167,6 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
                 className="flex h-14 w-full items-center justify-center gap-2 rounded-[16px] bg-gradient-to-r from-[#8B5CF6] to-[#6D28D9] text-[16px] font-bold text-white shadow-[0_10px_24px_rgba(109,40,217,0.32)] transition active:scale-[.98]"
               >
                 {t(language, "linkListenAndNext")}
-                <ChevronRight size={20} strokeWidth={2.4} />
               </button>
             )}
           </div>
