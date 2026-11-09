@@ -19,6 +19,7 @@ export type LearnCard = {
 };
 
 export type LearnQueuePayload = {
+  userId?: string;
   nextDueAt?: string | null;
   newRemaining?: number;
   queue: LearnCard[];

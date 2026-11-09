@@ -10,6 +10,7 @@ import { readLearnCache, readLearnCacheSync, writeLearnCache } from "@/lib/learn
 import { DAILY_FIRE_GOAL } from "@/lib/streak";
 import type { LearnCard, LearnQueuePayload } from "@/lib/learn-types";
 import { stopSpeech } from "@/lib/speech";
+import { reconcileLearnCards } from "@/lib/learn-reconcile";
 
 const emptyStreak = { streakDays: 0, todayFires: 0, dailyGoal: DAILY_FIRE_GOAL, todayGoalMet: false };
 
@@ -84,7 +85,7 @@ export function LearningSessionEntry({ shellActive = true }: { shellActive?: boo
     if (stored) {
       setPayload({
         ...stored,
-        queue: withFocus(stored.queue, focusId, focused),
+        queue: reconcileLearnCards(withFocus(stored.queue, focusId, focused), study, stored.userId),
       });
       setSettled(true);
     } else if (focused) {
@@ -110,7 +111,7 @@ export function LearningSessionEntry({ shellActive = true }: { shellActive?: boo
         if (!response.ok) throw new Error("queue");
         const fresh = (await response.json()) as LearnQueuePayload;
         if (cancelled) return;
-        const queued = withFocus(fresh.queue, focusId, focused);
+        const queued = reconcileLearnCards(withFocus(fresh.queue, focusId, focused), study, fresh.userId);
         writeLearnCache({ ...fresh, queue: queued, studyLanguage: study });
         if (!interacted.current) setPayload({ ...fresh, queue: queued, studyLanguage: study });
       } catch {
@@ -159,6 +160,7 @@ export function LearningSessionEntry({ shellActive = true }: { shellActive?: boo
   return (
     <LearningSession
       initialCards={cards}
+      userId={payload.userId}
       initialStreak={payload.streakStats}
       queueStartedEmpty={startedEmpty && cards.length === 0}
       shellActive={shellActive}

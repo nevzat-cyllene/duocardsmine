@@ -416,5 +416,5 @@ export async function loadLearnQueue(
     );
   }
   const payload = buildLearnQueue(scoped, progress, reviewTimestamps, new Date(), reviewStamps, studyLanguage);
-  return { ...payload, studyLanguage };
+  return { ...payload, studyLanguage, userId };
 }

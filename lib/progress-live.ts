@@ -61,6 +61,13 @@ export function publishProgressPatch(patch: ProgressPatch) {
             }
           : card,
       ),
+      learn: {
+        ...home.learn,
+        queue: home.learn.queue.map((card) => card.id === patch.cardId
+          ? { ...card, progress: { state: patch.state, review_box: patch.review_box, due_at: patch.due_at } } : card)
+          .filter((card) => (home.studyLanguage || "en") !== "en" || card.id !== patch.cardId
+            || (patch.state !== "KNOWN" && (!patch.due_at || Date.parse(patch.due_at) <= Date.now()))),
+      },
       fetchedAt: Date.now(),
     });
   }

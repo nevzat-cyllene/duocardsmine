@@ -1,8 +1,9 @@
 import { sanitizeCardTextFields } from "@/lib/example-safety";
 import type { LearnCard, LearnQueuePayload } from "@/lib/learn-types";
 import { normalizeStudyLanguage } from "@/lib/study-language";
+import { reconcileLearnCards } from "@/lib/learn-reconcile";
 
-const KEY = "wordnest-learn-queue-v4";
+const KEY = "wordnest-learn-queue-v5";
 let memory: LearnQueuePayload | null = null;
 
 function sanitizeQueue(queue: LearnCard[]): LearnCard[] {
@@ -13,7 +14,7 @@ function sanitizeQueue(queue: LearnCard[]): LearnCard[] {
 }
 
 function sanitizePayload(payload: LearnQueuePayload): LearnQueuePayload {
-  return { ...payload, queue: sanitizeQueue(payload.queue) };
+  return { ...payload, queue: sanitizeQueue(reconcileLearnCards(payload.queue, payload.studyLanguage || "en", payload.userId)) };
 }
 
 function matchesStudy(payload: LearnQueuePayload, studyLanguage?: string | null) {

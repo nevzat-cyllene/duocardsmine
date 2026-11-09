@@ -28,8 +28,8 @@ async function compareAndSet(db: Db, userId: string, cardId: string, before: Pro
   if (error) throw error;
   return data as Progress | null;
 }
-function receipt(reviewId: string, progress: Progress) {
-  return NextResponse.json({ reviewId, state: progress.state, reviewBox: progress.review_box, nextDueAt: progress.due_at });
+function receipt(reviewId: string, progress: Progress, applied = true) {
+  return NextResponse.json({ reviewId, state: progress.state, reviewBox: progress.review_box, nextDueAt: progress.due_at, applied });
 }
 
 /** Each swipe has a stable ID and a server-written before/after journal.
@@ -42,12 +42,18 @@ export async function POST(request: Request) {
     const { data: { user } } = await db.auth.getUser();
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     const body = await request.json();
+    if (body.userId && body.userId !== user.id) return NextResponse.json({ error: "Session changed." }, { status: 401 });
     const cardId = typeof body.cardId === "string" ? body.cardId : "";
     const reviewId = typeof body.reviewId === "string" && UUID.test(body.reviewId) ? body.reviewId : "";
     const undo = body.action === "undo";
     const result: ReviewResult | null = body.result === "correct" || body.result === "again" ? body.result : null;
     if (!UUID.test(cardId) || !reviewId || (!undo && !result)) return NextResponse.json({ error: "Invalid review." }, { status: 400 });
-    let { data: card, error: cardError } = await db.from("cards").select("id,study_language").eq("id", cardId).eq("user_id", user.id).maybeSingle();
+    const [cardResult, historyResult, initialProgress] = await Promise.all([
+      db.from("cards").select("id,study_language").eq("id", cardId).eq("user_id", user.id).maybeSingle(),
+      db.from("reviews").select("card_id,result,response_mode,answer_text").eq("id", reviewId).eq("user_id", user.id).maybeSingle(),
+      progressFor(db, user.id, cardId),
+    ]);
+    let { data: card, error: cardError } = cardResult;
     const legacyLanguage = Boolean(cardError && cardError.code === "42703" && cardError.message.includes("study_language"));
     if (legacyLanguage) {
       const legacy = await db.from("cards").select("id").eq("id", cardId).eq("user_id", user.id).maybeSingle();
@@ -56,10 +62,10 @@ export async function POST(request: Request) {
     }
     if (cardError) throw cardError;
     if (!card) return NextResponse.json({ error: "Card not found." }, { status: 404 });
-    const { data: existing, error: historyError } = await db.from("reviews").select("card_id,result,response_mode,answer_text").eq("id", reviewId).eq("user_id", user.id).maybeSingle();
+    const { data: existing, error: historyError } = historyResult;
     if (historyError) throw historyError;
     if (existing && (existing.card_id !== cardId || (!undo && existing.result !== result))) return NextResponse.json({ error: "Review ID conflict." }, { status: 409 });
-    let progress = await progressFor(db, user.id, cardId);
+    let progress = initialProgress;
     let journal: Journal;
     if (existing) {
       journal = JSON.parse(existing.answer_text || "null") as Journal;
@@ -87,7 +93,9 @@ export async function POST(request: Request) {
       if (!progress) throw new Error("Missing progress");
       const now = new Date();
       const english = (card.study_language || "en") === "en";
-      if (english && progress.due_at && Date.parse(progress.due_at) > now.getTime()) return NextResponse.json({ error: "This card is waiting for its next review." }, { status: 409 });
+      // Another tab or an old cache can present an already-reviewed card. Reconcile
+      // it without advancing the schedule again or trapping the client on an error.
+      if (english && progress.due_at && Date.parse(progress.due_at) > now.getTime()) return receipt(reviewId, progress, false);
       if (english && progress.state === "NEW") {
         let introductions = db.from("reviews").select(legacyLanguage ? "card_id,created_at" : "card_id,created_at,cards!inner(study_language)")
           .eq("user_id", user.id).eq("previous_state", "NEW").eq("response_mode", "swipe")
@@ -112,11 +120,11 @@ export async function POST(request: Request) {
       if (error) throw error;
     }
     if (!sameVersion(progress, journal.after)) {
-      if (!sameVersion(progress, journal.before)) return NextResponse.json({ error: "Progress changed. Please refresh." }, { status: 409 });
+      if (!sameVersion(progress, journal.before) && progress) return receipt(reviewId, progress, false);
       const applied = await compareAndSet(db, user.id, cardId, journal.before, journal.after);
       if (!applied) {
         const latest = await progressFor(db, user.id, cardId);
-        if (!sameVersion(latest, journal.after)) return NextResponse.json({ error: "Progress changed. Please refresh." }, { status: 409 });
+        if (!sameVersion(latest, journal.after) && latest) return receipt(reviewId, latest, false);
       }
     }
     const { error } = await db.from("reviews").update({ response_mode: "swipe" }).eq("id", reviewId).eq("user_id", user.id);

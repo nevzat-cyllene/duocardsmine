@@ -1,7 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { englishReviewDirection } from "@/lib/learning/english-srs";
+import { calculateEnglishReview, englishReviewDirection } from "@/lib/learning/english-srs";
+import { calculateNextReview } from "@/lib/learning/srs";
+import { getReviewOutbox } from "@/lib/review-outbox";
+import { reconcileLearnCards } from "@/lib/learn-reconcile";
 import { readCardContent, hasThreeExamples, writeCardContent } from "@/lib/card-content";
 import { useRouter } from "next/navigation";
 import {
@@ -80,7 +83,7 @@ import { t } from "@/lib/i18n";
 
 type Card = LearnCard;
 
-type UndoEntry = { card: Card; result: "correct" | "again"; reviewId: string };
+type UndoEntry = { card: Card; result: "correct" | "again"; reviewId: string; submittedAt: number };
 
 function asSynonyms(value: string[] | null | undefined) {
   return Array.isArray(value) ? value.map(String).filter(Boolean) : [];
@@ -170,11 +173,13 @@ function CenteredWord({
 
 export function LearningSession({
   initialCards,
+  userId,
   initialStreak,
   onInteract,
   shellActive = true,
 }: {
   initialCards: Card[];
+  userId?: string;
   initialStreak: StreakStats;
   onInteract?: () => void;
   /** True when this session opened with zero due/new cards (not “finished the pile”). */
@@ -212,7 +217,11 @@ export function LearningSession({
   const [retryQueue, setRetryQueue] = useState(0);
   const [savingReview, setSavingReview] = useState(false);
   const reviewLock = useRef(false);
-  const pendingReview = useRef<{ cardId: string; result: "correct" | "again"; reviewId: string } | null>(null);
+  const suppressFlipUntil = useRef(0);
+  const [reviewUserId, setReviewUserId] = useState(userId || "");
+  const outbox = useMemo(() => reviewUserId ? getReviewOutbox(reviewUserId) : null, [reviewUserId]);
+  const [syncPending, setSyncPending] = useState(0);
+  const [syncProblem, setSyncProblem] = useState(false);
   const englishStudy = (targetLanguage || "en") === "en";
   const seenIdsRef = useRef(new Set(initialCards.map((item) => item.id)));
 
@@ -278,6 +287,7 @@ export function LearningSession({
           setPronTries(readPronunciationTries("FREE"));
           return;
         }
+        setReviewUserId(user.id);
         const [{ data: profile }, { data: progress }] = await Promise.all([
           supabase.from("profiles").select("plan").eq("id", user.id).maybeSingle(),
           supabase
@@ -300,17 +310,17 @@ export function LearningSession({
   }, []);
 
   useEffect(() => {
-    setAllCards(initialCards);
+    setAllCards(reconcileLearnCards(initialCards, targetLanguage || "en", reviewUserId));
     setIndex(0);
     setFlipped(false);
     setDeckExhausted(false);
     seenIdsRef.current = new Set(initialCards.map((item) => item.id));
-  }, [initialCards]);
+  }, [initialCards, targetLanguage, reviewUserId]);
 
   // Never park on "Daily done" — if this batch is empty, pull more due/new cards.
   const refillInFlight = useRef(false);
   useEffect(() => {
-    if (!shellActive || savingReview || allCards.length > 0 || deckExhausted || queueError || refillInFlight.current) {
+    if (!shellActive || savingReview || syncPending > 0 || allCards.length > 0 || deckExhausted || queueError || refillInFlight.current) {
       return;
     }
     let cancelled = false;
@@ -333,7 +343,7 @@ export function LearningSession({
         setNextDueAt(fresh.nextDueAt || null);
         setQueueError(false);
         const more = applyAgainOrderTail(
-          (fresh.queue || []).filter((item) => {
+          reconcileLearnCards(fresh.queue || [], study, reviewUserId).filter((item) => {
             if (!seenIdsRef.current.has(item.id)) return true;
             // Due/again from an earlier batch may re-enter the same session.
             const due = item.progress?.due_at ? Date.parse(item.progress.due_at) : NaN;
@@ -361,7 +371,7 @@ export function LearningSession({
       cancelled = true;
       refillInFlight.current = false;
     };
-  }, [allCards.length, deckExhausted, queueError, retryQueue, shellActive, savingReview, targetLanguage]);
+  }, [allCards.length, deckExhausted, queueError, retryQueue, shellActive, savingReview, syncPending, targetLanguage, reviewUserId]);
 
   useEffect(() => {
     if (!shellActive || allCards.length || !deckExhausted) return;
@@ -479,6 +489,38 @@ export function LearningSession({
   function dropFire() {
     setTodayFires((current) => Math.max(0, current - 1));
   }
+
+  useEffect(() => {
+    if (!outbox) return;
+    const update = () => {
+      const pending = outbox.snapshot();
+      setSyncPending(pending.length);
+      setSyncProblem(pending.some((entry) => entry.status !== "pending"));
+    };
+    const unsubscribe = outbox.subscribe((entry, receipt) => {
+      update();
+      if (!entry || !receipt) return;
+      reviewsDirtyRef.current = true;
+      if (receipt.nextDueAt) setNextDueAt((previous) => !previous || Date.parse(receipt.nextDueAt!) < Date.parse(previous) ? receipt.nextDueAt : previous);
+      if (receipt.applied !== false) {
+        setUndoStack((stack) => [...stack.filter((row) => row.reviewId !== entry.reviewId), { card: entry.card, result: entry.result, reviewId: entry.reviewId, submittedAt: entry.submittedAt }]
+          .sort((a, b) => a.submittedAt - b.submittedAt).slice(-5));
+        bumpFire();
+        if (entry.result === "correct" && metricBucket(entry.card.progress || {}) === "toLearn") setToLearnCount((n) => Math.max(0, n - 1));
+      }
+      clearPracticeCache();
+    });
+    update();
+    void outbox.flush();
+    const retry = () => {
+      if (navigator.onLine && outbox.snapshot().some((entry) => entry.status === "retry")) outbox.retry();
+    };
+    const timer = window.setInterval(retry, 5000);
+    window.addEventListener("online", retry);
+    return () => { unsubscribe(); window.clearInterval(timer); window.removeEventListener("online", retry); };
+    // bumpFire uses the daily-goal value; all other updates use functional setters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [outbox, initialStreak.todayGoalMet]);
 
   const cards = useMemo(
     () =>
@@ -741,16 +783,16 @@ export function LearningSession({
 
   async function undo() {
     const last = undoStack[undoStack.length - 1];
-    if (!last || reviewLock.current) return;
+    if (!last || reviewLock.current || syncPending > 0) return;
     reviewLock.current = true; setSavingReview(true);
     try {
       const response = await fetch("/api/reviews", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "undo", cardId: last.card.id, reviewId: last.reviewId }) });
+        body: JSON.stringify({ action: "undo", cardId: last.card.id, reviewId: last.reviewId, userId: reviewUserId }), signal: AbortSignal.timeout(12000) });
       if (!response.ok) throw new Error();
       const restored = await response.json();
       onInteract?.();
       setUndoStack((stack) => stack.slice(0, -1));
-      setAllCards((items) => [last.card, ...items.filter((item) => item.id !== last.card.id)]);
+      setAllCards((items) => [{ ...last.card, progress: { state: restored.state, review_box: restored.reviewBox, due_at: restored.nextDueAt } }, ...items.filter((item) => item.id !== last.card.id)]);
       setIndex(0); setFlipped(false); setDragX(0); setDeckExhausted(false); setQueueError(false);
       forgetAgainCard(last.card.id); dropFire();
       publishProgressPatch({ cardId: last.card.id, state: restored.state, review_box: restored.reviewBox, due_at: restored.nextDueAt });
@@ -759,61 +801,36 @@ export function LearningSession({
     finally { reviewLock.current = false; setSavingReview(false); }
   }
 
-  async function persistReview(cardId: string, result: "correct" | "again", reviewId: string) {
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        const response = await fetch("/api/reviews", {
-          method: "POST", headers: { "Content-Type": "application/json" }, credentials: "same-origin",
-          body: JSON.stringify({ cardId, result, direction, reviewId }), signal: AbortSignal.timeout(15000),
-        });
-        const data = await response.json();
-        if (response.ok) return data as { state: string; reviewBox: number; nextDueAt: string; reviewId: string };
-        if (response.status < 500 && response.status !== 401) {
-          pendingReview.current = null;
-          throw Object.assign(new Error(data.error || "Review failed"), { permanent: true });
-        }
-        throw new Error("Review failed");
-      } catch (error) {
-        if (attempt === 1 || (error as { permanent?: boolean }).permanent) throw error;
-        await new Promise((resolve) => window.setTimeout(resolve, 350));
-      }
-    }
-    throw new Error("Review failed");
-  }
-
   async function review(result: "correct" | "again") {
     if (!card || exiting || reviewLock.current) return;
-    if (englishStudy && !flipped) { setFlipped(true); setDragX(0); return; }
-    reviewLock.current = true; setSavingReview(true);
+    if (!outbox) { setDragX(0); setMessage(language === "tr" ? "Oturum hazırlanıyor, bir kez daha dene." : "Session is loading. Please try again."); return; }
+    reviewLock.current = true;
     onInteract?.(); setMessage("");
     const reviewed = card;
-    // If a response was lost, retry the same operation rather than count it twice.
-    const operation = pendingReview.current?.cardId === card.id ? pendingReview.current : { cardId: card.id, result, reviewId: crypto.randomUUID() };
-    pendingReview.current = operation;
     try {
-      const data = await persistReview(card.id, operation.result, operation.reviewId);
-      pendingReview.current = null;
+      const operation = outbox.enqueue({ card: reviewed, userId: reviewUserId, result, direction, reviewId: crypto.randomUUID(), submittedAt: Date.now(), status: "pending" });
+      const next = englishStudy ? calculateEnglishReview(reviewed.progress?.review_box || 0, operation.result) : calculateNextReview(reviewed.progress?.review_box || 0, operation.result);
+      const predicted = { state: next.state, review_box: next.nextBox, due_at: next.dueAt.toISOString() };
+      // Persist locally first, then animate immediately. HTTP completion never owns the deck lock.
+      publishProgressPatch({ cardId: reviewed.id, ...predicted });
       setExiting(operation.result === "correct" ? "right" : "left");
       setDragX(operation.result === "correct" ? window.innerWidth + 80 : -(window.innerWidth + 80));
       await new Promise((resolve) => window.setTimeout(resolve, 160));
       reviewsDirtyRef.current = true;
-      setUndoStack((stack) => [...stack.slice(-4), { card: reviewed, result: operation.result, reviewId: data.reviewId }]);
       if (operation.result === "again" && !englishStudy) rememberAgainCard(card.id);
       else forgetAgainCard(card.id);
       setAllCards((items) => {
         const remaining = items.filter((item) => item.id !== reviewed.id);
         if (operation.result !== "again" || englishStudy) return remaining;
-        return requeueAgainCard(remaining, { ...reviewed, progress: { state: data.state, review_box: data.reviewBox, due_at: data.nextDueAt } }, AGAIN_REQUEUE_OFFSET);
+        return requeueAgainCard(remaining, { ...reviewed, progress: predicted }, AGAIN_REQUEUE_OFFSET);
       });
-      publishProgressPatch({ cardId: reviewed.id, state: data.state, review_box: data.reviewBox, due_at: data.nextDueAt });
-      bumpFire(); setIndex(0); setFlipped(false); setDetailOpen(false); setInfoOpen(false);
+      setIndex(0); setFlipped(false); setDetailOpen(false); setInfoOpen(false);
       setShowExampleTranslation(false); setExampleTranslation("");
-      setNextDueAt(data.nextDueAt);
-      if (operation.result === "correct" && metricBucket(reviewed.progress || {}) === "toLearn") setToLearnCount((n) => Math.max(0, n - 1));
-    } catch (error) {
-      setMessage((error as { permanent?: boolean }).permanent && error instanceof Error ? error.message : t(language, "progressSaveFail"));
+      setNextDueAt((previous) => !previous || Date.parse(predicted.due_at) < Date.parse(previous) ? predicted.due_at : previous);
+    } catch {
+      setMessage(t(language, "progressSaveFail"));
     } finally {
-      reviewLock.current = false; setSavingReview(false); setExiting(null); setDragX(0);
+      reviewLock.current = false; setExiting(null); setDragX(0);
     }
   }
 
@@ -833,7 +850,7 @@ export function LearningSession({
 
   function pointerDown(event: PointerEvent<HTMLDivElement>) {
     unlockSpeech();
-    if (exiting) return;
+    if (exiting || reviewLock.current) return;
     // Don't capture swipe when tapping speaker / icons — otherwise click never fires and the card flips.
     const target = event.target as HTMLElement | null;
     if (target?.closest("button, a, input, textarea, select, .speak-btn"))
@@ -867,10 +884,16 @@ export function LearningSession({
     const dx = dragRef.current.x;
     const velocity = recentVelocity();
     const flick = Math.abs(velocity) > 0.32 && Math.abs(dx) > 16;
-    if (dx > 55 || (flick && velocity > 0)) void review("correct");
-    else if (dx < -55 || (flick && velocity < 0)) void review("again");
+    if (dx > 55 || (flick && velocity > 0)) { suppressFlipUntil.current = performance.now() + 350; void review("correct"); }
+    else if (dx < -55 || (flick && velocity < 0)) { suppressFlipUntil.current = performance.now() + 350; void review("again"); }
     else setDragX(0);
   }
+
+  const syncNotice = syncProblem ? (
+    <button type="button" onClick={() => outbox?.retry(true)} className="px-3 py-2 text-center text-xs text-amber-800" role="status">
+      {language === "tr" ? `${syncPending} yanıt bu sekmede saklı. Eşitlemeyi yeniden dene.` : `${syncPending} answers kept in this tab. Retry sync.`}
+    </button>
+  ) : null;
 
   if (!card) {
     // Still pulling the next batch — never flash "Daily done".
@@ -878,7 +901,8 @@ export function LearningSession({
       return (
         <div className="flex min-h-[70vh] flex-col items-center justify-center px-6 text-center">
           <LoaderCircle className="animate-spin text-[#9AA3AD]" size={32} strokeWidth={1.8} />
-          <p className="mt-4 text-sm text-muted">{t(language, "loading")}</p>
+          <p className="mt-4 text-sm text-muted">{syncPending > 0 ? (language === "tr" ? "Yanıtlar eşitleniyor…" : "Syncing your answers…") : t(language, "loading")}</p>
+          {syncNotice}
         </div>
       );
     }
@@ -901,7 +925,7 @@ export function LearningSession({
         {message ? <p role="alert" className="mt-3 text-sm text-red-700">{message}</p> : null}
         <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
           <button type="button" className="tap-target border border-border" onClick={() => { setQueueError(false); setDeckExhausted(false); setRetryQueue((n) => n + 1); }}>{t(language, "retry")}</button>
-          {undoStack.length ? <button type="button" disabled={savingReview} className="tap-target border border-border" onClick={() => void undo()}>{language === "tr" ? "Geri al" : "Undo"}</button> : null}
+          {undoStack.length ? <button type="button" disabled={savingReview || syncPending > 0} className="tap-target border border-border" onClick={() => void undo()}>{language === "tr" ? "Geri al" : "Undo"}</button> : null}
           {emptyDeck ? (
             <Link
               href="/cards/new"
@@ -932,7 +956,7 @@ export function LearningSession({
         <LearnOptionsModal
           open={optionsOpen}
           onClose={() => setOptionsOpen(false)}
-          canUndo={undoStack.length > 0}
+          canUndo={undoStack.length > 0 && syncPending === 0 && !savingReview}
           onUndo={() => void undo()}
           onFilterChange={handleFilterChange}
         />
@@ -962,16 +986,19 @@ export function LearningSession({
       </header>
 
       <p className="px-2 pb-1 text-center text-xs text-slate-500" role="status">{savingReview ? (language === "tr" ? "Kaydediliyor..." : "Saving...") : englishStudy ? (language === "tr" ? `${cards.length} kart · Cevabı düşün, kartı çevir` : `${cards.length} cards · Think, then flip`) : ""}</p>
+      {syncNotice}
       <div className="relative min-h-0 flex-1 overflow-hidden">
         {cards[index + 2] ? <DeckPeek depth={2} /> : null}
         {cards[index + 1] ? <DeckPeek depth={1} /> : null}
         <div
           key={card.id}
+          data-learn-card={card.id}
           onPointerDown={pointerDown}
           onPointerMove={pointerMove}
           onPointerUp={pointerUp}
           onPointerCancel={pointerUp}
           onClick={(event) => {
+            if (performance.now() < suppressFlipUntil.current || reviewLock.current) return;
             if (
               (event.target as HTMLElement | null)?.closest(
                 "button, a, .speak-btn, input, textarea"
@@ -1249,7 +1276,7 @@ export function LearningSession({
       <LearnOptionsModal
         open={optionsOpen}
         onClose={() => setOptionsOpen(false)}
-        canUndo={undoStack.length > 0}
+        canUndo={undoStack.length > 0 && syncPending === 0 && !savingReview}
         onUndo={() => void undo()}
         onFilterChange={handleFilterChange}
       />

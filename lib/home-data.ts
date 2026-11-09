@@ -20,6 +20,7 @@ export async function loadHomePayload(
   ]);
   const studyCards = await scopeCardsForStudyLanguage(supabase, userId, cards, progress, studyLanguage);
   const learn = {
+    userId,
     ...buildLearnQueue(studyCards, progress, reviewTimestamps, new Date(), reviewStamps, studyLanguage),
     studyLanguage,
   };

@@ -50,9 +50,19 @@ previous and next progress snapshots in `reviews.answer_text`; its `response_mod
 is `swipe_pending`, `swipe`, or `swipe_undone`. Only committed `swipe` rows count
 toward activity and the daily introduction budget.
 
+The deck persists a swipe in a per-user browser outbox before starting the 160 ms
+exit animation. The next card therefore does not wait for the review API. Up to
+three review requests sync in the background, using the same UUID on retries and
+after a reload. Pending card IDs and locally acknowledged progress are removed from
+cached, focused, and freshly fetched queues, so an old home prefetch cannot show a
+card again before it is due. Undo becomes available after the matching server
+receipt arrives.
+
 Progress updates compare the stored timestamp and review count before writing.
 Retries can finish an interrupted write without incrementing twice. Undo restores
 the snapshot only if no newer update exists; it never resets the whole card.
+If another tab already reviewed a displayed card, the API returns its current
+progress as a reconciliation receipt instead of a blocking early-review error.
 This is a recoverable journal over the existing REST schema, not a multi-table SQL
 transaction. Concurrent daily-budget checks across separate devices are not an
 atomic global quota. A future database RPC can make both operations transactional.
