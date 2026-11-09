@@ -1,8 +1,6 @@
-import { accentToLang, readLearnOptions, type Accent } from "@/lib/learn-options";
+import { readLearnOptions, type Accent } from "@/lib/learn-options";
 import { speechLangToVoiceKey, type SpeechVoiceKey } from "@/lib/speech-lang";
 
-let cachedVoice: SpeechSynthesisVoice | null | undefined;
-let cachedAccent: Accent | null = null;
 let currentAudio: HTMLAudioElement | null = null;
 let sharedAudio: HTMLAudioElement | null = null;
 let sharedAudioUrl = "";
@@ -25,11 +23,6 @@ const SILENT_WAV =
 
 function normLang(lang: string) {
   return (lang || "").toLowerCase().replace(/_/g, "-");
-}
-
-function isUsLocale(lang: string) {
-  const value = normLang(lang);
-  return value.startsWith("en-us") || value === "en";
 }
 
 function isUkLocale(lang: string) {
@@ -100,34 +93,10 @@ function scoreVoice(voice: SpeechSynthesisVoice, accent: Accent) {
   return score;
 }
 
-function pickVoice(accent: Accent): SpeechSynthesisVoice | null {
-  if (typeof window === "undefined" || !("speechSynthesis" in window)) return null;
-  if (cachedVoice !== undefined && cachedAccent === accent) return cachedVoice;
-  const all = window.speechSynthesis.getVoices().filter((voice) => normLang(voice.lang).startsWith("en"));
-  if (!all.length) {
-    cachedVoice = null;
-    cachedAccent = accent;
-    return null;
-  }
-  const preferred = all.filter((voice) => (accent === "US" ? isUsLocale(voice.lang) : isUkLocale(voice.lang)));
-  const pool = preferred.length ? preferred : all;
-  const ranked = [...pool].sort((a, b) => scoreVoice(b, accent) - scoreVoice(a, accent));
-  const male = ranked.filter((voice) => isClearlyMale(voice));
-  const withoutFemale = ranked.filter((voice) => !isClearlyFemale(voice));
-  // Prefer an explicit male voice. If the OS only has female English voices, stay silent
-  // rather than speaking with Zira — Andrew will replace when the fetch lands.
-  cachedVoice = male[0] || withoutFemale[0] || null;
-  cachedAccent = accent;
-  return cachedVoice;
-}
-
 function ensureVoicesLoaded() {
   if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
-  if (window.speechSynthesis.getVoices().length) return;
-  window.speechSynthesis.addEventListener("voiceschanged", () => {
-    cachedVoice = undefined;
-    cachedAccent = null;
-  }, { once: true });
+  // Reading the list asks browsers that lazily expose system voices to load it.
+  void window.speechSynthesis.getVoices();
 }
 
 function pageAllowsSpeech() {
@@ -136,8 +105,7 @@ function pageAllowsSpeech() {
 }
 
 export function clearSpeechVoiceCache() {
-  cachedVoice = undefined;
-  cachedAccent = null;
+  ensureVoicesLoaded();
 }
 
 export function listEnglishVoices(accent?: Accent) {
@@ -267,34 +235,27 @@ function pickBrowserVoiceForLang(lang: string): SpeechSynthesisVoice | null {
   const voices = window.speechSynthesis.getVoices();
   const match = voices.filter((v) => normLang(v.lang).startsWith(prefix));
   if (!match.length) return null;
-  if (prefix === "en") return null; // English uses pickVoice (male neural bridge)
+  if (prefix === "en") return null; // English is neural-only (Andrew/Ryan).
   return match[0] || null;
 }
 
-function speakBrowserFallback(value: string, options?: { lang?: string; rate?: number }, accent?: Accent) {
+function speakBrowserFallback(value: string, options?: { lang?: string; rate?: number }) {
   if (typeof window === "undefined" || !("speechSynthesis" in window)) return false;
   ensureVoicesLoaded();
   const settings = readLearnOptions();
   const lang = normLang(options?.lang || "");
   const prefix = lang.split("-")[0];
 
+  // English has one consistent product voice. Never replace Andrew/Ryan neural
+  // with a local Microsoft SpeechSynthesis voice when the network is slow.
+  if (!prefix || prefix === "en") return false;
+
   // Kurdish: only a real ku voice — never silent English substitute.
   if (prefix === "ku") {
     return speakKuBrowser(value, options);
   }
 
-  // English: never use OS/robot voices — Andrew neural only (silence if fetch fails).
-  if (!prefix || prefix === "en") {
-    const voice = pickVoice(accent || settings.accent);
-    const utterance = new SpeechSynthesisUtterance(value);
-    utterance.lang = options?.lang || (accent === "UK" ? "en-GB" : "en-US");
-    utterance.rate = options?.rate ?? (settings.slowAudio ? 0.65 : 0.88);
-    if (voice) utterance.voice = voice;
-    window.speechSynthesis.speak(utterance);
-    return true;
-  }
-
-  // Non-English: matching OS voice only when neural fails.
+  // Other languages may use a matching local voice when their neural request fails.
   const voice = pickBrowserVoiceForLang(lang || prefix);
   const utterance = new SpeechSynthesisUtterance(value);
   utterance.lang = options?.lang || lang || prefix;
@@ -306,6 +267,7 @@ function speakBrowserFallback(value: string, options?: { lang?: string; rate?: n
 
 /** Neural audio already baked at Edge rate — keep element rate at 1 to avoid MP3 stretch stutter. */
 function playbackRate(_options?: { rate?: number }) {
+  void _options;
   return 1;
 }
 
@@ -365,7 +327,7 @@ function playBlobUrl(
     if (currentAudio === audio) currentAudio = null;
     if (token !== speakToken) return;
     if (retried) {
-      speakBrowserFallback(value, options, accent);
+      speakBrowserFallback(value, options);
       return;
     }
     const lang = normLang(options?.lang || "");
@@ -375,14 +337,14 @@ function playBlobUrl(
       void fetchNeuralUrl(value, resolveVoiceKey(options), options).then((retryUrl) => {
         if (token !== speakToken || !pageAllowsSpeech()) return;
         if (!retryUrl) {
-          speakBrowserFallback(value, options, accent);
+          speakBrowserFallback(value, options);
           return;
         }
         playBlobUrl(retryUrl, token, value, options, accent, true);
       });
       return;
     }
-    speakBrowserFallback(value, options, accent);
+    speakBrowserFallback(value, options);
   };
   void audio.play().catch(() => {
     // Autoplay can reject before unlock finishes — retry play once, never robot for EN.
@@ -390,10 +352,10 @@ function playBlobUrl(
     void audio.play().catch(() => {
       const lang = normLang(options?.lang || "");
       if (lang.startsWith("en") || !lang) {
-        speakBrowserFallback(value, options, accent);
+        speakBrowserFallback(value, options);
         return;
       }
-      if (token === speakToken) speakBrowserFallback(value, options, accent);
+      if (token === speakToken) speakBrowserFallback(value, options);
     });
   });
 }
@@ -562,6 +524,7 @@ function playBlobUrlAwait(
   options?: { lang?: string; rate?: number },
   accent?: Accent,
 ): Promise<void> {
+  void accent;
   return new Promise((resolve) => {
     if (token !== speakToken) {
       resolve();
@@ -579,12 +542,12 @@ function playBlobUrlAwait(
     audio.onended = finish;
     audio.onerror = () => {
       finish();
-      if (token === speakToken) speakBrowserFallback(value, options, accent);
+      if (token === speakToken) speakBrowserFallback(value, options);
     };
     const start = () => {
       void audio.play().catch(() => {
         finish();
-        if (token === speakToken) speakBrowserFallback(value, options, accent);
+        if (token === speakToken) speakBrowserFallback(value, options);
       });
     };
     // Cached blob/data URLs are complete local files — waiting for canplaythrough
@@ -779,7 +742,7 @@ async function speakSegment(
   }
   if (token !== speakToken || !pageAllowsSpeech()) return;
   // English stays silent rather than robotic OS voice.
-  speakBrowserFallback(value, options, bridgeAccent);
+  speakBrowserFallback(value, options);
   await new Promise<void>((resolve) => {
     window.setTimeout(resolve, Math.min(tight ? 1800 : 4000, Math.max(tight ? 280 : 600, value.length * (tight ? 42 : 55))));
   });

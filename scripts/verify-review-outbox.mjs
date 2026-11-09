@@ -56,7 +56,7 @@ const actual = moduleLoader();
 const { writeLearnCache, readLearnCache } = actual("lib/learn-cache.ts");
 const { publishProgressPatch } = actual("lib/progress-live.ts");
 const { writeHomeCache, readHomeCache } = actual("lib/home-cache.ts");
-const { reconcileLearnCards } = actual("lib/learn-reconcile.ts");
+const { reconcileLearnCards, selectLearnRefill } = actual("lib/learn-reconcile.ts");
 const card = { id: "a", target: "hello", study_language: "en", progress: { state: "NEW", review_box: 0, due_at: null } };
 const payload = { queue: [card], studyLanguage: "en", streakStats: {}, fetchedAt: Date.now() };
 writeHomeCache({ cards: [{ id: "a", state: "NEW" }], learn: payload, studyLanguage: "en" });
@@ -67,5 +67,12 @@ assert.equal(readLearnCache("en").queue.length, 0, "Late home prefetch cannot re
 assert.equal(reconcileLearnCards([card]).length, 0, "Focus and stale server queues also respect receipts");
 publishProgressPatch({ cardId: "a", state: "NEW", review_box: 0, due_at: null });
 assert.equal(reconcileLearnCards([card]).length, 1, "Undo can restore the card immediately");
+const due = { ...card, id: "due", progress: { state: "LEARNING", review_box: 1, due_at: "2020-01-01T00:00:00Z" } };
+const fresh = { ...card, id: "fresh" };
+assert.deepEqual(
+  selectLearnRefill([card], [card, due, fresh], new Set(["a", "due"]), "en").map((row) => row.id),
+  ["due", "fresh"],
+  "The next batch is appended before the visible stack ends without duplicating it",
+);
 delete globalThis.window;
 console.log("Review outbox: slow requests, rapid swipes, retries, reload recovery, storage failure, stale home/focus caches and undo passed.");

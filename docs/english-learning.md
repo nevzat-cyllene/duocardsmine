@@ -15,8 +15,12 @@ workload policy: introduce at most 20 new English cards per Istanbul calendar da
 in batches of five, with at most 20 cards in the early learning stages. Due reviews
 remain available after that budget is used. Other languages keep their existing
 schedule. Existing due dates are not mass-rescheduled.
-Each English queue contains at most 20 cards, including overdue reviews. Finishing
-a batch fetches the next batch rather than loading the entire overdue backlog.
+Each English server queue contains at most 20 cards, including overdue reviews.
+The client prepares the continuation while five cards remain and appends it to
+the visible stack, so that implementation window does not appear as a level or
+page transition. A card answered correctly for the first time becomes eligible
+again after the published 90-second interval; it can join that continuation as
+soon as it is due.
 
 ## Content
 

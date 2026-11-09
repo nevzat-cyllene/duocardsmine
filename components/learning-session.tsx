@@ -4,7 +4,7 @@ import Link from "next/link";
 import { calculateEnglishReview, englishReviewDirection } from "@/lib/learning/english-srs";
 import { calculateNextReview } from "@/lib/learning/srs";
 import { getReviewOutbox } from "@/lib/review-outbox";
-import { reconcileLearnCards } from "@/lib/learn-reconcile";
+import { reconcileLearnCards, selectLearnRefill } from "@/lib/learn-reconcile";
 import { readCardContent, hasThreeExamples, writeCardContent } from "@/lib/card-content";
 import { useRouter } from "next/navigation";
 import {
@@ -317,15 +317,16 @@ export function LearningSession({
     seenIdsRef.current = new Set(initialCards.map((item) => item.id));
   }, [initialCards, targetLanguage, reviewUserId]);
 
-  // Never park on "Daily done" — if this batch is empty, pull more due/new cards.
+  // Prepare the next cards while there is still enough time to hide a slow
+  // network request. The 20-card server window stays invisible to the learner.
   const refillInFlight = useRef(false);
   useEffect(() => {
-    if (!shellActive || savingReview || syncPending > 0 || allCards.length > 0 || deckExhausted || queueError || refillInFlight.current) {
+    if (!shellActive || savingReview || allCards.length > 5 || deckExhausted || queueError || refillInFlight.current) {
       return;
     }
     let cancelled = false;
     refillInFlight.current = true;
-    setRefilling(true);
+    if (!allCards.length) setRefilling(true);
     void (async () => {
       try {
         const study = (targetLanguage || "en").toLowerCase();
@@ -342,20 +343,18 @@ export function LearningSession({
         if (cancelled) return;
         setNextDueAt(fresh.nextDueAt || null);
         setQueueError(false);
-        const more = applyAgainOrderTail(
-          reconcileLearnCards(fresh.queue || [], study, reviewUserId).filter((item) => {
-            if (!seenIdsRef.current.has(item.id)) return true;
-            // Due/again from an earlier batch may re-enter the same session.
-            const due = item.progress?.due_at ? Date.parse(item.progress.due_at) : NaN;
-            return Number.isFinite(due) && due <= Date.now();
-          }),
-        );
+        const more = applyAgainOrderTail(selectLearnRefill(
+          allCards, fresh.queue || [], seenIdsRef.current, study, reviewUserId,
+        ));
         if (!more.length) {
           setDeckExhausted(true);
           return;
         }
         for (const item of more) seenIdsRef.current.add(item.id);
-        setAllCards(more);
+        setAllCards((items) => {
+          const ids = new Set(items.map((item) => item.id));
+          return [...items, ...more.filter((item) => !ids.has(item.id))];
+        });
         if (fresh.streakStats) {
           setTodayFires(fresh.streakStats.todayFires);
           setStreakDays(fresh.streakStats.streakDays);
@@ -371,7 +370,7 @@ export function LearningSession({
       cancelled = true;
       refillInFlight.current = false;
     };
-  }, [allCards.length, deckExhausted, queueError, retryQueue, shellActive, savingReview, syncPending, targetLanguage, reviewUserId]);
+  }, [allCards, deckExhausted, queueError, retryQueue, shellActive, savingReview, syncPending, targetLanguage, reviewUserId]);
 
   useEffect(() => {
     if (!shellActive || allCards.length || !deckExhausted) return;
@@ -501,6 +500,7 @@ export function LearningSession({
       update();
       if (!entry || !receipt) return;
       reviewsDirtyRef.current = true;
+      setDeckExhausted(false);
       if (receipt.nextDueAt) setNextDueAt((previous) => !previous || Date.parse(receipt.nextDueAt!) < Date.parse(previous) ? receipt.nextDueAt : previous);
       if (receipt.applied !== false) {
         setUndoStack((stack) => [...stack.filter((row) => row.reviewId !== entry.reviewId), { card: entry.card, result: entry.result, reviewId: entry.reviewId, submittedAt: entry.submittedAt }]
@@ -555,19 +555,12 @@ export function LearningSession({
     const isKu = String(speakLang || "").toLowerCase().startsWith("ku");
     let cancelled = false;
     void (async () => {
-      const currentWarm = prefetchSpeech(current.target, wordOpts);
-      if (isKu) {
-        if (current.example) void prefetchSpeech(current.example, exampleOpts);
-        const next = cards[index + 1];
-        if (next?.target) void prefetchSpeech(next.target, wordOpts);
-        await currentWarm;
-        return;
-      }
-      await currentWarm;
+      const words = [current.target, cards[index + 1]?.target, cards[index + 2]?.target].filter(Boolean) as string[];
+      const wordWarm = Promise.all(words.map((value) => prefetchSpeech(value, wordOpts)));
+      if (isKu && current.example) void prefetchSpeech(current.example, exampleOpts);
+      await wordWarm;
       if (cancelled) return;
-      if (current.example) void prefetchSpeech(current.example, exampleOpts);
-      const next = cards[index + 1];
-      if (next?.target) void prefetchSpeech(next.target, wordOpts);
+      if (!isKu && current.example) void prefetchSpeech(current.example, exampleOpts);
     })();
     return () => {
       cancelled = true;
@@ -985,7 +978,6 @@ export function LearningSession({
         />
       </header>
 
-      <p className="px-2 pb-1 text-center text-xs text-slate-500" role="status">{savingReview ? (language === "tr" ? "Kaydediliyor..." : "Saving...") : englishStudy ? (language === "tr" ? `${cards.length} kart · Cevabı düşün, kartı çevir` : `${cards.length} cards · Think, then flip`) : ""}</p>
       {syncNotice}
       <div className="relative min-h-0 flex-1 overflow-hidden">
         {cards[index + 2] ? <DeckPeek depth={2} /> : null}

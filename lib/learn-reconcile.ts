@@ -16,3 +16,17 @@ export function reconcileLearnCards(cards: LearnCard[], studyLanguage = "en", us
     return p?.state !== "LEARNED" || Boolean(p.due_at && Date.parse(p.due_at) <= now);
   });
 }
+
+/** Select a seamless continuation without duplicating cards still on screen. */
+export function selectLearnRefill(
+  current: LearnCard[], incoming: LearnCard[], seenIds: Set<string>, studyLanguage: string,
+  userId?: string, now = Date.now(),
+) {
+  const currentIds = new Set(current.map((card) => card.id));
+  return reconcileLearnCards(incoming, studyLanguage, userId, now).filter((card) => {
+    if (currentIds.has(card.id)) return false;
+    if (!seenIds.has(card.id)) return true;
+    const due = card.progress?.due_at ? Date.parse(card.progress.due_at) : NaN;
+    return Number.isFinite(due) && due <= now;
+  });
+}
