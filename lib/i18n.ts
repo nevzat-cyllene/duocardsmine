@@ -2651,12 +2651,12 @@ const messages = {
     fr: "Suivant",
   },
   linkListenAndNext: {
-    tr: "Dinle ve devam",
-    en: "Listen & next",
-    ku: "Guhdarî bike û berdewam bike",
-    es: "Escuchar y seguir",
-    de: "Hören & weiter",
-    fr: "Écouter et suivant",
+    tr: "Dinle",
+    en: "Listen",
+    ku: "Guhdarî bike",
+    es: "Escuchar",
+    de: "Hören",
+    fr: "Écouter",
   },
   linkReview: {
     tr: "İncele",
