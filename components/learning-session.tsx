@@ -4,7 +4,7 @@ import Link from "next/link";
 import { calculateEnglishReview, englishReviewDirection } from "@/lib/learning/english-srs";
 import { calculateNextReview } from "@/lib/learning/srs";
 import { getReviewOutbox } from "@/lib/review-outbox";
-import { reconcileLearnCards, selectLearnRefill } from "@/lib/learn-reconcile";
+import { continuesThisSitting, reconcileLearnCards, selectLearnRefill } from "@/lib/learn-reconcile";
 import { readCardContent, hasThreeExamples, writeCardContent } from "@/lib/card-content";
 import { useRouter } from "next/navigation";
 import {
@@ -215,6 +215,7 @@ export function LearningSession({
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [refilling, setRefilling] = useState(false);
   const [deckExhausted, setDeckExhausted] = useState(false);
+  const [holdingDeck, setHoldingDeck] = useState(false);
   const [queueError, setQueueError] = useState(false);
   const [nextDueAt, setNextDueAt] = useState<string | null>(null);
   const [retryQueue, setRetryQueue] = useState(0);
@@ -227,6 +228,14 @@ export function LearningSession({
   const [syncProblem, setSyncProblem] = useState(false);
   const englishStudy = (targetLanguage || "en") === "en";
   const seenIdsRef = useRef(new Set(initialCards.map((item) => item.id)));
+  const allCardsRef = useRef(initialCards);
+  allCardsRef.current = allCards;
+  const upcomingRef = useRef<Array<{ card: Card; dueAt: number }>>([]);
+  const upcomingTimerRef = useRef<number | null>(null);
+  const holdRetryRef = useRef<number | null>(null);
+  const promoteUpcomingRef = useRef<() => void>(() => {});
+  const deckExhaustedRef = useRef(false);
+  deckExhaustedRef.current = deckExhausted;
 
   useEffect(() => {
     if (!shellActive && infoOpen) setInfoOpen(false);
@@ -328,17 +337,23 @@ export function LearningSession({
   }, [initialCards, targetLanguage, reviewUserId, pinnedCardId]);
 
   // Prepare the next cards while there is still enough time to hide a slow
-  // network request. The 20-card server window stays invisible to the learner.
+  // network request. Swiping the remaining cards must not cancel that request —
+  // cancelling it is what left the deck on a loading / syncing / empty screen.
   const refillInFlight = useRef(false);
+  const lowDeck = allCards.length <= 5;
   useEffect(() => {
-    if (!shellActive || savingReview || allCards.length > 5 || deckExhausted || queueError || refillInFlight.current) {
-      return;
-    }
+    if (!shellActive || savingReview || queueError) return;
+    const count = allCardsRef.current.length;
     // A card opened from My Cards should paint before the full deck request.
-    if (pinnedCardId && allCards.length <= 1 && allCards[0]?.id === pinnedCardId) return;
+    if (pinnedCardId && count <= 1 && allCardsRef.current[0]?.id === pinnedCardId) return;
+    if (count > 5) return;
+    if (refillInFlight.current) return;
+
     let cancelled = false;
+    let active = true;
     refillInFlight.current = true;
-    if (!allCards.length) setRefilling(true);
+    const background = deckExhaustedRef.current && count === 0;
+    if (count === 0 && !background) setRefilling(true);
     void (async () => {
       try {
         const study = (targetLanguage || "en").toLowerCase();
@@ -356,17 +371,46 @@ export function LearningSession({
         setNextDueAt(fresh.nextDueAt || null);
         setQueueError(false);
         const more = applyAgainOrderTail(selectLearnRefill(
-          allCards, fresh.queue || [], seenIdsRef.current, study, reviewUserId,
+          allCardsRef.current, fresh.queue || [], seenIdsRef.current, study, reviewUserId,
         ));
+        const arrived = new Set(more.map((item) => item.id));
+        if (arrived.size) {
+          upcomingRef.current = upcomingRef.current.filter((item) => !arrived.has(item.card.id));
+        }
         if (!more.length) {
+          const soon = upcomingRef.current.length > 0 || continuesThisSitting(fresh.nextDueAt);
+          if (soon) {
+            if (!allCardsRef.current.length) setHoldingDeck(true);
+            if (!upcomingRef.current.length && fresh.nextDueAt && continuesThisSitting(fresh.nextDueAt)) {
+              if (holdRetryRef.current != null) window.clearTimeout(holdRetryRef.current);
+              const due = Date.parse(fresh.nextDueAt);
+              holdRetryRef.current = window.setTimeout(() => {
+                holdRetryRef.current = null;
+                setRetryQueue((n) => n + 1);
+              }, Math.max(350, due - Date.now()));
+            }
+            return;
+          }
+          if (holdRetryRef.current != null) {
+            window.clearTimeout(holdRetryRef.current);
+            holdRetryRef.current = null;
+          }
+          setHoldingDeck(false);
           setDeckExhausted(true);
           return;
+        }
+        if (holdRetryRef.current != null) {
+          window.clearTimeout(holdRetryRef.current);
+          holdRetryRef.current = null;
         }
         for (const item of more) seenIdsRef.current.add(item.id);
         setAllCards((items) => {
           const ids = new Set(items.map((item) => item.id));
-          return [...items, ...more.filter((item) => !ids.has(item.id))];
+          const extra = more.filter((item) => !ids.has(item.id));
+          return extra.length ? [...items, ...extra] : items;
         });
+        setDeckExhausted(false);
+        setHoldingDeck(false);
         if (fresh.streakStats) {
           setTodayFires(fresh.streakStats.todayFires);
           setStreakDays(fresh.streakStats.streakDays);
@@ -374,22 +418,31 @@ export function LearningSession({
       } catch {
         if (!cancelled) setQueueError(true);
       } finally {
-        refillInFlight.current = false;
-        setRefilling(false);
+        if (active) refillInFlight.current = false;
+        if (!cancelled) setRefilling(false);
       }
     })();
     return () => {
       cancelled = true;
+      active = false;
       refillInFlight.current = false;
     };
-  }, [allCards, deckExhausted, queueError, retryQueue, shellActive, savingReview, targetLanguage, reviewUserId, pinnedCardId]);
+  }, [lowDeck, retryQueue, shellActive, savingReview, queueError, targetLanguage, reviewUserId, pinnedCardId]);
 
+  // A finished sitting refreshes quietly. Clearing the deck here used to flash
+  // the loading screen on every poll and every synced answer.
   useEffect(() => {
     if (!shellActive || allCards.length || !deckExhausted) return;
-    const delay = nextDueAt ? Math.max(1000, Math.min(60000, Date.parse(nextDueAt) - Date.now())) : 60000;
-    const timer = window.setTimeout(() => { setDeckExhausted(false); setRetryQueue((n) => n + 1); }, delay);
+    const dueIn = nextDueAt ? Date.parse(nextDueAt) - Date.now() : 60_000;
+    const delay = Number.isFinite(dueIn) ? Math.max(1_000, Math.min(Math.max(dueIn, 0), 60_000)) : 60_000;
+    const timer = window.setTimeout(() => setRetryQueue((n) => n + 1), delay);
     return () => window.clearTimeout(timer);
-  }, [shellActive, allCards.length, deckExhausted, nextDueAt]);
+  }, [shellActive, allCards.length, deckExhausted, nextDueAt, retryQueue]);
+
+  useEffect(() => () => {
+    if (upcomingTimerRef.current != null) window.clearTimeout(upcomingTimerRef.current);
+    if (holdRetryRef.current != null) window.clearTimeout(holdRetryRef.current);
+  }, []);
 
   // Edit → Save returns via router.back() while this session stays mounted — apply patches live.
   useEffect(() => {
@@ -512,7 +565,8 @@ export function LearningSession({
       update();
       if (!entry || !receipt) return;
       reviewsDirtyRef.current = true;
-      setDeckExhausted(false);
+      // A synced answer must not reopen the deck. Doing that replaced the next
+      // card with "Syncing your answers…" until the following refetch.
       if (receipt.nextDueAt) setNextDueAt((previous) => !previous || Date.parse(receipt.nextDueAt!) < Date.parse(previous) ? receipt.nextDueAt : previous);
       if (receipt.applied !== false) {
         setUndoStack((stack) => [...stack.filter((row) => row.reviewId !== entry.reviewId), { card: entry.card, result: entry.result, reviewId: entry.reviewId, submittedAt: entry.submittedAt }]
@@ -786,6 +840,46 @@ export function LearningSession({
     setFlipped(false);
   }, []);
 
+  function clearUpcomingTimer() {
+    if (upcomingTimerRef.current != null) {
+      window.clearTimeout(upcomingTimerRef.current);
+      upcomingTimerRef.current = null;
+    }
+  }
+
+  function armUpcomingTimer() {
+    clearUpcomingTimer();
+    const nextAt = upcomingRef.current.reduce((min, item) => Math.min(min, item.dueAt), Infinity);
+    if (!Number.isFinite(nextAt)) return;
+    upcomingTimerRef.current = window.setTimeout(
+      () => promoteUpcomingRef.current(),
+      Math.max(250, nextAt - Date.now()),
+    );
+  }
+
+  promoteUpcomingRef.current = () => {
+    const now = Date.now();
+    const due: Card[] = [];
+    const later: Array<{ card: Card; dueAt: number }> = [];
+    for (const item of upcomingRef.current) {
+      if (item.dueAt <= now + 400) due.push(item.card);
+      else later.push(item);
+    }
+    upcomingRef.current = later;
+    if (due.length) {
+      setAllCards((items) => {
+        const ids = new Set(items.map((item) => item.id));
+        const add = due.filter((item) => !ids.has(item.id));
+        return add.length ? [...items, ...add] : items;
+      });
+      setDeckExhausted(false);
+      setQueueError(false);
+      setHoldingDeck(false);
+    }
+    if (upcomingRef.current.length) armUpcomingTimer();
+    else if (!due.length) setHoldingDeck(false);
+  };
+
   async function undo() {
     const last = undoStack[undoStack.length - 1];
     if (!last || reviewLock.current || syncPending > 0) return;
@@ -797,8 +891,10 @@ export function LearningSession({
       const restored = await response.json();
       onInteract?.();
       setUndoStack((stack) => stack.slice(0, -1));
+      upcomingRef.current = upcomingRef.current.filter((item) => item.card.id !== last.card.id);
+      armUpcomingTimer();
       setAllCards((items) => [{ ...last.card, progress: { state: restored.state, review_box: restored.reviewBox, due_at: restored.nextDueAt } }, ...items.filter((item) => item.id !== last.card.id)]);
-      setIndex(0); setFlipped(false); setDragX(0); setDeckExhausted(false); setQueueError(false);
+      setIndex(0); setFlipped(false); setDragX(0); setDeckExhausted(false); setHoldingDeck(false); setQueueError(false);
       forgetAgainCard(last.card.id); dropFire();
       publishProgressPatch({ cardId: last.card.id, state: restored.state, review_box: restored.reviewBox, due_at: restored.nextDueAt });
       clearPracticeCache();
@@ -824,6 +920,19 @@ export function LearningSession({
       reviewsDirtyRef.current = true;
       if (operation.result === "again") rememberAgainCard(card.id);
       else forgetAgainCard(card.id);
+      if (operation.result === "again") {
+        upcomingRef.current = upcomingRef.current.filter((item) => item.card.id !== reviewed.id);
+      } else if (continuesThisSitting(predicted.due_at)) {
+        const dueAt = Date.parse(predicted.due_at);
+        upcomingRef.current = [
+          ...upcomingRef.current.filter((item) => item.card.id !== reviewed.id),
+          { card: { ...reviewed, progress: predicted }, dueAt },
+        ];
+        armUpcomingTimer();
+      }
+      const remainingCount = allCards.filter((item) => item.id !== reviewed.id).length;
+      const keepsVisibleCard = operation.result === "again" || remainingCount > 0;
+      if (!keepsVisibleCard && upcomingRef.current.length > 0) setHoldingDeck(true);
       setAllCards((items) => {
         const remaining = items.filter((item) => item.id !== reviewed.id);
         if (operation.result !== "again") return remaining;
@@ -901,13 +1010,51 @@ export function LearningSession({
   ) : null;
 
   if (!card) {
-    // Still pulling the next batch — never flash "Daily done".
-    if (!queueError && (refilling || (allCards.length === 0 && !deckExhausted))) {
+    const filteredOutEarly = allCards.length > 0;
+    const waitingForNextCard = !filteredOutEarly && !queueError && (
+      holdingDeck || upcomingRef.current.length > 0 || refilling || !deckExhausted
+    );
+    // The next card of this sitting is not a new page. Keep the deck chrome
+    // instead of "loading", "syncing your answers", or "no cards to study".
+    if (waitingForNextCard) {
       return (
-        <div className="flex min-h-[70vh] flex-col items-center justify-center px-6 text-center">
-          <LoaderCircle className="animate-spin text-[#9AA3AD]" size={32} strokeWidth={1.8} />
-          <p className="mt-4 text-sm text-muted">{syncPending > 0 ? (language === "tr" ? "Yanıtlar eşitleniyor…" : "Syncing your answers…") : t(language, "loading")}</p>
+        <div aria-busy="true" className="mx-auto flex h-[calc(100dvh-1.5rem)] max-h-[calc(100dvh-1.5rem)] w-full max-w-[420px] flex-col overflow-hidden bg-[#F5F7FA] px-3 sm:px-4">
+          <header className="flex items-center justify-between px-1 pb-1 pt-2">
+            <button
+              type="button"
+              aria-label={t(language, "back")}
+              onClick={goHome}
+              className="flex h-10 w-10 items-center justify-start text-[#333] transition active:scale-90"
+            >
+              <ChevronLeft size={30} strokeWidth={1.6} />
+            </button>
+            <StreakFlameBadge
+              streakDays={streakDays}
+              todayFires={todayFires}
+              dailyGoal={DAILY_FIRE_GOAL}
+              language={language}
+              plan={plan}
+              toLearnCount={toLearnCount}
+            />
+          </header>
           {syncNotice}
+          <div className="relative min-h-0 flex-1 overflow-hidden">
+            <DeckPeek depth={2} />
+            <DeckPeek depth={1} />
+            <div className="absolute inset-[10px] z-10 flex items-center justify-center rounded-[24px] border border-[#E2E7ED] bg-white shadow-[0_6px_22px_rgba(38,50,56,0.09)]">
+              <span className="h-1.5 w-14 overflow-hidden rounded-full bg-[#E2E8F0]">
+                <span className="nav-progress-inline block h-full w-1/2 rounded-full bg-[#00AEEF]" />
+              </span>
+            </div>
+          </div>
+          <div className="flex shrink-0 items-center justify-between px-2 pb-2 pt-2">
+            <div className="h-10 w-10" />
+            <div className="flex items-center gap-4">
+              <div className="h-12 w-12 rounded-full border border-[#E2E8F0] bg-white" />
+              <div className="h-12 w-12 rounded-full border border-[#E2E8F0] bg-white" />
+            </div>
+            <div className="h-12 w-12 rounded-full border border-[#E2E8F0] bg-white" />
+          </div>
         </div>
       );
     }

@@ -25,6 +25,19 @@ export function reconcileLearnCards(
   });
 }
 
+/**
+ * Correct answers on the 90-second step return in this sitting.
+ * The 30-minute step and longer gaps are a later review, not a loading break.
+ */
+export const SITTING_CONTINUE_MS = 95_000;
+
+export function continuesThisSitting(dueAt: string | number | null | undefined, now = Date.now()) {
+  const due = typeof dueAt === "number" ? dueAt : Date.parse(String(dueAt ?? ""));
+  if (!Number.isFinite(due)) return false;
+  const wait = due - now;
+  return wait <= SITTING_CONTINUE_MS && wait >= -5_000;
+}
+
 /** Select a seamless continuation without duplicating cards still on screen. */
 export function selectLearnRefill(
   current: LearnCard[], incoming: LearnCard[], seenIds: Set<string>, studyLanguage: string,

@@ -22,10 +22,14 @@ assert.equal(persisted.length, 6, "Every swipe is durable before the response ar
 assert.equal(sent.length, 3, "Slow requests have bounded concurrency");
 box.enqueue({ ...entries[0], reviewId: "accidental-double-tap" });
 assert.equal(persisted.length, 6, "Double taps cannot submit the same pending card twice");
+box.enqueue({ ...entries[0], reviewId: "continuation", submittedAt: 10_000 });
+assert.equal(persisted.length, 7, "A later pass of the same card queues behind the review still syncing");
+assert.equal(sent.includes("continuation"), false, "The continuation waits until the earlier review finishes");
 const drain = async () => { while (pending.length) { pending.shift()(); await new Promise((resolve) => setImmediate(resolve)); } };
 await drain();
 assert.equal(box.snapshot().length, 0);
-assert.equal(sent.length, 6);
+assert.equal(sent.length, 7);
+assert.ok(sent.indexOf("review-0") < sent.indexOf("continuation"), "The later pass is sent only after the earlier review");
 
 fail = true;
 box.enqueue(entries[0]);

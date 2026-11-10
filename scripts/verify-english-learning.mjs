@@ -3,6 +3,7 @@ import { moduleLoader } from "./load-ts-module.mjs";
 
 const load = moduleLoader();
 const { calculateEnglishReview, englishReviewDirection, studyDay } = load("lib/learning/english-srs.ts");
+const { continuesThisSitting } = load("lib/learn-reconcile.ts");
 const { calculateNextReview } = load("lib/learning/srs.ts");
 const { buildLearnQueue, requeueAgainCard, selectEnglishIntroCohort } = load("lib/learn-queue.ts");
 const { readCardContent, writeCardContent, hasThreeExamples } = load("lib/card-content.ts");
@@ -21,6 +22,9 @@ for (const [box, seconds] of [90, 1800, 43200, 172800, 1209600, 5184000].entries
 assert.equal(calculateEnglishReview(6, "correct", now).state, "LEARNED");
 assert.equal(calculateEnglishReview(5, "again", now).nextBox, 4);
 assert.equal(calculateEnglishReview(0, "again", now).dueAt.getTime() - now.getTime(), 0);
+assert.equal(continuesThisSitting(calculateEnglishReview(0, "correct", now).dueAt.toISOString(), +now), true, "The 90-second step stays in this sitting");
+assert.equal(continuesThisSitting(calculateEnglishReview(1, "correct", now).dueAt.toISOString(), +now), false, "The 30-minute step is a later review, not a waiting screen");
+assert.equal(continuesThisSitting(null, +now), false);
 assert.equal(calculateNextReview(0, "correct", now).dueAt.getTime() - now.getTime(), 43200000, "Other languages retain their schedule");
 assert.equal(englishReviewDirection(0, true), "target_to_native");
 assert.equal(englishReviewDirection(1, true), "native_to_target");
