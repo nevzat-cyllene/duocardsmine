@@ -85,7 +85,7 @@ export function LearningSessionEntry({ shellActive = true }: { shellActive?: boo
     if (stored) {
       setPayload({
         ...stored,
-        queue: reconcileLearnCards(withFocus(stored.queue, focusId, focused), study, stored.userId),
+        queue: reconcileLearnCards(withFocus(stored.queue, focusId, focused), study, stored.userId, Date.now(), focusId),
       });
       setSettled(true);
     } else if (focused) {
@@ -111,7 +111,7 @@ export function LearningSessionEntry({ shellActive = true }: { shellActive?: boo
         if (!response.ok) throw new Error("queue");
         const fresh = (await response.json()) as LearnQueuePayload;
         if (cancelled) return;
-        const queued = reconcileLearnCards(withFocus(fresh.queue, focusId, focused), study, fresh.userId);
+        const queued = reconcileLearnCards(withFocus(fresh.queue, focusId, focused), study, fresh.userId, Date.now(), focusId);
         writeLearnCache({ ...fresh, queue: queued, studyLanguage: study });
         if (!interacted.current) setPayload({ ...fresh, queue: queued, studyLanguage: study });
       } catch {
@@ -137,6 +137,7 @@ export function LearningSessionEntry({ shellActive = true }: { shellActive?: boo
         initialStreak={emptyStreak}
         queueStartedEmpty={false}
         shellActive={shellActive}
+        pinnedCardId={focusId}
         onInteract={() => {
           interacted.current = true;
         }}
@@ -164,6 +165,7 @@ export function LearningSessionEntry({ shellActive = true }: { shellActive?: boo
       initialStreak={payload.streakStats}
       queueStartedEmpty={startedEmpty && cards.length === 0}
       shellActive={shellActive}
+      pinnedCardId={focusId}
       onInteract={() => {
         interacted.current = true;
       }}

@@ -236,6 +236,14 @@ const messages = {
     de: "Zurücksetzen",
     fr: "Réinitialiser",
   },
+  cardRefreshed: {
+    tr: "Kart sıfırlandı",
+    en: "Card reset",
+    ku: "Kart sifir bû",
+    es: "Tarjeta reiniciada",
+    de: "Karte zurückgesetzt",
+    fr: "Carte réinitialisée",
+  },
   delete: { tr: "Sil", en: "Delete", ku: "Jê bibe", es: "Eliminar", de: "Löschen", fr: "Supprimer" },
   noCards: {
     tr: "Kart bulunamadı.",

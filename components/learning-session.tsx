@@ -176,12 +176,15 @@ export function LearningSession({
   userId,
   initialStreak,
   onInteract,
+  pinnedCardId = null,
   shellActive = true,
 }: {
   initialCards: Card[];
   userId?: string;
   initialStreak: StreakStats;
   onInteract?: () => void;
+  /** Opened from My Cards — stay on this card even if it is learned or not due. */
+  pinnedCardId?: string | null;
   /** True when this session opened with zero due/new cards (not “finished the pile”). */
   queueStartedEmpty?: boolean;
   /** False when AppShell hides the learn keep-alive panel — close INFO so it cannot steal taps. */
@@ -309,13 +312,20 @@ export function LearningSession({
     };
   }, []);
 
+  const queueHeadRef = useRef<string | null>(null);
   useEffect(() => {
-    setAllCards(reconcileLearnCards(initialCards, targetLanguage || "en", reviewUserId));
-    setIndex(0);
-    setFlipped(false);
+    const next = reconcileLearnCards(initialCards, targetLanguage || "en", reviewUserId, Date.now(), pinnedCardId);
+    const head = next[0]?.id || null;
+    const sameCard = queueHeadRef.current != null && queueHeadRef.current === head;
+    queueHeadRef.current = head;
+    setAllCards(next);
+    if (!sameCard) {
+      setIndex(0);
+      setFlipped(false);
+    }
     setDeckExhausted(false);
-    seenIdsRef.current = new Set(initialCards.map((item) => item.id));
-  }, [initialCards, targetLanguage, reviewUserId]);
+    seenIdsRef.current = new Set(next.map((item) => item.id));
+  }, [initialCards, targetLanguage, reviewUserId, pinnedCardId]);
 
   // Prepare the next cards while there is still enough time to hide a slow
   // network request. The 20-card server window stays invisible to the learner.
@@ -324,6 +334,8 @@ export function LearningSession({
     if (!shellActive || savingReview || allCards.length > 5 || deckExhausted || queueError || refillInFlight.current) {
       return;
     }
+    // A card opened from My Cards should paint before the full deck request.
+    if (pinnedCardId && allCards.length <= 1 && allCards[0]?.id === pinnedCardId) return;
     let cancelled = false;
     refillInFlight.current = true;
     if (!allCards.length) setRefilling(true);
@@ -370,7 +382,7 @@ export function LearningSession({
       cancelled = true;
       refillInFlight.current = false;
     };
-  }, [allCards, deckExhausted, queueError, retryQueue, shellActive, savingReview, syncPending, targetLanguage, reviewUserId]);
+  }, [allCards, deckExhausted, queueError, retryQueue, shellActive, savingReview, targetLanguage, reviewUserId, pinnedCardId]);
 
   useEffect(() => {
     if (!shellActive || allCards.length || !deckExhausted) return;

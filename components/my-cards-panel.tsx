@@ -92,6 +92,9 @@ export function MyCardsPanel({ initialCards, onCardsChange }: { initialCards: Ca
   const [pendingDelete, setPendingDelete] = useState<Card | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [now, setNow] = useState(() => Date.now());
+  const [pinOrder, setPinOrder] = useState<string[] | null>(null);
+  const [resetFlash, setResetFlash] = useState<string | null>(null);
+  const pinTimer = useRef<number | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const menuBtnRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
 
@@ -127,15 +130,17 @@ export function MyCardsPanel({ initialCards, onCardsChange }: { initialCards: Ca
 
   const visible = useMemo(() => {
     const q = query.toLocaleLowerCase();
-    return cards
-      .filter((card) =>
-        `${card.target} ${card.translation || ""} ${card.example || ""}`
-          .toLocaleLowerCase()
-          .includes(q),
-      )
-      .slice()
-      .sort((a, b) => compareCardsForList(a, b, now));
-  }, [cards, query, now]);
+    const filtered = cards.filter((card) =>
+      `${card.target} ${card.translation || ""} ${card.example || ""}`
+        .toLocaleLowerCase()
+        .includes(q),
+    );
+    if (pinOrder) {
+      const rank = new Map(pinOrder.map((id, index) => [id, index]));
+      return filtered.slice().sort((a, b) => (rank.get(a.id) ?? 9999) - (rank.get(b.id) ?? 9999));
+    }
+    return filtered.slice().sort((a, b) => compareCardsForList(a, b, now));
+  }, [cards, query, now, pinOrder]);
 
   // Prefetch audio for the first visible rows so the first tap is snappy.
   useEffect(() => {
@@ -199,10 +204,32 @@ export function MyCardsPanel({ initialCards, onCardsChange }: { initialCards: Ca
   }
 
   async function reset(id: string) {
-    const response = await fetch(`/api/cards/${id}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "reset" }) });
-    if (response.ok) {
-      commit(cards.map((item) => item.id === id ? { ...item, state: "NEW", review_box: 0, due_at: null } : item));
-      setMenu(null);
+    const prev = cards;
+    const snapshot = visible.map((item) => item.id);
+    setMenu(null);
+    setResetFlash(id);
+    setPinOrder(snapshot);
+    if (pinTimer.current) window.clearTimeout(pinTimer.current);
+    pinTimer.current = window.setTimeout(() => {
+      setPinOrder(null);
+      setResetFlash(null);
+      pinTimer.current = null;
+    }, 900);
+    commit(prev.map((item) => item.id === id ? { ...item, state: "NEW", review_box: 0, due_at: null } : item));
+    flash(t(language, "cardRefreshed"));
+    try {
+      const response = await fetch(`/api/cards/${id}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "reset" }) });
+      if (!response.ok) {
+        commit(prev);
+        setPinOrder(null);
+        setResetFlash(null);
+        flash(t(language, "progressResetFailed"));
+      }
+    } catch {
+      commit(prev);
+      setPinOrder(null);
+      setResetFlash(null);
+      flash(t(language, "progressResetFailed"));
     }
   }
 
@@ -285,7 +312,7 @@ export function MyCardsPanel({ initialCards, onCardsChange }: { initialCards: Ca
                     event.preventDefault();
                     openCard(card);
                   }}
-                  className={`relative flex cursor-pointer items-center gap-2 border-b border-border/70 px-2.5 py-2 last:border-0 transition active:bg-[#F5F7FA] ${isFirst ? "rounded-t-[14px]" : ""} ${isLast ? "rounded-b-[14px]" : ""} ${menu === card.id ? "z-30" : ""}`}
+                  className={`relative flex cursor-pointer items-center gap-2 border-b border-border/70 px-2.5 py-2 last:border-0 transition active:bg-[#F5F7FA] ${isFirst ? "rounded-t-[14px]" : ""} ${isLast ? "rounded-b-[14px]" : ""} ${menu === card.id ? "z-30" : ""} ${resetFlash === card.id ? "bg-[#F0FDF4]" : ""}`}
                 >
                   <ProgressBattery card={card} />
                   <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-full bg-sky-50">
