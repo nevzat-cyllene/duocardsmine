@@ -249,7 +249,11 @@ export function NewCardForm() {
         applyEnglishData(body);
         return;
       }
-      const gloss = await glossPromise;
+      let gloss = await glossPromise;
+      if (!gloss.translation && !signal?.aborted && id === enrichId.current) {
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+        if (!signal?.aborted && id === enrichId.current) gloss = await fallbackEnglishGloss(value, native, signal);
+      }
       if (signal?.aborted || id !== enrichId.current) return;
       if (gloss.translation) {
         if (!translationEdited.current) setTranslation(gloss.translation);

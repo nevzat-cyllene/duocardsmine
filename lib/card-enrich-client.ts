@@ -24,7 +24,8 @@ export async function fetchCardEnrich(
   options?: { signal?: AbortSignal; attempts?: number },
 ): Promise<EnrichFetchResult> {
   const english = body.targetLanguage === "en";
-  const attempts = english ? 1 : options?.attempts ?? 2;
+  // English gets a second pass only after a 429. The token window refills in a few seconds.
+  const attempts = english ? 2 : options?.attempts ?? 2;
   let lastBusy = false;
 
   for (let i = 0; i < attempts; i += 1) {
@@ -62,13 +63,14 @@ export async function fetchCardEnrich(
       }
 
       lastBusy = response.status === 429 || data?.code === "ENRICH_BUSY";
-      if (i < attempts - 1) {
-        await sleep((lastBusy ? 480 : 280) * (i + 1));
+      // Don't repeat a timeout or a normal failure. Only the short Groq window is worth one more try.
+      if (i < attempts - 1 && (!english || lastBusy)) {
+        await sleep(english ? 2500 : (lastBusy ? 480 : 280) * (i + 1));
         continue;
       }
       return { ok: false, busy: lastBusy };
     } catch {
-      if (options?.signal?.aborted) return { ok: false, busy: lastBusy };
+      if (options?.signal?.aborted || english) return { ok: false, busy: lastBusy };
       if (i < attempts - 1) {
         await sleep(280 * (i + 1));
         continue;
