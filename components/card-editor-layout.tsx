@@ -444,10 +444,6 @@ export function CardEditorLayout({
             <li><span className="font-bold text-[#333]">{typeLabel}</span> {partOfSpeech || "—"}</li>
             <li><span className="font-bold text-[#333]">{usageLabel}</span> {commonUse || "—"}</li>
           </ul>
-
-          <p className="mt-5 text-center text-[11px] text-[#B0B8C1]">
-            {t(dictLang, "aiDictionaryDetails")}
-          </p>
         </section>
       )}
     </form>

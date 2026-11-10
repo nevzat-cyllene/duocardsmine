@@ -8,7 +8,11 @@ export type GroqJsonOptions = {
   temperature?: number;
   timeoutMs?: number;
   maxAttempts?: number;
+  /** Set only for the one-step fallback when the configured model is out of daily tokens. */
+  model?: string;
 };
+
+const DAILY_FALLBACK_MODEL = "openai/gpt-oss-120b";
 
 function extractJsonObject(content: string): unknown {
   const trimmed = content.trim();
@@ -74,6 +78,8 @@ export async function groqJson<T>(
   const temperature = options.temperature ?? 0.25;
   const timeoutMs = options.timeoutMs ?? 45000;
   const maxAttempts = options.maxAttempts ?? 3;
+  const model = options.model || process.env.GROQ_CHAT_MODEL || "openai/gpt-oss-20b";
+  const reasoningModel = /gpt-oss/.test(model);
 
   let lastError: Error | null = null;
   let attempt = 0;
@@ -84,13 +90,16 @@ export async function groqJson<T>(
         method: "POST",
         headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
         body: JSON.stringify({
-          model: process.env.GROQ_CHAT_MODEL || "openai/gpt-oss-20b",
+          model,
           temperature,
           response_format: { type: "json_object" },
           messages: [
             { role: "system", content: system },
             { role: "user", content: user },
           ],
+          // Hidden reasoning was consuming the whole daily allowance and leaving
+          // the dictionary JSON empty. Keep it short so the answer is the JSON.
+          ...(reasoningModel ? { reasoning_effort: "low", max_completion_tokens: 2048 } : {}),
         }),
         signal: AbortSignal.timeout(timeoutMs),
       });
@@ -98,7 +107,13 @@ export async function groqJson<T>(
       // English/KU ask for one generation. A 429 is not a generation — the token
       // window refills in a few seconds, so wait and reuse this attempt.
       if (response.status === 429 || response.status === 503) {
+        const detail = await response.text();
         lastError = new Error(`Groq request failed (${response.status}).`);
+        // The small model's daily token cap is a hard stop. The larger model
+        // still has room, so the dictionary can be written there immediately.
+        if (/tokens per day/i.test(detail) && model !== DAILY_FALLBACK_MODEL) {
+          return groqJson<T>(system, user, { ...options, model: DAILY_FALLBACK_MODEL });
+        }
         if (rateLimitTries >= 2) break;
         rateLimitTries += 1;
         await sleep(rateLimitWaitMs(response, rateLimitTries));
@@ -114,10 +129,13 @@ export async function groqJson<T>(
       if (!response.ok) throw new Error(`Groq request failed (${response.status}).`);
 
       const body = (await response.json()) as {
-        choices?: Array<{ message?: { content?: string } }>;
+        choices?: Array<{ message?: { content?: string; reasoning?: string; reasoning_content?: string } }>;
       };
-      const content = body.choices?.[0]?.message?.content;
-      if (!content) {
+      const message = body.choices?.[0]?.message;
+      const content = message?.content || "";
+      const reasoning = message?.reasoning || message?.reasoning_content || "";
+      const answer = content || (reasoning.includes("{") ? reasoning : "");
+      if (!answer) {
         lastError = new Error("Groq returned an empty response.");
         attempt += 1;
         if (attempt >= maxAttempts) break;
@@ -125,7 +143,7 @@ export async function groqJson<T>(
         continue;
       }
 
-      const parsed = extractJsonObject(content);
+      const parsed = extractJsonObject(answer);
       // Don't collapse dictionary / structured payloads that happen to include
       // "text" / "message" helper fields into a chat { answer } shape.
       const looksStructured =

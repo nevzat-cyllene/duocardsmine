@@ -2083,14 +2083,6 @@ const messages = {
     de: "Aussprache:",
     fr: "Prononciation :",
   },
-  aiDictionaryDetails: {
-    tr: "AI destekli sözlük içeriği",
-    en: "AI generated dictionary details",
-    ku: "Naveroka ferhengê ya AI",
-    es: "Detalles de diccionario generados por IA",
-    de: "KI-generierte Wörterbuchdetails",
-    fr: "Détails de dictionnaire générés par l'IA",
-  },
   meaningOfWord: {
     tr: "\"{w}\" Kelimesinin Anlamı ve Kullanımı",
     en: "Understanding \"{w}\"",
