@@ -43,7 +43,13 @@ export async function fetchCardEnrich(
       };
 
       if (response.ok) {
-        if (english) return hasThreeExamples(data) ? { ok: true, data } : { ok: false, busy: false };
+        if (english) {
+          // A gloss is enough to save the card. Missing examples must not discard it.
+          if (hasThreeExamples(data) || Boolean((data.translation || "").trim())) {
+            return { ok: true, data };
+          }
+          return { ok: false, busy: false };
+        }
         const examples = Array.isArray(data.examples) ? data.examples : [];
         if (examples.length > 0) {
           return { ok: true, data: data as EnrichedWord };

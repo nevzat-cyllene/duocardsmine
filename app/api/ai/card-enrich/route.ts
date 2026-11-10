@@ -628,7 +628,29 @@ export async function POST(request: Request) {
         }
       }
 
-      if (targetLanguage === "en" && (!result.translation.trim() || !hasThreeExamples(result))) {
+      if (targetLanguage === "en" && !result.translation.trim()) {
+        try {
+          const forward = await lookupTranslation(target, "en", nativeLanguage, { allowGroq: false });
+          const gloss = forward.translation.trim();
+          if (gloss && gloss.toLocaleLowerCase() !== target.toLocaleLowerCase()) {
+            result = { ...result, translation: gloss, inputLanguage: result.inputLanguage || "en" };
+          } else {
+            const back = await lookupTranslation(target, nativeLanguage, "en", { allowGroq: false });
+            const head = back.translation.trim();
+            if (head && head.toLocaleLowerCase() !== target.toLocaleLowerCase()) {
+              result = {
+                ...result,
+                target: head,
+                translation: target,
+                inputLanguage: nativeLanguage,
+              };
+            }
+          }
+        } catch {
+          /* examples can fail; a gloss is enough to save the card */
+        }
+      }
+      if (targetLanguage === "en" && !result.translation.trim()) {
         throw Object.assign(new Error("Incomplete English examples"), { code: "ENRICH_BUSY" });
       }
       const phonetic = targetLanguage === "en" ? "" : await phoneticSafe(result.target, targetLanguage);

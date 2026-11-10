@@ -69,6 +69,33 @@ function pickBetterGloss(
   return next;
 }
 
+async function translateGloss(text: string, from: string, to: string, signal?: AbortSignal) {
+  const response = await fetch("/api/translate", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text, from, to }),
+    signal,
+  });
+  if (!response.ok) return "";
+  const data = (await response.json()) as { translation?: string };
+  return String(data.translation || "").trim();
+}
+
+/** When example generation fails, still recover a gloss so the word can be saved. */
+async function fallbackEnglishGloss(value: string, native: string, signal?: AbortSignal) {
+  const typed = value.trim();
+  if (!typed) return { translation: "", target: "" };
+  try {
+    const gloss = await translateGloss(typed, "en", native, signal);
+    if (gloss && normalizeTarget(gloss) !== normalizeTarget(typed)) return { translation: gloss, target: "" };
+    const head = await translateGloss(typed, native, "en", signal);
+    if (head && normalizeTarget(head) !== normalizeTarget(typed)) return { translation: typed, target: head };
+  } catch {
+    /* keep the typed word */
+  }
+  return { translation: "", target: "" };
+}
+
 type Session = { supabase: SupabaseClient; userId: string; email: string | null };
 
 export function NewCardForm() {
@@ -200,11 +227,18 @@ export function NewCardForm() {
     try {
       const result = await fetchCardEnrich({ target: value, nativeLanguage: native, targetLanguage: "en" }, { signal, attempts: 1 });
       if (signal?.aborted || id !== enrichId.current) return;
-      if (!result.ok) {
-        setError(language === "tr" ? "Örnekler hazırlanamadı. Tekrar dene; yazdığın metin korunuyor." : "Examples could not be prepared. Retry; your text is preserved.");
+      if (result.ok && (result.data.translation || "").trim()) {
+        applyEnglishData(result.data);
         return;
       }
-      applyEnglishData(result.data);
+      const gloss = await fallbackEnglishGloss(value, native, signal);
+      if (signal?.aborted || id !== enrichId.current) return;
+      if (gloss.translation) {
+        if (!translationEdited.current) setTranslation(gloss.translation);
+        if (gloss.target && normalizeTarget(gloss.target) !== normalizeTarget(value)) setTarget(gloss.target);
+        return;
+      }
+      setError(language === "tr" ? "Örnekler hazırlanamadı. Tekrar dene; yazdığın metin korunuyor." : "Examples could not be prepared. Retry; your text is preserved.");
     } finally {
       if (id === enrichId.current && !signal?.aborted) {
         setLookingUp(false);
@@ -479,7 +513,6 @@ export function NewCardForm() {
       }
       const trimmed = target.trim();
       if (!trimmed || !translation.trim()) throw new Error(language === "tr" ? "Kelime ve çevirisini tamamla." : "Enter a word and its translation.");
-      if ((targetLanguage || "en") === "en" && examplesLoading) throw new Error(language === "tr" ? "Örneklerin hazırlanmasını bekle." : "Please wait for the examples.");
       if (duplicateId) {
         throw new Error(t(language, "wordAlreadyInCards"));
       }
@@ -674,7 +707,7 @@ export function NewCardForm() {
       selectedExample={sentence}
       onChooseExample={chooseExample}
       saving={saving}
-      saveDisabled={(targetLanguage || "en") === "en" && (examplesLoading || !translation.trim())}
+      saveDisabled={(targetLanguage || "en") === "en" && !translation.trim()}
       duplicate={duplicateId ? { onEditOriginal: editOriginal, onResetProgress: () => void resetProgress(), busy: duplicateBusy } : null}
       error={error}
       onSubmit={submit}
