@@ -5,14 +5,16 @@
 The English schedule follows the published DuoCards ladder: 90 seconds, 30 minutes,
 12 hours, 2 days, 2 weeks, 2 months. Recognition and recall alternate in the early
 boxes. DuoCards does not publish every internal transition; our one-box demotion
-and 90-second relearning delay are explicit product choices.
+and immediate missed-card loop are explicit product choices.
 
 - https://duocards.com/en/faqs/
 - https://app.duocards.com/library/s/how-to-make-language-learning-with-flashcards-as-effective-as-possible
 
 The published free-tier 20-card addition limit is separate from our learning
-workload policy: introduce at most 20 new English cards per Istanbul calendar day,
-in batches of five, with at most 20 cards in the early learning stages. Due reviews
+workload policy: introduce at most 20 new English cards per Istanbul calendar day
+as one focused cohort. A missed card moves to the end of that same cohort and stays
+there until answered correctly. No next cohort is introduced until every member
+passes the 90-second and 30-minute checks (box 3). Due reviews
 remain available after that budget is used. Other languages keep their existing
 schedule. Existing due dates are not mass-rescheduled.
 Each English server queue contains at most 20 cards, including overdue reviews.
@@ -28,6 +30,9 @@ English creation uses one dictionary response for meaning and exactly three uniq
 bilingual examples. It waits for a typing pause, uses a bounded request, and shows
 an explicit retry state on incomplete results. User edits are not overwritten by a
 late response. Original authored English text is never replaced by a safety template.
+The English target box also accepts a native-language lookup: Turkish input is
+resolved to an English card target, while the Turkish meaning and three English–Turkish
+example pairs are filled together.
 
 Dictionary examples and the native definition are stored in a versioned suffix in
 the existing `cards.notes` text column. `lib/card-content.ts` is the sole codec; it

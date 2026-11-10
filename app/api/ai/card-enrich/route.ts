@@ -323,6 +323,15 @@ function buildSystem(nativeLanguage: string, targetLanguage: string, level: stri
     "JSON keys: target, translation, definition, definitionTurkish, partOfSpeech, phonetic, examples, synonyms, collocations, usageNote, usageNoteTurkish, cefrLevel, imageScene, iconKey.",
   ];
 
+  if (targetLanguage === "en" && nativeLanguage !== "en") {
+    lines.push(
+      `The learner may type either English or ${native} into the target box. Detect it and always return inputLanguage as exactly "en" or "${nativeLanguage}".`,
+      `If the input is clearly ${native}: target MUST be its natural English learner headword or phrase; translation MUST be the original ${native} meaning; all three example.english sentences MUST use the English target and example.turkish must translate them into ${native}.`,
+      "If the input is already valid English, keep target equal to the learner's English input and use inputLanguage \"en\". Prefer English for genuinely ambiguous spellings.",
+      "Never put a native-language word in target or in example.english after resolving native input.",
+    );
+  }
+
   if (targetLanguage === "ku") {
     lines.push(
       "KURMANJI LEARNER DICTIONARY — MATCH ENGLISH ENTRY DEPTH:",
@@ -369,17 +378,23 @@ async function enrichOnce(
       : `Return FULL dictionary JSON for ${study} headword: ${target}. definitionTurkish in ${native}, 3 examples (english=${study} sentence, turkish=${native}), synonyms in ${study}.`
     : targetLanguage === "ku"
       ? `Kurmanji dictionary entry for "${target}" at the same depth as an English learner dictionary: rich ${native} definitionTurkish, synonyms, usageNoteTurkish, and 3 authentic Kurmanji examples (idiom/proverb if natural, else lived cultural scenes).`
+      : targetLanguage === "en" && nativeLanguage !== "en"
+        ? `The learner typed "${target}". It may be English or ${native}. Detect inputLanguage first; if it is ${native}, resolve it to the natural English target, then return the complete English learner dictionary entry with three English/${native} example pairs.`
       : `Full learner dictionary entry for this ${study} word or phrase: ${target}`;
 
-  return normalizeEnrichedWord(
-    await groqJson<EnrichedWord>(system, user, {
+  const raw = await groqJson<EnrichedWord>(system, user, {
       // KU: one fast shot — depth/extra passes only if examples missing.
       timeoutMs: targetLanguage === "ku" ? 18_000 : targetLanguage === "en" ? 12_000 : 45_000,
       maxAttempts: targetLanguage === "ku" || targetLanguage === "en" ? 1 : 3,
       temperature: targetLanguage === "ku" ? 0.35 : 0.25,
-    }),
-    target,
-  );
+    });
+  const detected = String(raw.inputLanguage || "").trim().toLowerCase();
+  const nativeInput = targetLanguage === "en" && nativeLanguage !== "en" && detected === nativeLanguage;
+  const normalized = normalizeEnrichedWord(raw, target, { acceptModelTarget: nativeInput });
+  return {
+    ...normalized,
+    inputLanguage: nativeInput ? nativeLanguage : targetLanguage,
+  };
 }
 
 /** Dedicated pass: cultural / idiomatic Kurmanji examples. */
@@ -616,7 +631,7 @@ export async function POST(request: Request) {
       if (targetLanguage === "en" && (!result.translation.trim() || !hasThreeExamples(result))) {
         throw Object.assign(new Error("Incomplete English examples"), { code: "ENRICH_BUSY" });
       }
-      const phonetic = targetLanguage === "en" ? "" : await phoneticSafe(target, targetLanguage);
+      const phonetic = targetLanguage === "en" ? "" : await phoneticSafe(result.target, targetLanguage);
       let payload = { ...result, phonetic: phonetic || "" };
 
       // KU: keep gloss/defs if usable, but never invent template examples.

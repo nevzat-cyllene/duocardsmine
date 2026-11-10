@@ -4,7 +4,7 @@ import { moduleLoader } from "./load-ts-module.mjs";
 const load = moduleLoader();
 const { calculateEnglishReview, englishReviewDirection, studyDay } = load("lib/learning/english-srs.ts");
 const { calculateNextReview } = load("lib/learning/srs.ts");
-const { buildLearnQueue, requeueAgainCard } = load("lib/learn-queue.ts");
+const { buildLearnQueue, requeueAgainCard, selectEnglishIntroCohort } = load("lib/learn-queue.ts");
 const { readCardContent, writeCardContent, hasThreeExamples } = load("lib/card-content.ts");
 const { sanitizeCardTextFields, isUnsafeLearnerText } = load("lib/example-safety.ts");
 const { collectLinkExamplePairs, listLinkPuzzleCandidates, pickOrderRoundCandidates, normalizeLinkAnswer } = load("lib/link-puzzle.ts");
@@ -20,7 +20,7 @@ for (const [box, seconds] of [90, 1800, 43200, 172800, 1209600, 5184000].entries
 }
 assert.equal(calculateEnglishReview(6, "correct", now).state, "LEARNED");
 assert.equal(calculateEnglishReview(5, "again", now).nextBox, 4);
-assert.equal(calculateEnglishReview(0, "again", now).dueAt.getTime() - now.getTime(), 90000);
+assert.equal(calculateEnglishReview(0, "again", now).dueAt.getTime() - now.getTime(), 0);
 assert.equal(calculateNextReview(0, "correct", now).dueAt.getTime() - now.getTime(), 43200000, "Other languages retain their schedule");
 assert.equal(englishReviewDirection(0, true), "target_to_native");
 assert.equal(englishReviewDirection(1, true), "native_to_target");
@@ -29,18 +29,19 @@ assert.equal(studyDay("2026-11-08T21:01:00Z"), studyDay("2026-11-09T00:01:00+03:
 
 const cards = Array.from({ length: 500 }, (_, i) => ({ id: String(i), target: `word ${i}`, translation: "meaning", study_language: "en", created_at: new Date(now.getTime() - i * 1000).toISOString(), example: null, example_translation: null, definition: null, phonetic: null }));
 const progress = [], history = [];
-for (let batch = 0; batch < 4; batch++) {
-  const queue = buildLearnQueue(cards, progress, [], now, history, "en").queue;
-  assert.equal(queue.length, 5);
-  for (const card of queue) {
-    progress.push({ card_id: card.id, state: "LEARNING", review_box: 1, due_at: new Date(+now + 90000).toISOString() });
-    history.push({ card_id: card.id, previous_state: "NEW", created_at: now.toISOString() });
-  }
+const firstCohort = buildLearnQueue(cards, progress, [], now, history, "en").queue;
+assert.equal(firstCohort.length, 20, "English starts with one focused 20-card cohort");
+for (const [index, card] of firstCohort.entries()) {
+  progress.push({ card_id: card.id, state: "LEARNING", review_box: 1, due_at: new Date(+now + 90000).toISOString() });
+  history.push({ card_id: card.id, previous_state: "NEW", created_at: new Date(+now + index).toISOString() });
 }
 assert.equal(buildLearnQueue(cards, progress, [], now, history, "en").queue.length, 0, "500 cards must not auto-introduce beyond 20");
 assert.equal(buildLearnQueue(cards, progress, [], now, history, "en").newRemaining, 0);
 const later = new Date(+now + 90000);
 assert.equal(buildLearnQueue(cards, progress, [], later, history, "en").queue.length, 20, "Short reviews return when due");
+for (const row of progress) row.review_box = 3;
+assert.equal(selectEnglishIntroCohort(new Map(progress.map((row) => [row.card_id, row])), history, new Set(cards.map((card) => card.id))).open, false);
+assert.equal(buildLearnQueue(cards, progress, [], now, history, "en").queue.length, 0, "The next cohort waits for the next daily budget after 20 introductions");
 const overdue = cards.map((card) => ({ card_id: card.id, state: "LEARNING", review_box: 2, due_at: "2020-01-01T00:00:00Z" }));
 assert.equal(buildLearnQueue(cards, overdue, [], now, [], "en").queue.length, 20, "A large overdue backlog must still use 20-card batches");
 const mastered = [{ card_id: "0", state: "LEARNED", review_box: 6, due_at: "2020-01-01T00:00:00Z" }];

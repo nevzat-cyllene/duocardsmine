@@ -169,11 +169,27 @@ export function NewCardForm() {
     const id = ++enrichId.current;
     ++translateId.current;
     const native = nativeLanguage || "tr";
+    const applyEnglishData = (data: EnrichedWord) => {
+      const resolvedFromNative =
+        data.inputLanguage === native
+        && Boolean(data.target.trim())
+        && normalizeTarget(data.target) !== normalizeTarget(value);
+      setEnriched(data);
+      writeClientDict(value, native, "en", data);
+      if (resolvedFromNative) {
+        // Keep card storage in the selected study language: a Turkish query
+        // becomes an English headword with its Turkish meaning underneath.
+        writeClientDict(data.target, native, "en", data);
+        setTarget(data.target);
+      }
+      if (!translationEdited.current) setTranslation(data.translation || (resolvedFromNative ? value : ""));
+    };
     const cached = readClientDict(value, native, "en");
     if (cached && hasThreeExamples(cached)) {
-      const data = normalizeEnrichedWord(cached, value);
-      setEnriched(data);
-      if (!translationEdited.current) setTranslation(data.translation);
+      const data = normalizeEnrichedWord(cached, value, {
+        acceptModelTarget: cached.inputLanguage === native,
+      });
+      applyEnglishData(data);
       setLookingUp(false);
       setExamplesLoading(false);
       return;
@@ -188,9 +204,7 @@ export function NewCardForm() {
         setError(language === "tr" ? "Örnekler hazırlanamadı. Tekrar dene; yazdığın metin korunuyor." : "Examples could not be prepared. Retry; your text is preserved.");
         return;
       }
-      setEnriched(result.data);
-      writeClientDict(value, native, "en", result.data);
-      if (!translationEdited.current) setTranslation(result.data.translation);
+      applyEnglishData(result.data);
     } finally {
       if (id === enrichId.current && !signal?.aborted) {
         setLookingUp(false);

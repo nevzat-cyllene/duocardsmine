@@ -810,11 +810,11 @@ export function LearningSession({
       setDragX(operation.result === "correct" ? window.innerWidth + 80 : -(window.innerWidth + 80));
       await new Promise((resolve) => window.setTimeout(resolve, 160));
       reviewsDirtyRef.current = true;
-      if (operation.result === "again" && !englishStudy) rememberAgainCard(card.id);
+      if (operation.result === "again") rememberAgainCard(card.id);
       else forgetAgainCard(card.id);
       setAllCards((items) => {
         const remaining = items.filter((item) => item.id !== reviewed.id);
-        if (operation.result !== "again" || englishStudy) return remaining;
+        if (operation.result !== "again") return remaining;
         return requeueAgainCard(remaining, { ...reviewed, progress: predicted }, AGAIN_REQUEUE_OFFSET);
       });
       setIndex(0); setFlipped(false); setDetailOpen(false); setInfoOpen(false);

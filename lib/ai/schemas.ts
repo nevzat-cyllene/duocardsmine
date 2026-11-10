@@ -3,6 +3,8 @@ import { sanitizeExamplePair } from "@/lib/example-safety";
 
 export type EnrichedWord = {
   target: string;
+  /** Detected language of the text entered in the target box. */
+  inputLanguage?: string;
   translation: string;
   definition: string;
   definitionTurkish: string;
@@ -28,8 +30,15 @@ function pickString(item: Record<string, unknown>, keys: string[]) {
   return "";
 }
 
-export function normalizeEnrichedWord(value: unknown, target: string): EnrichedWord {
+export function normalizeEnrichedWord(
+  value: unknown,
+  target: string,
+  options?: { acceptModelTarget?: boolean },
+): EnrichedWord {
   const item = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
+  const resolvedTarget = options?.acceptModelTarget
+    ? pickString(item, ["target", "headword", "englishTarget"]) || target
+    : target;
   const examples = Array.isArray(item.examples) ? item.examples : [];
   const synonyms = Array.isArray(item.synonyms)
     ? item.synonyms
@@ -37,7 +46,8 @@ export function normalizeEnrichedWord(value: unknown, target: string): EnrichedW
       ? item.synonym
       : [];
   return {
-    target,
+    target: resolvedTarget,
+    inputLanguage: pickString(item, ["inputLanguage", "input_language", "detectedLanguage"]),
     translation: pickString(item, ["translation", "translationTurkish", "turkish", "meaningTurkish"]),
     definition: pickString(item, ["definition", "meaning", "definitionEnglish", "meaningEnglish", "explanation"]),
     definitionTurkish: pickString(item, ["definitionTurkish", "meaningTurkish", "definitionTr", "meaningTr", "turkishDefinition"]),
@@ -73,7 +83,7 @@ export function normalizeEnrichedWord(value: unknown, target: string): EnrichedW
       return sanitizeExamplePair(
         raw.english,
         raw.turkish,
-        target,
+        resolvedTarget,
         pickString(item, ["translation", "translationTurkish", "turkish", "meaningTurkish"]),
       );
     }).filter((example) => example.english),
@@ -85,7 +95,7 @@ export function normalizeEnrichedWord(value: unknown, target: string): EnrichedW
     imageScene: pickString(item, ["imageScene", "image_scene", "scene"]),
     iconKey: resolveIconKey(
       pickString(item, ["iconKey", "icon_key", "icon"]),
-      target,
+      resolvedTarget,
       // Gloss first so KU/TR study words resolve icons like English lemmas.
       buildIconMeaningHint(
         pickString(item, ["translation", "translationTurkish", "turkish"]),

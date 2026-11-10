@@ -63,6 +63,8 @@ response = await call({ reviewId: interruptedId, result: "again" });
 assert.equal(response.status, 200);
 assert.equal(tables.card_progress[0].total_reviews, 1, "Resume an applied but unacknowledged swipe");
 assert.equal(tables.reviews.at(-1).response_mode, "swipe");
+// A miss stays due immediately; a subsequent correct answer starts the 90s interval.
+assert.equal((await call({ reviewId: randomUUID(), result: "correct" })).body.applied, true);
 const beforeStale = tables.card_progress[0].total_reviews;
 const stale = await call({ reviewId: randomUUID(), result: "correct" });
 assert.equal(stale.status, 200, "A stale queued card must reconcile instead of trapping the learner");

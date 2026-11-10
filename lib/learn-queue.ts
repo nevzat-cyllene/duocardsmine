@@ -91,6 +91,43 @@ function isNewCard(item: RawProgress | undefined) {
   return !item || progressState(item) === "NEW";
 }
 
+/**
+ * English cards are introduced as stable groups of 20. A group graduates from
+ * its initial loop once every member reaches box 3 (90s + 30m checks passed).
+ * Later 12h/2d/etc. reviews remain ordinary due reviews.
+ */
+export function selectEnglishIntroCohort(
+  progressById: Map<string, RawProgress>,
+  reviewStamps: Array<{ card_id?: string; previous_state?: string | null; created_at: string }>,
+  validCardIds: Set<string>,
+  size = ENGLISH_ACTIVE_LIMIT,
+) {
+  const introduced = [...reviewStamps]
+    .filter((row) => row.previous_state === "NEW" && row.card_id && validCardIds.has(row.card_id))
+    .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
+  const unique: string[] = [];
+  const seen = new Set<string>();
+  for (const row of introduced) {
+    const id = row.card_id!;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    unique.push(id);
+  }
+  if (!unique.length) return { ids: new Set<string>(), open: false, slots: size };
+  const start = Math.floor((unique.length - 1) / size) * size;
+  const ids = unique.slice(start, start + size);
+  const graduated = ids.length === size && ids.every((id) => {
+    const progress = progressById.get(id);
+    const state = progressState(progress);
+    return isLearnedState(state) || (progress?.review_box || 0) >= 3;
+  });
+  return {
+    ids: new Set(ids),
+    open: !graduated,
+    slots: graduated ? 0 : Math.max(0, size - ids.length),
+  };
+}
+
 /** Due / again / reset — any batch, no intro cap. */
 export function isDueForLearn(item: RawProgress | undefined, nowMs: number) {
   if (isNewCard(item)) return false;
@@ -170,6 +207,10 @@ export function buildLearnQueue(
   const nowMs = now.getTime();
 
   const english = studyLanguage === "en";
+  const cardIds = new Set(cards.map((card) => card.id));
+  const cohort = english
+    ? selectEnglishIntroCohort(progressById, reviewStamps, cardIds)
+    : { ids: new Set<string>(), open: false, slots: ACTIVE_LEARN_SET_SIZE };
   const dueCards = cards
     .filter((card) => {
       const p = progressById.get(card.id);
@@ -179,18 +220,16 @@ export function buildLearnQueue(
     .sort(
       (a, b) =>
         english
-          ? (Date.parse(progressById.get(a.id)?.due_at || "") || 0) - (Date.parse(progressById.get(b.id)?.due_at || "") || 0)
+          ? (Number(cohort.ids.has(b.id)) - Number(cohort.ids.has(a.id)))
+            || (Date.parse(progressById.get(a.id)?.due_at || "") || 0) - (Date.parse(progressById.get(b.id)?.due_at || "") || 0)
           : learnUrgency(progressById.get(b.id), b.created_at, nowMs) - learnUrgency(progressById.get(a.id), a.created_at, nowMs),
     );
 
-  const cardIds = new Set(cards.map((card) => card.id));
   const introducedToday = new Set(reviewStamps.filter((row) => row.previous_state === "NEW" && row.card_id && cardIds.has(row.card_id) && studyDay(row.created_at) === studyDay(now)).map((row) => row.card_id));
-  const active = cards.filter((card) => {
-    const p = progressById.get(card.id);
-    return p?.state === "LEARNING" && (p.review_box || 0) < 3;
-  }).length;
   const newRemaining = Math.max(0, ENGLISH_DAILY_NEW_LIMIT - introducedToday.size);
-  const introSize = english ? Math.min(ENGLISH_INTRO_BATCH, newRemaining, Math.max(0, ENGLISH_ACTIVE_LIMIT - active)) : ACTIVE_LEARN_SET_SIZE;
+  const introSize = english
+    ? Math.min(ENGLISH_INTRO_BATCH, newRemaining, cohort.open ? cohort.slots : ENGLISH_ACTIVE_LIMIT)
+    : ACTIVE_LEARN_SET_SIZE;
   const newBatch = selectNewLearnBatch(cards, progressById, introSize);
   const dueIds = new Set(dueCards.map((card) => card.id));
   const ordered = [...dueCards, ...newBatch.filter((card) => !dueIds.has(card.id))].slice(

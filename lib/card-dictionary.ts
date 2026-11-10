@@ -15,6 +15,8 @@ export type WordDetail = {
 };
 
 export type EnrichedPayload = {
+  target?: string;
+  inputLanguage?: string;
   definition?: string;
   definitionTurkish?: string;
   usageNote?: string;

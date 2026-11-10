@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { moduleLoader } from "./load-ts-module.mjs";
 
-let calls = 0, authorized = true;
+let calls = 0, authorized = true, reverseInput = false;
 let examples = [
   { english: "She takes the bus to work every morning.", turkish: "Her sabah işe otobüsle gider." },
   { english: "Please take your coat before you leave home.", turkish: "Lütfen evden çıkmadan önce montunu al." },
@@ -14,11 +14,25 @@ const db = {
 const load = moduleLoader({
   "next/server": { NextResponse: { json: (body, init) => new Response(JSON.stringify(body), init) } },
   "@/lib/supabase/server": { createClient: async () => db },
-  "@/lib/ai/groq": { groqJson: async (system, _prompt, options) => {
+  "@/lib/ai/groq": { groqJson: async (system, prompt, options) => {
     calls++;
     assert.equal(options.maxAttempts, 1);
     assert.equal(options.timeoutMs, 12000);
     assert.ok(system.includes("ENTIRE meaning"));
+    assert.ok(system.includes("Detect it"));
+    if (reverseInput) {
+      assert.ok(prompt.includes("Detect inputLanguage first"));
+      return {
+        target: "book", inputLanguage: "tr", translation: "kitap",
+        definition: "A written work with pages.", definitionTurkish: "Sayfalardan oluşan yazılı eser.",
+        examples: [
+          { english: "I read a book every evening.", turkish: "Her akşam bir kitap okurum." },
+          { english: "This book belongs to my sister.", turkish: "Bu kitap kız kardeşime ait." },
+          { english: "He bought a new book yesterday.", turkish: "Dün yeni bir kitap aldı." },
+        ],
+        synonyms: ["volume"],
+      };
+    }
     return { translation: "almak", definition: "To get or carry something from one place to another.", definitionTurkish: "Bir şeyi bulunduğu yerden almak veya yanında götürmek.", examples, synonyms: ["carry"] };
   } },
 });
@@ -31,8 +45,17 @@ let response = await call("take");
 assert.equal(response.status, 200);
 assert.equal(response.data.examples.length, 3);
 assert.equal(calls, 1);
+reverseInput = true;
+response = await call("kitap");
+assert.equal(response.status, 200);
+assert.equal(response.data.target, "book", "Turkish lookup must resolve to an English card target");
+assert.equal(response.data.translation, "kitap");
+assert.equal(response.data.inputLanguage, "tr");
+assert.equal(response.data.examples.length, 3);
+assert.ok(response.data.examples.every((row) => /book/i.test(row.english)));
+reverseInput = false;
 await call("take");
-assert.equal(calls, 1, "A complete dictionary should come from cache");
+assert.equal(calls, 2, "A complete dictionary should come from cache");
 const sentence = "When I arrived at the station yesterday, I realized that I had forgotten the book my friend had asked me to bring to our meeting.";
 assert.ok(sentence.length > 120);
 assert.equal((await call(sentence)).status, 200, "Full sentences must not hit the old 120-character word limit");
