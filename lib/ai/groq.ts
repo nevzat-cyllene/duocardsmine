@@ -24,6 +24,32 @@ function extractJsonObject(content: string): unknown {
   }
 }
 
+/** Groq sends "2.887s" / "250ms" / "2m30s", or a bare retry-after number of seconds. */
+function delayMs(value: string | null) {
+  if (!value) return null;
+  const trimmed = value.trim();
+  if (/^\d+(\.\d+)?$/.test(trimmed)) return Number(trimmed) * 1000;
+  const milli = trimmed.match(/(\d+(?:\.\d+)?)ms/);
+  if (milli) return Number(milli[1]);
+  let ms = 0;
+  const hours = trimmed.match(/(\d+(?:\.\d+)?)h/);
+  const minutes = trimmed.match(/(\d+(?:\.\d+)?)m(?!s)/);
+  const seconds = trimmed.match(/(\d+(?:\.\d+)?)s/);
+  if (hours) ms += Number(hours[1]) * 3_600_000;
+  if (minutes) ms += Number(minutes[1]) * 60_000;
+  if (seconds) ms += Number(seconds[1]) * 1000;
+  return ms > 0 ? ms : null;
+}
+
+function rateLimitWaitMs(response: Response, tryNumber: number) {
+  const hinted =
+    delayMs(response.headers.get("retry-after"))
+    ?? delayMs(response.headers.get("x-ratelimit-reset-tokens"));
+  // Token window is a few seconds. Never block the card form on an hourly reset.
+  if (hinted != null) return Math.min(4_000, Math.max(400, Math.ceil(hinted) + 200));
+  return 900 * tryNumber;
+}
+
 function coerceAnswerPayload(parsed: unknown): { answer: string } | null {
   if (!parsed || typeof parsed !== "object") return null;
   const obj = parsed as Record<string, unknown>;
@@ -50,7 +76,9 @@ export async function groqJson<T>(
   const maxAttempts = options.maxAttempts ?? 3;
 
   let lastError: Error | null = null;
-  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+  let attempt = 0;
+  let rateLimitTries = 0;
+  while (attempt < maxAttempts) {
     try {
       const response = await fetch(CHAT_URL, {
         method: "POST",
@@ -67,9 +95,20 @@ export async function groqJson<T>(
         signal: AbortSignal.timeout(timeoutMs),
       });
 
-      if (response.status === 429 || response.status === 503 || response.status >= 500) {
+      // English/KU ask for one generation. A 429 is not a generation — the token
+      // window refills in a few seconds, so wait and reuse this attempt.
+      if (response.status === 429 || response.status === 503) {
         lastError = new Error(`Groq request failed (${response.status}).`);
-        await sleep(800 * (attempt + 1));
+        if (rateLimitTries >= 2) break;
+        rateLimitTries += 1;
+        await sleep(rateLimitWaitMs(response, rateLimitTries));
+        continue;
+      }
+      if (response.status >= 500) {
+        lastError = new Error(`Groq request failed (${response.status}).`);
+        attempt += 1;
+        if (attempt >= maxAttempts) break;
+        await sleep(800 * attempt);
         continue;
       }
       if (!response.ok) throw new Error(`Groq request failed (${response.status}).`);
@@ -80,7 +119,9 @@ export async function groqJson<T>(
       const content = body.choices?.[0]?.message?.content;
       if (!content) {
         lastError = new Error("Groq returned an empty response.");
-        await sleep(500 * (attempt + 1));
+        attempt += 1;
+        if (attempt >= maxAttempts) break;
+        await sleep(500 * attempt);
         continue;
       }
 
@@ -106,8 +147,9 @@ export async function groqJson<T>(
         /timeout|abort|empty|invalid JSON|429|503|502|500/i.test(lastError.message) ||
         lastError.name === "TimeoutError" ||
         lastError.name === "AbortError";
-      if (!retryable || attempt === maxAttempts - 1) throw lastError;
-      await sleep(700 * (attempt + 1));
+      attempt += 1;
+      if (!retryable || attempt >= maxAttempts) throw lastError;
+      await sleep(700 * attempt);
     }
   }
 
