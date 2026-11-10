@@ -209,7 +209,9 @@ export function NewCardForm() {
         writeClientDict(data.target, native, "en", data);
         setTarget(data.target);
       }
-      if (!translationEdited.current) setTranslation(data.translation || (resolvedFromNative ? value : ""));
+      if (!translationEdited.current && (data.translation || resolvedFromNative)) {
+        setTranslation(data.translation || value);
+      }
     };
     const cached = readClientDict(value, native, "en");
     if (cached && hasThreeExamples(cached)) {
@@ -224,14 +226,30 @@ export function NewCardForm() {
     setLookingUp(true);
     setExamplesLoading(true);
     setError("");
+    const glossPromise = fallbackEnglishGloss(value, native, signal).then((gloss) => {
+      if (signal?.aborted || id !== enrichId.current || translationEdited.current) return gloss;
+      if (gloss.translation) setTranslation((prev) => (prev.trim() ? prev : gloss.translation));
+      setLookingUp(false);
+      return gloss;
+    }).catch(() => ({ translation: "", target: "" }));
     try {
       const result = await fetchCardEnrich({ target: value, nativeLanguage: native, targetLanguage: "en" }, { signal, attempts: 1 });
       if (signal?.aborted || id !== enrichId.current) return;
-      if (result.ok && (result.data.translation || "").trim()) {
-        applyEnglishData(result.data);
+      const body = result.ok ? result.data : null;
+      const hasDictionary = Boolean(
+        body
+        && (
+          (body.translation || "").trim()
+          || body.examples?.some((item) => item.english.trim())
+          || (body.definitionTurkish || body.definition || "").trim()
+          || (body.usageNoteTurkish || body.usageNote || "").trim()
+        ),
+      );
+      if (body && hasDictionary) {
+        applyEnglishData(body);
         return;
       }
-      const gloss = await fallbackEnglishGloss(value, native, signal);
+      const gloss = await glossPromise;
       if (signal?.aborted || id !== enrichId.current) return;
       if (gloss.translation) {
         if (!translationEdited.current) setTranslation(gloss.translation);

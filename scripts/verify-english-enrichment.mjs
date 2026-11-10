@@ -33,6 +33,22 @@ const load = moduleLoader({
         synonyms: ["volume"],
       };
     }
+    if (prompt.includes("gloss-only")) {
+      if (!prompt.includes("FULL dictionary")) return { translation: "elma" };
+      return {
+        translation: "elma",
+        definition: "A round fruit that grows on trees.",
+        definitionTurkish: "Ağaçta yetişen yuvarlak bir meyve.",
+        usageNote: "Use it for the fruit, not the tree.",
+        usageNoteTurkish: "Ağaç için değil, meyve için kullanılır.",
+        examples: [
+          { english: "She ate a red apple after lunch.", turkish: "Öğleden sonra kırmızı bir elma yedi." },
+          { english: "This apple is sweet and crisp.", turkish: "Bu elma tatlı ve gevrek." },
+          { english: "He bought apples at the market.", turkish: "Marketten elma aldı." },
+        ],
+        synonyms: ["fruit"],
+      };
+    }
     return { translation: "almak", definition: "To get or carry something from one place to another.", definitionTurkish: "Bir şeyi bulunduğu yerden almak veya yanında götürmek.", examples, synonyms: ["carry"] };
   } },
 });
@@ -67,7 +83,15 @@ console.error = originalError;
 assert.equal(response.status, 200, "A gloss must still save when examples are short");
 assert.equal(response.data.translation, "almak");
 assert.equal(response.data.examples.length, 2, "Do not pretend a short example list is complete");
-assert.equal(calls, before + 1, "Do not start a hidden second model pass");
+assert.equal(calls, before + 1, "Two real examples already count as a dictionary");
+const thinBefore = calls;
+response = await call("gloss-only");
+assert.equal(response.status, 200);
+assert.equal(response.data.translation, "elma");
+assert.equal(response.data.examples.length, 3, "A translation-only reply must be replaced by the dictionary");
+assert.ok(response.data.definitionTurkish.length > 8);
+assert.ok(response.data.usageNoteTurkish.length > 8);
+assert.equal(calls, thinBefore + 2, "Ask once more when meanings and examples are missing");
 authorized = false;
 assert.equal((await call("unauthorized")).status, 401);
 console.log("English enrichment: one bounded generation, three-example contract, cache, full sentences and authentication passed.");

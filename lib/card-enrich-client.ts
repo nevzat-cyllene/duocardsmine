@@ -34,7 +34,7 @@ export async function fetchCardEnrich(
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
-        signal: english ? (options?.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(16000)]) : AbortSignal.timeout(16000)) : options?.signal,
+        signal: english ? (options?.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(28000)]) : AbortSignal.timeout(28000)) : options?.signal,
       });
       const data = (await response.json()) as EnrichedWord & {
         error?: string;

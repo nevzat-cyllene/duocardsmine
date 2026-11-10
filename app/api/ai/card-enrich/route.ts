@@ -275,6 +275,40 @@ function isQuality(entry: EnrichedWord, studyLang: string) {
   );
 }
 
+function englishBodyMissing(entry: EnrichedWord) {
+  const meaning = (entry.definitionTurkish || entry.definition || "").trim();
+  const examples = entry.examples.filter((ex) => ex.english.trim().length >= 8);
+  return examples.length < 2 || meaning.length < 8;
+}
+
+function longerText(current: string, incoming: string) {
+  return incoming.trim().length > current.trim().length ? incoming : current;
+}
+
+/** Keep every filled dictionary field. A later gloss must not wipe examples or meanings. */
+function mergeEnglishEntry(base: EnrichedWord, extra: EnrichedWord): EnrichedWord {
+  const extraResolved = Boolean(extra.inputLanguage && extra.target.trim() && extra.target.trim() !== base.target.trim());
+  const examples = extra.examples.length > base.examples.length ? extra.examples : base.examples;
+  return {
+    ...base,
+    target: extraResolved ? extra.target : base.target || extra.target,
+    inputLanguage: extraResolved ? extra.inputLanguage : base.inputLanguage || extra.inputLanguage,
+    translation: longerText(base.translation, extra.translation),
+    definition: longerText(base.definition, extra.definition),
+    definitionTurkish: longerText(base.definitionTurkish, extra.definitionTurkish),
+    partOfSpeech: base.partOfSpeech || extra.partOfSpeech,
+    phonetic: base.phonetic || extra.phonetic,
+    examples,
+    synonyms: extra.synonyms.length > base.synonyms.length ? extra.synonyms : base.synonyms,
+    collocations: extra.collocations.length > base.collocations.length ? extra.collocations : base.collocations,
+    usageNote: longerText(base.usageNote, extra.usageNote),
+    usageNoteTurkish: longerText(base.usageNoteTurkish, extra.usageNoteTurkish),
+    cefrLevel: base.cefrLevel || extra.cefrLevel,
+    imageScene: longerText(base.imageScene, extra.imageScene),
+    iconKey: base.iconKey || extra.iconKey,
+  };
+}
+
 function isUsable(entry: EnrichedWord) {
   return (
     entry.translation.trim().length >= 1
@@ -614,10 +648,25 @@ export async function POST(request: Request) {
         // Intentionally skip a third "depth" Groq round-trip here — it delayed chips.
         // Synonyms/usage come from the first enrich JSON when the model includes them.
       } else {
+        const started = Date.now();
         try {
           result = await enrichOnce(system, targetLanguage, target, nativeLanguage, false);
         } catch {
           result = normalizeEnrichedWord({}, target);
+        }
+        // A fast empty dictionary is not a finished card. One strict retry restores
+        // meanings, usage and examples. A timed-out first pass is not stacked.
+        if (
+          targetLanguage === "en"
+          && englishBodyMissing(result)
+          && Date.now() - started < 11_000
+        ) {
+          try {
+            const again = await enrichOnce(system, targetLanguage, target, nativeLanguage, true);
+            result = mergeEnglishEntry(result, again);
+          } catch {
+            /* keep the first gloss so the word can still be saved */
+          }
         }
         if (targetLanguage !== "en" && !isQuality(result, targetLanguage)) {
           try {
