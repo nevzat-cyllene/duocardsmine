@@ -1,4 +1,3 @@
-import { hasThreeExamples } from "@/lib/card-content";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { groqJson } from "@/lib/ai/groq";
