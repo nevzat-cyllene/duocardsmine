@@ -15,6 +15,7 @@ import {
   isLinkCorrect,
   isLinkEligibleCard,
   isUsableLinkClue,
+  orderSourceCards,
   nextLinkSlotIndex,
   normalizeLinkAnswer,
   pickOrderRoundCandidates,
@@ -372,7 +373,11 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
   useEffect(() => {
     const languageChanged = bootLanguage.current !== langOpts;
     bootLanguage.current = langOpts;
-    if (!languageChanged && round.length > 0) return;
+    if (!languageChanged && round.length > 0) {
+      const allowed = new Set(orderSourceCards(cards).map((card) => card.id));
+      const stillAllowed = round.every((item) => allowed.has(item.card.id));
+      if (stillAllowed) return;
+    }
     let cancelled = false;
     setBooting(true);
     setLinkStats(readLinkStats());
@@ -752,7 +757,7 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
   }
 
   if (!total) {
-    const hasEligible = cards.some((card) => isLinkEligibleCard(card, langOpts));
+    const hasEligible = orderSourceCards(cards).some((card) => isLinkEligibleCard(card, langOpts));
     const restLabel = formatLinkRestLabel(language);
     const resting = hasEligible;
     return (

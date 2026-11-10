@@ -7,6 +7,7 @@ import {
   type LinkSrsState,
   type LinkSentenceProgress,
 } from "@/lib/link-seen";
+import { metricBucket } from "@/lib/progress-display";
 import { softShuffle } from "@/lib/practice-priority";
 import type { PracticeCard } from "@/lib/practice-types";
 
@@ -275,7 +276,18 @@ export type LinkRoundCandidate = {
 };
 
 /**
- * Build an ORDER round:
+ * Practiced cards when that bucket has anything.
+ * When Practiced is empty, the rest of the deck (to learn and learned).
+ */
+export function orderSourceCards(cards: PracticeCard[], now = Date.now()): PracticeCard[] {
+  const practiced = cards.filter((card) => metricBucket(card, now) === "practiced");
+  return practiced.length ? practiced : cards;
+}
+
+/**
+ * Build an ORDER round from the current Practiced bucket.
+ * If Practiced is empty, continue with the other cards.
+ * Within the chosen pool:
  * 1) Miss-ladder sentences due now (jump the queue — next round includes them)
  * 2) Never-seen / fresh
  * 3) Correct items whose time floor elapsed
@@ -288,7 +300,7 @@ export function pickOrderRoundCandidates(
   srs: LinkSrsState = { turn: 0, byNorm: {}, recentNorms: [] },
   now = Date.now(),
 ): LinkRoundCandidate[] {
-  const eligibleCards = cards.filter((card) => isLinkEligibleCard(card, opts));
+  const eligibleCards = orderSourceCards(cards, now).filter((card) => isLinkEligibleCard(card, opts));
   if (!eligibleCards.length || count <= 0) return [];
 
   const rankedCards = [...eligibleCards].sort((a, b) => {
