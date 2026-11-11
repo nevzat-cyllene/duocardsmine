@@ -30,8 +30,13 @@ export class ReviewOutbox {
     for (const listener of this.listeners) listener(entry, receipt);
   }
   enqueue(entry: PendingReview) {
+    // A second finger-tap on the same card is not a new review. A later pass
+    // (the 90s continuation) must still queue behind the one already in flight.
     const existing = this.entries.find((row) => row.card.id === entry.card.id);
-    if (existing) return existing;
+    if (existing) {
+      const gap = entry.submittedAt - existing.submittedAt;
+      if (!Number.isFinite(gap) || gap < 3000) return existing;
+    }
     const next = [...this.entries, entry];
     this.options.save(next); // If storage is full, keep the visible card in place.
     this.entries = next;
@@ -46,7 +51,10 @@ export class ReviewOutbox {
     void this.flush();
   }
   async flush(): Promise<void> {
-    const ready = this.entries.filter((entry) => entry.status === "pending" && !this.running.has(entry.reviewId)).slice(0, Math.max(0, 3 - this.running.size));
+    const ready = this.entries.filter((entry) => {
+      if (entry.status !== "pending" || this.running.has(entry.reviewId)) return false;
+      return !this.entries.some((row) => row.card.id === entry.card.id && row.submittedAt < entry.submittedAt);
+    }).slice(0, Math.max(0, 3 - this.running.size));
     await Promise.all(ready.map(async (entry) => {
       this.running.add(entry.reviewId);
       try {

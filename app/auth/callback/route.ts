@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { createServerClient } from "@supabase/ssr";
-import { getSupabaseConfig } from "@/lib/supabase/config";
+import { resolveSupabaseConfig } from "@/lib/supabase/config";
 
 /**
  * OAuth return URL for Google (and future providers).
@@ -17,7 +17,7 @@ export async function GET(request: Request) {
     return NextResponse.redirect(`${origin}/login?error=oauth`);
   }
 
-  const config = getSupabaseConfig();
+  const config = await resolveSupabaseConfig();
   if (!config) {
     return NextResponse.redirect(`${origin}/login?error=config`);
   }
