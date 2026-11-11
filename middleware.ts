@@ -1,10 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { bypassCredentials, isAuthBypass } from "@/lib/auth-bypass";
-import { getSupabaseConfig } from "@/lib/supabase/config";
+import { resolveSupabaseConfig } from "@/lib/supabase/config";
 
 export async function middleware(request: NextRequest) {
-  const config = getSupabaseConfig();
+  const config = await resolveSupabaseConfig();
   const pathname = request.nextUrl.pathname;
   const bypass = isAuthBypass();
   // The speech route chooses cache policy per response: immutable local MP3s

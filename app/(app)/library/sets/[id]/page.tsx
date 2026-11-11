@@ -1,5 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
-import { getSupabaseConfig } from "@/lib/supabase/config";
+import { resolveSupabaseConfig } from "@/lib/supabase/config";
 import { LibrarySetPage } from "@/components/library-media-pages";
 
 export const dynamic = "force-dynamic";
@@ -15,7 +15,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
     created_at: string;
   }> = [];
 
-  if (getSupabaseConfig() && (id === "my-cards" || id.startsWith("deck-"))) {
+  if ((await resolveSupabaseConfig()) && (id === "my-cards" || id.startsWith("deck-"))) {
     const supabase = await createClient();
     let query = supabase
       .from("cards")
