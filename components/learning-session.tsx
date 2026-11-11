@@ -216,6 +216,7 @@ export function LearningSession({
   const [refilling, setRefilling] = useState(false);
   const [deckExhausted, setDeckExhausted] = useState(false);
   const [holdingDeck, setHoldingDeck] = useState(false);
+  const [heldCard, setHeldCard] = useState<Card | null>(null);
   const [queueError, setQueueError] = useState(false);
   const [nextDueAt, setNextDueAt] = useState<string | null>(null);
   const [retryQueue, setRetryQueue] = useState(0);
@@ -236,6 +237,7 @@ export function LearningSession({
   const promoteUpcomingRef = useRef<() => void>(() => {});
   const deckExhaustedRef = useRef(false);
   deckExhaustedRef.current = deckExhausted;
+  const holdingAnswerRef = useRef(false);
 
   useEffect(() => {
     if (!shellActive && infoOpen) setInfoOpen(false);
@@ -333,6 +335,7 @@ export function LearningSession({
       setFlipped(false);
     }
     setDeckExhausted(false);
+    setHeldCard(null);
     seenIdsRef.current = new Set(next.map((item) => item.id));
   }, [initialCards, targetLanguage, reviewUserId, pinnedCardId]);
 
@@ -596,7 +599,20 @@ export function LearningSession({
     [allCards, options.filter, englishStudy]
   );
 
-  const card = cards[index];
+  const liveCard = cards[index];
+  // Last card of a thin stack stays put until the next one is actually ready.
+  // Replacing it with a loading / syncing page was the flash at the end of a batch.
+  const holdingAnswer =
+    !liveCard &&
+    heldCard != null &&
+    !queueError &&
+    (holdingDeck || upcomingRef.current.length > 0 || refilling || !deckExhausted);
+  holdingAnswerRef.current = holdingAnswer;
+  const card = liveCard ?? (holdingAnswer ? heldCard ?? undefined : undefined);
+  useEffect(() => {
+    if (liveCard && heldCard) setHeldCard(null);
+  }, [liveCard, heldCard]);
+
   const direction = englishStudy ? englishReviewDirection(card?.progress?.review_box || 0, Boolean(card?.translation)) : "target_to_native";
   const reverse = direction === "native_to_target";
   // Words stay slightly brisk (-8% Edge). Examples use natural rate to avoid long-line warble.
@@ -894,7 +910,7 @@ export function LearningSession({
       upcomingRef.current = upcomingRef.current.filter((item) => item.card.id !== last.card.id);
       armUpcomingTimer();
       setAllCards((items) => [{ ...last.card, progress: { state: restored.state, review_box: restored.reviewBox, due_at: restored.nextDueAt } }, ...items.filter((item) => item.id !== last.card.id)]);
-      setIndex(0); setFlipped(false); setDragX(0); setDeckExhausted(false); setHoldingDeck(false); setQueueError(false);
+      setIndex(0); setFlipped(false); setDragX(0); setDeckExhausted(false); setHoldingDeck(false); setHeldCard(null); setQueueError(false);
       forgetAgainCard(last.card.id); dropFire();
       publishProgressPatch({ cardId: last.card.id, state: restored.state, review_box: restored.reviewBox, due_at: restored.nextDueAt });
       clearPracticeCache();
@@ -903,23 +919,35 @@ export function LearningSession({
   }
 
   async function review(result: "correct" | "again") {
-    if (!card || exiting || reviewLock.current) return;
+    if (!card || exiting || reviewLock.current || holdingAnswerRef.current) return;
     if (!outbox) { setDragX(0); setMessage(language === "tr" ? "Oturum hazırlanıyor, bir kez daha dene." : "Session is loading. Please try again."); return; }
     reviewLock.current = true;
     onInteract?.(); setMessage("");
     const reviewed = card;
+    const remainingCount = allCards.filter((item) => item.id !== reviewed.id).length;
     try {
       const operation = outbox.enqueue({ card: reviewed, userId: reviewUserId, result, direction, reviewId: crypto.randomUUID(), submittedAt: Date.now(), status: "pending" });
       const next = englishStudy ? calculateEnglishReview(reviewed.progress?.review_box || 0, operation.result) : calculateNextReview(reviewed.progress?.review_box || 0, operation.result);
       const predicted = { state: next.state, review_box: next.nextBox, due_at: next.dueAt.toISOString() };
       // Persist locally first, then animate immediately. HTTP completion never owns the deck lock.
       publishProgressPatch({ cardId: reviewed.id, ...predicted });
-      setExiting(operation.result === "correct" ? "right" : "left");
-      setDragX(operation.result === "correct" ? window.innerWidth + 80 : -(window.innerWidth + 80));
-      await new Promise((resolve) => window.setTimeout(resolve, 160));
+      const keepsVisibleCard = operation.result === "again" || remainingCount > 0;
+      const sittingContinues =
+        !keepsVisibleCard &&
+        ((operation.result !== "again" && continuesThisSitting(predicted.due_at)) ||
+          upcomingRef.current.length > 0 ||
+          refillInFlight.current ||
+          !deckExhaustedRef.current);
+      // A thin stack has nothing behind the card. Flinging it away shows the
+      // loading screen. Keep the word in place until the next card is ready.
+      if (!sittingContinues) {
+        setExiting(operation.result === "correct" ? "right" : "left");
+        setDragX(operation.result === "correct" ? window.innerWidth + 80 : -(window.innerWidth + 80));
+        await new Promise((resolve) => window.setTimeout(resolve, 160));
+      }
       reviewsDirtyRef.current = true;
-      if (operation.result === "again") rememberAgainCard(card.id);
-      else forgetAgainCard(card.id);
+      if (operation.result === "again") rememberAgainCard(reviewed.id);
+      else forgetAgainCard(reviewed.id);
       if (operation.result === "again") {
         upcomingRef.current = upcomingRef.current.filter((item) => item.card.id !== reviewed.id);
       } else if (continuesThisSitting(predicted.due_at)) {
@@ -930,8 +958,7 @@ export function LearningSession({
         ];
         armUpcomingTimer();
       }
-      const remainingCount = allCards.filter((item) => item.id !== reviewed.id).length;
-      const keepsVisibleCard = operation.result === "again" || remainingCount > 0;
+      if (sittingContinues) setHeldCard(reviewed);
       if (!keepsVisibleCard && upcomingRef.current.length > 0) setHoldingDeck(true);
       setAllCards((items) => {
         const remaining = items.filter((item) => item.id !== reviewed.id);
@@ -964,7 +991,7 @@ export function LearningSession({
 
   function pointerDown(event: PointerEvent<HTMLDivElement>) {
     unlockSpeech();
-    if (exiting || reviewLock.current) return;
+    if (exiting || reviewLock.current || holdingAnswerRef.current) return;
     // Don't capture swipe when tapping speaker / icons — otherwise click never fires and the card flips.
     const target = event.target as HTMLElement | null;
     if (target?.closest("button, a, input, textarea, select, .speak-btn"))
