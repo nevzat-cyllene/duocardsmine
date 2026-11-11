@@ -226,7 +226,6 @@ export function LearningSession({
   const [reviewUserId, setReviewUserId] = useState(userId || "");
   const outbox = useMemo(() => reviewUserId ? getReviewOutbox(reviewUserId) : null, [reviewUserId]);
   const [syncPending, setSyncPending] = useState(0);
-  const [syncProblem, setSyncProblem] = useState(false);
   const englishStudy = (targetLanguage || "en") === "en";
   const seenIdsRef = useRef(new Set(initialCards.map((item) => item.id)));
   const allCardsRef = useRef(initialCards);
@@ -560,9 +559,7 @@ export function LearningSession({
   useEffect(() => {
     if (!outbox) return;
     const update = () => {
-      const pending = outbox.snapshot();
-      setSyncPending(pending.length);
-      setSyncProblem(pending.some((entry) => entry.status !== "pending"));
+      setSyncPending(outbox.snapshot().length);
     };
     const unsubscribe = outbox.subscribe((entry, receipt) => {
       update();
@@ -582,7 +579,7 @@ export function LearningSession({
     update();
     void outbox.flush();
     const retry = () => {
-      if (navigator.onLine && outbox.snapshot().some((entry) => entry.status === "retry")) outbox.retry();
+      if (navigator.onLine && outbox.snapshot().some((entry) => entry.status !== "pending")) outbox.retry(true);
     };
     const timer = window.setInterval(retry, 5000);
     window.addEventListener("online", retry);
@@ -1030,12 +1027,6 @@ export function LearningSession({
     else setDragX(0);
   }
 
-  const syncNotice = syncProblem ? (
-    <button type="button" onClick={() => outbox?.retry(true)} className="px-3 py-2 text-center text-xs text-amber-800" role="status">
-      {language === "tr" ? `${syncPending} yanıt bu sekmede saklı. Eşitlemeyi yeniden dene.` : `${syncPending} answers kept in this tab. Retry sync.`}
-    </button>
-  ) : null;
-
   if (!card) {
     const filteredOutEarly = allCards.length > 0;
     const waitingForNextCard = !filteredOutEarly && !queueError && (
@@ -1064,7 +1055,6 @@ export function LearningSession({
               toLearnCount={toLearnCount}
             />
           </header>
-          {syncNotice}
           <div className="relative min-h-0 flex-1 overflow-hidden">
             <DeckPeek depth={2} />
             <DeckPeek depth={1} />
@@ -1164,7 +1154,6 @@ export function LearningSession({
         />
       </header>
 
-      {syncNotice}
       <div className="relative min-h-0 flex-1 overflow-hidden">
         {cards[index + 2] ? <DeckPeek depth={2} /> : null}
         {cards[index + 1] ? <DeckPeek depth={1} /> : null}
