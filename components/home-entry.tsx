@@ -22,8 +22,13 @@ function HomeBrandedFallback() {
           <span className="flex h-14 items-center text-[30px] font-semibold leading-none tracking-wide text-[#1A1A1A]">
             Cyllene<span className="text-[#1565C0]">Cards</span>
           </span>
-          <p className="m-0 -mt-1.5 text-center text-[28px] leading-none text-muted">
-            {t(language, "loading")}
+          <p className="m-0 -mt-1.5 text-center text-[28px] leading-none text-muted" aria-live="polite">
+            <span className="loading-cue-word">{t(language, "loading").replace(/[.…]+$/u, "")}</span>
+            <span className="loading-cue-dots" aria-hidden="true">
+              <span>.</span>
+              <span>.</span>
+              <span>.</span>
+            </span>
           </p>
         </div>
       </div>

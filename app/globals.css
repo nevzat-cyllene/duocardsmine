@@ -140,6 +140,41 @@ button, input, textarea { font: inherit; }
   to { width: 3.2rem; opacity: 1; }
 }
 
+/* Opening “Loading” — the word breathes and three dots step in. */
+.loading-cue-word {
+  animation: loading-word 1.4s ease-in-out infinite;
+}
+.loading-cue-dots {
+  display: inline-flex;
+  width: 1.15em;
+  margin-left: 0.02em;
+}
+.loading-cue-dots > span {
+  display: inline-block;
+  width: 0.38em;
+  text-align: center;
+  opacity: 0.15;
+  animation: loading-dot 1.2s ease-in-out infinite;
+}
+.loading-cue-dots > span:nth-child(2) { animation-delay: 0.2s; }
+.loading-cue-dots > span:nth-child(3) { animation-delay: 0.4s; }
+@keyframes loading-word {
+  0%, 100% { opacity: 0.72; }
+  50% { opacity: 1; }
+}
+@keyframes loading-dot {
+  0%, 70%, 100% { opacity: 0.15; transform: translateY(0); }
+  35% { opacity: 1; transform: translateY(-0.2em); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .loading-cue-word,
+  .loading-cue-dots > span {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+}
+
 @layer components {
   .app-card { @apply rounded-[16px] border border-border bg-surface shadow-soft; }
   .duo-card { @apply rounded-[16px] bg-white shadow-soft; }
