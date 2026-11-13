@@ -15,15 +15,15 @@ import { t } from "@/lib/i18n";
 function HomeBrandedFallback() {
   const { language } = useLanguage();
   return (
-    <div className="@container flex min-h-[calc(100dvh-7.5rem)] w-full items-center justify-center bg-[#F5F7FA] px-2">
-      {/* Logo is 3× the old 28px mark. Type stays in proportion, and shrinks only if the phone column is narrower than the lockup. */}
-      <div className="grid max-w-full grid-cols-[84px_minmax(0,auto)] items-center justify-center gap-x-4 gap-y-8">
-        <AppLogo size={84} className="h-[84px] w-[84px] max-w-none shrink-0" />
-        <span className="text-[clamp(2rem,10.5cqi,2.8125rem)] font-semibold leading-none tracking-wide text-[#1A1A1A]">
-          Cyllene<span className="text-[#1565C0]">Cards</span>
-        </span>
-        <span aria-hidden className="block" />
-        <p className="m-0 text-center text-[clamp(1.75rem,9.5cqi,2.625rem)] leading-none text-muted">
+    <div className="flex min-h-[calc(100dvh-7.5rem)] w-full items-center justify-center bg-[#F5F7FA] px-4">
+      <div className="flex flex-col items-center">
+        <div className="flex items-center gap-1">
+          <AppLogo size={56} className="-mr-1 h-14 w-14 max-w-none shrink-0" />
+          <span className="text-[30px] font-semibold leading-none tracking-wide text-[#1A1A1A]">
+            Cyllene<span className="text-[#1565C0]">Cards</span>
+          </span>
+        </div>
+        <p className="m-0 mt-2.5 text-center text-[28px] leading-none text-muted">
           {t(language, "loading")}
         </p>
       </div>
