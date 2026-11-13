@@ -106,7 +106,7 @@ export function LearningSessionEntry({ shellActive = true }: { shellActive?: boo
       try {
         const response = await fetch(
           `/api/learn/queue?lang=${encodeURIComponent(study)}`,
-          { cache: "no-store" },
+          { cache: "no-store", signal: AbortSignal.timeout(12000) },
         );
         if (!response.ok) throw new Error("queue");
         const fresh = (await response.json()) as LearnQueuePayload;
@@ -153,6 +153,7 @@ export function LearningSessionEntry({ shellActive = true }: { shellActive?: boo
         initialCards={[]}
         initialStreak={emptyStreak}
         queueStartedEmpty
+        initialNewRemaining={null}
         shellActive={shellActive}
       />
     );
@@ -164,6 +165,7 @@ export function LearningSessionEntry({ shellActive = true }: { shellActive?: boo
       userId={payload.userId}
       initialStreak={payload.streakStats}
       queueStartedEmpty={startedEmpty && cards.length === 0}
+      initialNewRemaining={typeof payload.newRemaining === "number" ? payload.newRemaining : null}
       shellActive={shellActive}
       pinnedCardId={focusId}
       onInteract={() => {

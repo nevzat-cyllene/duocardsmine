@@ -442,6 +442,14 @@ const messages = {
     de: "Füge Wörter für deine Zielsprache hinzu und tippe erneut auf Lernen starten.",
     fr: "Ajoute des mots pour ta langue cible, puis appuie à nouveau sur Commencer à apprendre.",
   },
+  learnDailyNewDone: {
+    tr: "Bugünkü 20 yeni kart doldu. Kalan yeni kelimeler yarın açılır.",
+    en: "Today's 20 new cards are done. The rest open tomorrow.",
+    ku: "20 kartên nû yên îro tijî bûn. Yên mayî sibê vedibin.",
+    es: "Las 20 tarjetas nuevas de hoy ya están. El resto se abre mañana.",
+    de: "Die 20 neuen Karten von heute sind voll. Der Rest öffnet morgen.",
+    fr: "Les 20 nouvelles cartes du jour sont faites. Le reste s'ouvre demain.",
+  },
   addWordsCta: {
     tr: "Kelime ekle",
     en: "Add words",

@@ -1,4 +1,5 @@
 import { ENGLISH_DAILY_NEW_LIMIT, ENGLISH_ACTIVE_LIMIT, ENGLISH_INTRO_BATCH, studyDay } from "@/lib/learning/english-srs";
+import { continuesThisSitting } from "@/lib/learn-reconcile";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { cardTextNeedsHeal, sanitizeCardTextFields } from "@/lib/example-safety";
 import { computeStreakStats, DAILY_FIRE_GOAL } from "@/lib/streak";
@@ -133,6 +134,8 @@ export function isDueForLearn(item: RawProgress | undefined, nowMs: number) {
   if (isNewCard(item)) return false;
   const state = progressState(item);
   if (isLearnedState(state)) return false;
+  // Box 0 is still "to learn" (a miss or a reset). A future due_at must not hide it.
+  if ((item?.review_box || 0) <= 0) return true;
   if (!item?.due_at) return true;
   return new Date(item.due_at).getTime() <= nowMs;
 }
@@ -211,10 +214,15 @@ export function buildLearnQueue(
   const cohort = english
     ? selectEnglishIntroCohort(progressById, reviewStamps, cardIds)
     : { ids: new Set<string>(), open: false, slots: ACTIVE_LEARN_SET_SIZE };
+  const introducedToday = new Set(reviewStamps.filter((row) => row.previous_state === "NEW" && row.card_id && cardIds.has(row.card_id) && studyDay(row.created_at) === studyDay(now)).map((row) => row.card_id));
+  const newRemaining = Math.max(0, ENGLISH_DAILY_NEW_LIMIT - introducedToday.size);
   const dueCards = cards
     .filter((card) => {
       const p = progressById.get(card.id);
       if (english && p?.state === "LEARNED") return Boolean(p.due_at && Date.parse(p.due_at) <= nowMs);
+      // A NEW card with a due time that already passed is ready. It still counts
+      // toward today's new-card budget, so a full day does not sneak it in.
+      if (english && isNewCard(p) && p?.due_at && Date.parse(p.due_at) <= nowMs) return newRemaining > 0;
       return isDueForLearn(p, nowMs);
     })
     .sort(
@@ -225,11 +233,21 @@ export function buildLearnQueue(
           : learnUrgency(progressById.get(b.id), b.created_at, nowMs) - learnUrgency(progressById.get(a.id), a.created_at, nowMs),
     );
 
-  const introducedToday = new Set(reviewStamps.filter((row) => row.previous_state === "NEW" && row.card_id && cardIds.has(row.card_id) && studyDay(row.created_at) === studyDay(now)).map((row) => row.card_id));
-  const newRemaining = Math.max(0, ENGLISH_DAILY_NEW_LIMIT - introducedToday.size);
-  const introSize = english
+  const futureDueAt = cards
+    .map((card) => progressById.get(card.id))
+    .filter((p) => p && p.state !== "KNOWN" && p.due_at && Date.parse(p.due_at) > nowMs)
+    .map((p) => p!.due_at!)
+    .sort();
+  const nextDueAt = futureDueAt[0] || null;
+  // A full cohort that is not due, and not about to return in this sitting,
+  // must not leave today's remaining new words unstudyable.
+  const cohortIdle = dueCards.length === 0 && !continuesThisSitting(nextDueAt, nowMs);
+  let introSize = english
     ? Math.min(ENGLISH_INTRO_BATCH, newRemaining, cohort.open ? cohort.slots : ENGLISH_ACTIVE_LIMIT)
     : ACTIVE_LEARN_SET_SIZE;
+  if (english && cohortIdle && introSize === 0 && newRemaining > 0) {
+    introSize = Math.min(ENGLISH_INTRO_BATCH, newRemaining);
+  }
   const newBatch = selectNewLearnBatch(cards, progressById, introSize);
   const dueIds = new Set(dueCards.map((card) => card.id));
   const ordered = [...dueCards, ...newBatch.filter((card) => !dueIds.has(card.id))].slice(
@@ -238,9 +256,8 @@ export function buildLearnQueue(
   );
   const queue = ordered.map((card) => toLearnCard(card, progressById.get(card.id)));
 
-  const future = cards.map((card) => progressById.get(card.id)).filter((p) => p && p.state !== "KNOWN" && p.due_at && Date.parse(p.due_at) > nowMs).map((p) => p!.due_at!).sort();
   return {
-    nextDueAt: future[0] || null,
+    nextDueAt,
     newRemaining: english ? newRemaining : undefined,
     queue,
     streakStats: computeStreakStats(reviewTimestamps, DAILY_FIRE_GOAL, now),

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { calculateEnglishReview, englishReviewDirection } from "@/lib/learning/english-srs";
 import { calculateNextReview } from "@/lib/learning/srs";
 import { getReviewOutbox } from "@/lib/review-outbox";
-import { continuesThisSitting, reconcileLearnCards, selectLearnRefill } from "@/lib/learn-reconcile";
+import { continuesThisSitting, reconcileLearnCards, selectLearnRefill, shouldHoldForUpcomingCard } from "@/lib/learn-reconcile";
 import { readCardContent, hasThreeExamples, writeCardContent } from "@/lib/card-content";
 import { useRouter } from "next/navigation";
 import {
@@ -178,6 +178,7 @@ export function LearningSession({
   onInteract,
   pinnedCardId = null,
   shellActive = true,
+  initialNewRemaining = null,
 }: {
   initialCards: Card[];
   userId?: string;
@@ -189,6 +190,8 @@ export function LearningSession({
   queueStartedEmpty?: boolean;
   /** False when AppShell hides the learn keep-alive panel — close INFO so it cannot steal taps. */
   shellActive?: boolean;
+  /** English new-card budget left today. Null for other languages. */
+  initialNewRemaining?: number | null;
 }) {
   const { language, nativeLanguage, targetLanguage } = useLanguage();
   const { flash } = useSaveToast();
@@ -214,11 +217,12 @@ export function LearningSession({
   const [infoKey, setInfoKey] = useState(0);
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [refilling, setRefilling] = useState(false);
-  const [deckExhausted, setDeckExhausted] = useState(false);
+  const [deckExhausted, setDeckExhausted] = useState(initialCards.length === 0);
   const [holdingDeck, setHoldingDeck] = useState(false);
   const [heldCard, setHeldCard] = useState<Card | null>(null);
   const [queueError, setQueueError] = useState(false);
   const [nextDueAt, setNextDueAt] = useState<string | null>(null);
+  const [newRemaining, setNewRemaining] = useState<number | null>(initialNewRemaining);
   const [retryQueue, setRetryQueue] = useState(0);
   const [savingReview, setSavingReview] = useState(false);
   const reviewLock = useRef(false);
@@ -333,7 +337,8 @@ export function LearningSession({
       setIndex(0);
       setFlipped(false);
     }
-    setDeckExhausted(false);
+    // A queue we already know is empty is the empty state, not a white wait.
+    setDeckExhausted(next.length === 0 && upcomingRef.current.length === 0);
     setHeldCard(null);
     seenIdsRef.current = new Set(next.map((item) => item.id));
   }, [initialCards, targetLanguage, reviewUserId, pinnedCardId]);
@@ -361,16 +366,18 @@ export function LearningSession({
         const study = (targetLanguage || "en").toLowerCase();
         const response = await fetch(
           `/api/learn/queue?lang=${encodeURIComponent(study)}`,
-          { cache: "no-store" },
+          { cache: "no-store", signal: AbortSignal.timeout(12000) },
         );
         if (!response.ok) throw new Error("queue");
         const fresh = (await response.json()) as {
           queue?: Card[];
           streakStats?: StreakStats;
           nextDueAt?: string | null;
+          newRemaining?: number;
         };
         if (cancelled) return;
         setNextDueAt(fresh.nextDueAt || null);
+        if (typeof fresh.newRemaining === "number") setNewRemaining(fresh.newRemaining);
         setQueueError(false);
         const more = applyAgainOrderTail(selectLearnRefill(
           allCardsRef.current, fresh.queue || [], seenIdsRef.current, study, reviewUserId,
@@ -380,10 +387,14 @@ export function LearningSession({
           upcomingRef.current = upcomingRef.current.filter((item) => !arrived.has(item.card.id));
         }
         if (!more.length) {
-          const soon = upcomingRef.current.length > 0 || continuesThisSitting(fresh.nextDueAt);
-          if (soon) {
-            if (!allCardsRef.current.length) setHoldingDeck(true);
-            if (!upcomingRef.current.length && fresh.nextDueAt && continuesThisSitting(fresh.nextDueAt)) {
+          const hold = shouldHoldForUpcomingCard({
+            parkedCount: upcomingRef.current.length,
+            visibleCount: allCardsRef.current.length,
+            nextDueAt: fresh.nextDueAt,
+          });
+          if (hold) {
+            if (!allCardsRef.current.length && upcomingRef.current.length > 0) setHoldingDeck(true);
+            if (fresh.nextDueAt && continuesThisSitting(fresh.nextDueAt)) {
               if (holdRetryRef.current != null) window.clearTimeout(holdRetryRef.current);
               const due = Date.parse(fresh.nextDueAt);
               holdRetryRef.current = window.setTimeout(() => {
@@ -1087,9 +1098,17 @@ export function LearningSession({
           {queueError ? (language === "tr" ? "Kartlar yüklenemedi" : "Could not load cards") : t(language, "learnQueueEmptyTitle")}
         </h1>
         <p className="mt-2 max-w-xs text-muted">
-          {queueError ? (language === "tr" ? "İlerlemen korunuyor. Yeniden deneyebilirsin." : "Your progress is safe. Please retry.") : nextDueAt
-            ? `${language === "tr" ? "Sonraki tekrar" : "Next review"}: ${new Date(nextDueAt).toLocaleTimeString(language === "tr" ? "tr-TR" : "en-GB", { hour: "2-digit", minute: "2-digit" })}`
-            : t(language, "learnQueueEmptyHint")}
+          {queueError ? (language === "tr" ? "İlerlemen korunuyor. Yeniden deneyebilirsin." : "Your progress is safe. Please retry.") : (
+            <>
+              {nextDueAt ? (
+                <span className="block">
+                  {`${language === "tr" ? "Sonraki tekrar" : "Next review"}: ${new Date(nextDueAt).toLocaleTimeString(language === "tr" ? "tr-TR" : "en-GB", { hour: "2-digit", minute: "2-digit" })}`}
+                </span>
+              ) : null}
+              {newRemaining === 0 ? <span className="mt-1 block">{t(language, "learnDailyNewDone")}</span> : null}
+              {!nextDueAt && newRemaining !== 0 ? t(language, "learnQueueEmptyHint") : null}
+            </>
+          )}
         </p>
         {message ? <p role="alert" className="mt-3 text-sm text-red-700">{message}</p> : null}
         <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
