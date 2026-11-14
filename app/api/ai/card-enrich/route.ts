@@ -10,6 +10,7 @@ import {
   studyDefinitionFromGloss,
 } from "@/lib/ku-dictionary-copy";
 import { lookupTranslation } from "@/lib/translate-lookup";
+import { MAX_TRANSLATION_LENGTH } from "@/lib/translation-contract";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -539,7 +540,7 @@ export async function POST(request: Request) {
     const target = typeof body.target === "string" ? body.target.trim() : "";
     debugTarget = target;
     const force = body.force === true;
-    if (!target || target.length > 400) {
+    if (!target || target.length > MAX_TRANSLATION_LENGTH) {
       return NextResponse.json({ error: "Geçerli bir kelime veya ifade gir." }, { status: 400 });
     }
 
@@ -551,9 +552,6 @@ export async function POST(request: Request) {
 
     const nativeLanguage = asLang(body.nativeLanguage ?? profile?.native_language, "tr");
     const targetLanguage = asLang(body.targetLanguage ?? profile?.target_language, "en");
-    if (targetLanguage !== "en" && target.length > 120) {
-      return NextResponse.json({ error: "Geçerli bir kelime veya ifade gir." }, { status: 400 });
-    }
     debugNative = nativeLanguage;
     debugStudy = targetLanguage;
     // Full enrich pipeline is only ready for EN + KU study languages.

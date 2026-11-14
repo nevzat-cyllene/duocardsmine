@@ -10,6 +10,7 @@ export type GroqJsonOptions = {
   maxAttempts?: number;
   /** Set only for the one-step fallback when the configured model is out of daily tokens. */
   model?: string;
+  maxCompletionTokens?: number;
 };
 
 const DAILY_FALLBACK_MODEL = "openai/gpt-oss-120b";
@@ -99,7 +100,8 @@ export async function groqJson<T>(
           ],
           // Hidden reasoning was consuming the whole daily allowance and leaving
           // the dictionary JSON empty. Keep it short so the answer is the JSON.
-          ...(reasoningModel ? { reasoning_effort: "low", max_completion_tokens: 2048 } : {}),
+          ...(reasoningModel ? { reasoning_effort: "low", max_completion_tokens: options.maxCompletionTokens ?? 2048 } :
+            options.maxCompletionTokens ? { max_completion_tokens: options.maxCompletionTokens } : {}),
         }),
         signal: AbortSignal.timeout(timeoutMs),
       });
@@ -129,8 +131,11 @@ export async function groqJson<T>(
       if (!response.ok) throw new Error(`Groq request failed (${response.status}).`);
 
       const body = (await response.json()) as {
-        choices?: Array<{ message?: { content?: string; reasoning?: string; reasoning_content?: string } }>;
+        choices?: Array<{ finish_reason?: string; message?: { content?: string; reasoning?: string; reasoning_content?: string } }>;
       };
+      if (options.maxCompletionTokens && body.choices?.[0]?.finish_reason === "length") {
+        throw new Error("Groq returned an incomplete response (invalid JSON).");
+      }
       const message = body.choices?.[0]?.message;
       const content = message?.content || "";
       const reasoning = message?.reasoning || message?.reasoning_content || "";

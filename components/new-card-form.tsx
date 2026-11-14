@@ -1,16 +1,17 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
-import { hasThreeExamples, writeCardContent } from "@/lib/card-content";
+import { FormEvent, useEffect, useRef, useState } from "react";
+import { writeCardContent } from "@/lib/card-content";
 import { clearPracticeCache } from "@/lib/practice-cache";
 import { useRouter } from "next/navigation";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/browser";
 import { useLanguage } from "@/components/language-provider";
+import { useCardTranslation } from "@/components/use-card-translation";
+import { useCardDictionary } from "@/components/use-card-dictionary";
 import { CardEditorLayout } from "@/components/card-editor-layout";
 import { useCardImage } from "@/components/use-card-image";
 import { cardImageUrl, GENERIC_CARD_IMAGE, isLongPhrase } from "@/lib/card-image";
-import { isUsableDictionary, readClientDict, writeClientDict } from "@/lib/card-dictionary";
 import { prioritizeLearnCard, writeFocusCard } from "@/lib/focus-card";
 import { readHomeCache, writeHomeCache } from "@/lib/home-cache";
 import { warmHomeFromApi } from "@/lib/home-warm";
@@ -23,15 +24,10 @@ import { assertCanAddCard } from "@/lib/plan-gate";
 import { useSaveToast } from "@/components/save-toast";
 import { t } from "@/lib/i18n";
 import { appLanguageLabel } from "@/lib/language-labels";
-import { normalizeEnrichedWord, type EnrichedWord } from "@/lib/ai/schemas";
 import type { AppLanguage } from "@/components/language-provider";
-import { fetchCardEnrich } from "@/lib/card-enrich-client";
 import { isUnsafeLearnerText, sanitizeCardTextFields, sanitizeExamplePair } from "@/lib/example-safety";
 import { readLearnCache, writeLearnCache } from "@/lib/learn-cache";
 import type { LearnCard } from "@/lib/learn-types";
-import { prefetchSpeech, prefetchSpeechQueue } from "@/lib/speech";
-import { appLangToSpeechLang } from "@/lib/speech-lang";
-import { readLearnOptions } from "@/lib/learn-options";
 import { DAILY_FIRE_GOAL } from "@/lib/streak";
 import { isStudyLanguageReady } from "@/lib/study-language-support";
 
@@ -47,74 +43,20 @@ export function normalizeTarget(value: string) {
     .trim();
 }
 
-/** Prefer a fuller phrase gloss over a short enrich stub (e.g. "hızlı" wiping a complete sense). */
-function pickBetterGloss(
-  current: string,
-  incoming: string,
-  source: "translate" | "enrich",
-): string {
-  const cur = current.trim();
-  const next = incoming.trim();
-  if (!next) return cur;
-  if (!cur) return next;
-  if (source === "enrich") {
-    const curWords = cur.split(/\s+/).filter(Boolean).length;
-    const nextWords = next.split(/\s+/).filter(Boolean).length;
-    if (nextWords <= 2 && curWords > nextWords) return cur;
-    if (cur.length > next.length + 3) return cur;
-  }
-  if (source === "translate" && next.length < cur.length && cur.split(/\s+/).length > next.split(/\s+/).length) {
-    return cur;
-  }
-  return next;
-}
-
-async function translateGloss(text: string, from: string, to: string, signal?: AbortSignal) {
-  const response = await fetch("/api/translate", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ text, from, to }),
-    signal,
-  });
-  if (!response.ok) return "";
-  const data = (await response.json()) as { translation?: string };
-  return String(data.translation || "").trim();
-}
-
-/** When example generation fails, still recover a gloss so the word can be saved. */
-async function fallbackEnglishGloss(value: string, native: string, signal?: AbortSignal) {
-  const typed = value.trim();
-  if (!typed) return { translation: "", target: "" };
-  try {
-    const gloss = await translateGloss(typed, "en", native, signal);
-    if (gloss && normalizeTarget(gloss) !== normalizeTarget(typed)) return { translation: gloss, target: "" };
-    const head = await translateGloss(typed, native, "en", signal);
-    if (head && normalizeTarget(head) !== normalizeTarget(typed)) return { translation: typed, target: head };
-  } catch {
-    /* keep the typed word */
-  }
-  return { translation: "", target: "" };
-}
-
 type Session = { supabase: SupabaseClient; userId: string; email: string | null };
 
 export function NewCardForm() {
   const router = useRouter();
   const { flash } = useSaveToast();
   const { language, nativeLanguage, targetLanguage } = useLanguage();
-  const [target, setTarget] = useState("");
-  const [translation, setTranslation] = useState("");
-  const translationEdited = useRef(false);
+  const translationState = useCardTranslation(targetLanguage || "en", nativeLanguage || "tr");
+  const { target, translation, lookingUp, controller } = translationState;
   const [sentence, setSentence] = useState("");
-  const [enriched, setEnriched] = useState<EnrichedWord | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [duplicateId, setDuplicateId] = useState<string | null>(null);
   const [duplicateBusy, setDuplicateBusy] = useState(false);
-  const [lookingUp, setLookingUp] = useState(false);
-  const [examplesLoading, setExamplesLoading] = useState(false);
-  const translateId = useRef(0);
-  const enrichId = useRef(0);
+  const { enriched, examplesLoading } = useCardDictionary(target, nativeLanguage || "tr", targetLanguage || "en", Boolean(translation.trim()));
   const duplicateCheckId = useRef(0);
   const sessionRef = useRef<Promise<Session | null> | null>(null);
   // Meaning hint = gloss first (TR/EN) so KU headwords get the same icon/image lock as English lemmas.
@@ -190,254 +132,6 @@ export function NewCardForm() {
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [target, targetLanguage]);
-
-  // Gloss fires quickly; enrich waits for a typing pause so we don't stampede Groq (429).
-  const lookupEnglish = useCallback(async (value: string, signal?: AbortSignal) => {
-    const id = ++enrichId.current;
-    ++translateId.current;
-    const native = nativeLanguage || "tr";
-    const applyEnglishData = (data: EnrichedWord) => {
-      const resolvedFromNative =
-        data.inputLanguage === native
-        && Boolean(data.target.trim())
-        && normalizeTarget(data.target) !== normalizeTarget(value);
-      setEnriched(data);
-      writeClientDict(value, native, "en", data);
-      if (resolvedFromNative) {
-        // Keep card storage in the selected study language: a Turkish query
-        // becomes an English headword with its Turkish meaning underneath.
-        writeClientDict(data.target, native, "en", data);
-        setTarget(data.target);
-      }
-      if (!translationEdited.current && (data.translation || resolvedFromNative)) {
-        setTranslation(data.translation || value);
-      }
-    };
-    const cached = readClientDict(value, native, "en");
-    if (cached && hasThreeExamples(cached)) {
-      const data = normalizeEnrichedWord(cached, value, {
-        acceptModelTarget: cached.inputLanguage === native,
-      });
-      applyEnglishData(data);
-      setLookingUp(false);
-      setExamplesLoading(false);
-      return;
-    }
-    setLookingUp(true);
-    setExamplesLoading(true);
-    setError("");
-    const glossPromise = fallbackEnglishGloss(value, native, signal).then((gloss) => {
-      if (signal?.aborted || id !== enrichId.current || translationEdited.current) return gloss;
-      if (gloss.translation) setTranslation((prev) => (prev.trim() ? prev : gloss.translation));
-      setLookingUp(false);
-      return gloss;
-    }).catch(() => ({ translation: "", target: "" }));
-    try {
-      const result = await fetchCardEnrich({ target: value, nativeLanguage: native, targetLanguage: "en" }, { signal, attempts: 1 });
-      if (signal?.aborted || id !== enrichId.current) return;
-      const body = result.ok ? result.data : null;
-      const hasDictionary = Boolean(
-        body
-        && (
-          (body.translation || "").trim()
-          || body.examples?.some((item) => item.english.trim())
-          || (body.definitionTurkish || body.definition || "").trim()
-          || (body.usageNoteTurkish || body.usageNote || "").trim()
-        ),
-      );
-      if (body && hasDictionary) {
-        applyEnglishData(body);
-        return;
-      }
-      let gloss = await glossPromise;
-      if (!gloss.translation && !signal?.aborted && id === enrichId.current) {
-        await new Promise((resolve) => setTimeout(resolve, 2000));
-        if (!signal?.aborted && id === enrichId.current) gloss = await fallbackEnglishGloss(value, native, signal);
-      }
-      if (signal?.aborted || id !== enrichId.current) return;
-      if (gloss.translation) {
-        if (!translationEdited.current) setTranslation(gloss.translation);
-        if (gloss.target && normalizeTarget(gloss.target) !== normalizeTarget(value)) setTarget(gloss.target);
-        return;
-      }
-      setError(language === "tr" ? "Örnekler hazırlanamadı. Tekrar dene; yazdığın metin korunuyor." : "Examples could not be prepared. Retry; your text is preserved.");
-    } finally {
-      if (id === enrichId.current && !signal?.aborted) {
-        setLookingUp(false);
-        setExamplesLoading(false);
-      }
-    }
-  }, [nativeLanguage, language]);
-
-  // Session cache paints instantly; network upgrades in the background.
-  useEffect(() => {
-    const value = target.trim();
-    if (value.length < 2) {
-      if (!translationEdited.current) setTranslation("");
-      setLookingUp(false);
-      setEnriched(null);
-      setExamplesLoading(false);
-      return;
-    }
-    if ((targetLanguage || "en") === "en") {
-      const abort = new AbortController();
-      const cached = readClientDict(value, nativeLanguage || "tr", "en");
-      const timer = window.setTimeout(() => void lookupEnglish(value, abort.signal), hasThreeExamples(cached) ? 0 : 450);
-      return () => { window.clearTimeout(timer); abort.abort(); };
-    }
-    const translateRequestId = ++translateId.current;
-    const enrichRequestId = ++enrichId.current;
-    const native = nativeLanguage || "tr";
-    const study = targetLanguage || "en";
-    const cached = readClientDict(value, native, study);
-    const hadInstant = Boolean(cached && isUsableDictionary(cached));
-    const enrichAbort = new AbortController();
-    if (hadInstant && cached) {
-      const instant = normalizeEnrichedWord(cached, value);
-      setEnriched(instant);
-      if (!translationEdited.current && instant.translation) {
-        setTranslation((prev) => pickBetterGloss(prev, instant.translation, "enrich"));
-      }
-      setLookingUp(false);
-      setExamplesLoading(instant.examples.length === 0);
-      setError("");
-    } else {
-      setLookingUp(true);
-      setExamplesLoading(true);
-    }
-
-    const applyGloss = (gloss: string | undefined, source: "translate" | "enrich") => {
-      const text = (gloss || "").trim();
-      if (!text) return false;
-      if (translateRequestId !== translateId.current) return false;
-      if (translationEdited.current) return false;
-      setTranslation((prev) => pickBetterGloss(prev, text, source));
-      setLookingUp(false);
-      return true;
-    };
-
-    // Gloss + examples fire in parallel — short pause only to avoid per-keystroke stampede.
-    const glossTimer = window.setTimeout(() => {
-      void fetch("/api/translate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: value, from: study, to: native }),
-      })
-        .then((response) => response.json())
-        .then((data) => {
-          applyGloss(data.translation, "translate");
-        })
-        .catch(() => undefined)
-        .finally(() => {
-          if (translateRequestId === translateId.current) setLookingUp(false);
-        });
-    }, hadInstant ? 0 : 16);
-
-    const enrichTimer = window.setTimeout(async () => {
-      if (enrichRequestId !== enrichId.current) return;
-      setError("");
-      const studySpeech = appLangToSpeechLang(study, readLearnOptions().accent);
-      try {
-        const result = await fetchCardEnrich(
-          { target: value, nativeLanguage: native, targetLanguage: study },
-          { signal: enrichAbort.signal, attempts: 2 },
-        );
-        if (enrichRequestId !== enrichId.current || enrichAbort.signal.aborted) return;
-        if (!result.ok) {
-          // Keep UI calm — shimmer already stopped; user can tap translate if needed.
-          return;
-        }
-        const data = result.data;
-        setEnriched(data);
-        writeClientDict(value, native, study, data);
-        applyGloss(data.translation, "enrich");
-        const exampleCount = Array.isArray(data.examples) ? data.examples.length : 0;
-        if (exampleCount > 0) {
-          setError("");
-          void prefetchSpeech(value, { lang: studySpeech });
-          const lines = data.examples
-            .map((ex: { english?: string }) => (ex.english || "").trim())
-            .filter(Boolean)
-            .slice(0, 4);
-          if (lines.length) void prefetchSpeechQueue(lines, { lang: studySpeech });
-        }
-      } catch {
-        if (enrichAbort.signal.aborted) return;
-      } finally {
-        if (enrichRequestId === enrichId.current) setExamplesLoading(false);
-      }
-    }, hadInstant ? 0 : 140);
-
-    return () => {
-      window.clearTimeout(glossTimer);
-      window.clearTimeout(enrichTimer);
-      enrichAbort.abort();
-    };
-  }, [target, language, nativeLanguage, targetLanguage, lookupEnglish]);
-
-  async function lookupTarget() {
-    const value = target.trim();
-    if (value.length < 2) return;
-    translationEdited.current = false;
-    if ((targetLanguage || "en") === "en") { await lookupEnglish(value); return; }
-    const native = nativeLanguage || "tr";
-    const study = targetLanguage || "en";
-    const cached = readClientDict(value, native, study);
-    if (cached && isUsableDictionary(cached)) {
-      const instant = normalizeEnrichedWord(cached, value);
-      setEnriched(instant);
-      if (instant.translation) {
-        setTranslation((prev) => pickBetterGloss(prev, instant.translation, "enrich"));
-      }
-      setLookingUp(false);
-      setExamplesLoading(instant.examples.length === 0);
-    } else {
-      setLookingUp(true);
-      setExamplesLoading(true);
-    }
-    setError("");
-    const translateRequestId = ++translateId.current;
-    const enrichRequestId = ++enrichId.current;
-    const applyGloss = (gloss: string | undefined, source: "translate" | "enrich") => {
-      const text = (gloss || "").trim();
-      if (!text || translateRequestId !== translateId.current) return;
-      setTranslation((prev) => pickBetterGloss(prev, text, source));
-      setLookingUp(false);
-    };
-    try {
-      // Apply gloss as soon as translate lands — don't wait for enrich.
-      const translatePromise = fetch("/api/translate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: value, from: study, to: native }),
-      })
-        .then((response) => response.json())
-        .then((data) => {
-          if (translateRequestId !== translateId.current) return;
-          applyGloss(data.translation, "translate");
-        })
-        .catch(() => undefined);
-
-      const enrichPromise = fetchCardEnrich(
-        { target: value, nativeLanguage: native, targetLanguage: study },
-        { attempts: 2 },
-      ).then((result) => {
-        if (enrichRequestId !== enrichId.current) return;
-        if (!result.ok) return;
-        setEnriched(result.data);
-        writeClientDict(value, native, study, result.data);
-        applyGloss(result.data.translation, "enrich");
-        setError("");
-      });
-
-      await Promise.all([translatePromise, enrichPromise]);
-    } catch {
-      /* silent — no red Groq banners */
-    } finally {
-      if (translateRequestId === translateId.current) setLookingUp(false);
-      if (enrichRequestId === enrichId.current) setExamplesLoading(false);
-    }
-  }
 
   function chooseExample(english: string) {
     setSentence(english);
@@ -527,6 +221,7 @@ export function NewCardForm() {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (lookingUp || saving) return;
     setError("");
     setSaving(true);
     try {
@@ -576,7 +271,7 @@ export function NewCardForm() {
         const response = await fetch("/api/translate", {
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ text: rawExample, from: "en", to: nativeLanguage || "tr" }),
-          signal: AbortSignal.timeout(15000),
+          signal: AbortSignal.timeout(55000),
         });
         const translated = await response.json();
         if (!response.ok || !translated.translation) throw new Error(language === "tr" ? "Cümle çevrilemedi. Lütfen tekrar dene." : "Could not translate the example. Please retry.");
@@ -711,27 +406,26 @@ export function NewCardForm() {
       translation={translation}
       example={sentence}
       onTargetChange={(value) => {
-        translationEdited.current = false;
-        if ((targetLanguage || "en") === "en") {
-          ++enrichId.current; ++translateId.current;
-          setTranslation(""); setEnriched(null); setSentence("");
-          setExamplesLoading(value.trim().length >= 2);
-        }
-        setTarget(value);
+        controller.changeTarget(value);
+        setSentence("");
+        setDuplicateId(null);
+        ++duplicateCheckId.current;
+        setError("");
       }}
-      onTranslationChange={(value) => { translationEdited.current = true; setTranslation(value); }}
+      onTranslationChange={(value) => controller.changeTranslation(value)}
       onExampleChange={setSentence}
-      onLookupTarget={() => void lookupTarget()}
-      onLookupNative={() => void lookupTarget()}
+      onLookupTarget={() => void controller.lookup()}
+      onLookupNative={() => void controller.lookup()}
       lookingUp={lookingUp}
       examplesLoading={examplesLoading}
       exampleChips={chips}
       selectedExample={sentence}
       onChooseExample={chooseExample}
       saving={saving}
-      saveDisabled={(targetLanguage || "en") === "en" && !translation.trim()}
+      saveDisabled={lookingUp || !translation.trim()}
       duplicate={duplicateId ? { onEditOriginal: editOriginal, onResetProgress: () => void resetProgress(), busy: duplicateBusy } : null}
-      error={error}
+      error={error || (translationState.error ? t(language, translationState.error) : "")}
+      translationNotice={translationState.notice ? t(language, translationState.notice) : ""}
       onSubmit={submit}
       imageUrl={target.trim().length >= 2 ? previewImage : null}
       iconKey={enriched?.iconKey || null}

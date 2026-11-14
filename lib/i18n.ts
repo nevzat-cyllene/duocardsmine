@@ -3,6 +3,32 @@ export type UiLanguage = "tr" | "en" | "ku" | "es" | "de" | "fr";
 type Loc = { tr: string; en: string; ku: string; es: string; de: string; fr: string };
 
 const messages = {
+  translateText: { tr: "Çevir", en: "Translate", ku: "Wergerîne", es: "Traducir", de: "Übersetzen", fr: "Traduire" },
+  translateAlternative: { tr: "Alternatif çeviri", en: "Alternative translation", ku: "Wergereke din", es: "Traducción alternativa", de: "Alternative Übersetzung", fr: "Autre traduction" },
+  translationFailed: {
+    tr: "Çeviri tamamlanamadı. Metnin korunuyor; çeviri ikonuna basarak tekrar dene.",
+    en: "Translation could not be completed. Your text is preserved; tap translate to retry.",
+    ku: "Werger temam nebû. Nivîsa te hatiye parastin; ji bo dîsa biceribînî li wergerandinê bitikîne.",
+    es: "No se pudo completar la traducción. Tu texto se conserva; pulsa traducir para reintentar.",
+    de: "Die Übersetzung ist fehlgeschlagen. Dein Text bleibt erhalten; tippe zum Wiederholen auf Übersetzen.",
+    fr: "La traduction a échoué. Ton texte est conservé ; appuie sur traduire pour réessayer.",
+  },
+  translationTooLong: {
+    tr: "Bir kartta en fazla 2000 karakter çevirebilirsin. Metni birkaç karta böl.",
+    en: "Translate up to 2000 characters per card. Split this text into several cards.",
+    ku: "Di her kartê de herî zêde 2000 tîpan wergerîne. Nivîsê li çend kartan parve bike.",
+    es: "Puedes traducir hasta 2000 caracteres por tarjeta. Divide el texto en varias tarjetas.",
+    de: "Übersetze bis zu 2000 Zeichen pro Karte. Teile den Text auf mehrere Karten auf.",
+    fr: "Traduis jusqu’à 2000 caractères par carte. Répartis le texte sur plusieurs cartes.",
+  },
+  translationNoAlternative: {
+    tr: "Aynı anlamı koruyan farklı bir çeviri bulunamadı. Mevcut çeviri korundu.",
+    en: "No different translation with the same meaning was found. Your translation is unchanged.",
+    ku: "Wergereke din bi heman wateyê nehat dîtin. Wergera heyî hate parastin.",
+    es: "No se encontró otra traducción con el mismo significado. Se conserva la actual.",
+    de: "Keine andere Übersetzung mit derselben Bedeutung gefunden. Die aktuelle bleibt erhalten.",
+    fr: "Aucune autre traduction de même sens trouvée. La traduction actuelle est conservée.",
+  },
   startLearning: {
     tr: "ÖĞRENMEYE BAŞLA",
     en: "START LEARNING",
