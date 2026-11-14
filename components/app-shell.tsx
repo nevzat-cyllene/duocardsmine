@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useRef } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Gamepad2, Library, MessageSquare, UserRound } from "lucide-react";
@@ -57,14 +57,35 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const { language } = useLanguage();
-  const isHome = pathname === "/";
-  const onLearn = pathname.startsWith("/learn");
-  const onMainTab = isMainTabPath(pathname);
+  // Learn's back button and the system back key update this before the
+  // App Router finishes its round trip, so the deck hides immediately.
+  const [pendingPath, setPendingPath] = useState<string | null>(null);
+  useEffect(() => {
+    function showHome() {
+      setPendingPath("/");
+    }
+    function onPop() {
+      setPendingPath(window.location.pathname);
+    }
+    window.addEventListener("wordnest-show-home", showHome);
+    window.addEventListener("popstate", onPop);
+    return () => {
+      window.removeEventListener("wordnest-show-home", showHome);
+      window.removeEventListener("popstate", onPop);
+    };
+  }, []);
+  useEffect(() => {
+    setPendingPath(null);
+  }, [pathname]);
+  const route = pendingPath ?? pathname;
+  const isHome = route === "/";
+  const onLearn = route.startsWith("/learn");
+  const onMainTab = isMainTabPath(route);
   const hideNav =
     onLearn ||
-    pathname.startsWith("/practice/") ||
-    pathname.startsWith("/games/") ||
-    pathname.startsWith("/cards/");
+    route.startsWith("/practice/") ||
+    route.startsWith("/games/") ||
+    route.startsWith("/cards/");
 
   const labels = {
     learning: t(language, "learning"),

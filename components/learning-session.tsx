@@ -52,6 +52,7 @@ import {
   stopSpeech,
   unlockSpeech,
 } from "@/lib/speech";
+import { beginSwipe, endSwipe, moveSwipe, type SwipeGesture } from "@/lib/swipe-gesture";
 import {
   type CardFilter,
   type LearnOptions,
@@ -194,11 +195,22 @@ export function LearningSession({
   const { flash } = useSaveToast();
   const router = useRouter();
   const reviewsDirtyRef = useRef(false);
+  const leavingRef = useRef(false);
+  const gestureRef = useRef<SwipeGesture | null>(null);
 
   function goHome() {
+    if (leavingRef.current) return;
+    leavingRef.current = true;
     stopSpeech();
-    // Instant — HomeEntry stays mounted in AppShell.
-    router.push("/");
+    // Home is already mounted. Show it before the App Router round trip finishes.
+    window.dispatchEvent(new Event("wordnest-show-home"));
+    router.replace("/");
+  }
+
+  function leaveDeck(event: { preventDefault(): void; stopPropagation(): void }) {
+    event.preventDefault();
+    event.stopPropagation();
+    goHome();
   }
   const [options, setOptions] = useState<LearnOptions>(defaultSafeOptions);
   const [allCards, setAllCards] = useState(initialCards);
@@ -270,13 +282,6 @@ export function LearningSession({
     score: number;
     typed: string;
   } | null>(null);
-  const dragRef = useRef({
-    x: 0,
-    startX: 0,
-    startT: 0,
-    lastT: 0,
-    samples: [] as Array<{ t: number; x: number }>,
-  });
   const fetchedDict = useRef(new Set<string>());
   const enrichInflight = useRef(new Set<string>());
   const spokenFor = useRef<string | null>(null);
@@ -972,20 +977,6 @@ export function LearningSession({
     }
   }
 
-  function recentVelocity() {
-    const samples = dragRef.current.samples;
-    if (samples.length < 2) return 0;
-    const latest = samples[samples.length - 1];
-    const windowMs = 80;
-    let earliest = samples[0];
-    for (let i = samples.length - 2; i >= 0; i -= 1) {
-      if (latest.t - samples[i].t > windowMs) break;
-      earliest = samples[i];
-    }
-    const dt = Math.max(16, latest.t - earliest.t);
-    return (latest.x - earliest.x) / dt;
-  }
-
   function pointerDown(event: PointerEvent<HTMLDivElement>) {
     unlockSpeech();
     if (exiting || reviewLock.current || holdingAnswerRef.current) return;
@@ -993,38 +984,44 @@ export function LearningSession({
     const target = event.target as HTMLElement | null;
     if (target?.closest("button, a, input, textarea, select, .speak-btn"))
       return;
-    event.currentTarget.setPointerCapture(event.pointerId);
-    const now = performance.now();
-    dragRef.current = {
-      x: 0,
-      startX: event.clientX,
-      startT: now,
-      lastT: now,
-      samples: [{ t: now, x: 0 }],
-    };
+    // The finger can lift before React re-renders. The gesture ref is the source of truth.
+    gestureRef.current = beginSwipe(event.clientX, performance.now());
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      /* The pointer already ended. */
+    }
     setDragging(true);
   }
 
   function pointerMove(event: PointerEvent<HTMLDivElement>) {
-    if (!dragging || exiting) return;
-    const x = event.clientX - dragRef.current.startX;
-    const now = performance.now();
-    dragRef.current.x = x;
-    dragRef.current.lastT = now;
-    dragRef.current.samples.push({ t: now, x });
-    if (dragRef.current.samples.length > 12) dragRef.current.samples.shift();
+    const gesture = gestureRef.current;
+    if (!gesture || exiting) return;
+    const x = moveSwipe(gesture, event.clientX, performance.now());
+    if (x == null) return;
     setDragX(x);
   }
 
-  function pointerUp() {
-    if (!dragging) return;
+  function pointerUp(event: PointerEvent<HTMLDivElement>) {
+    const gesture = gestureRef.current;
+    if (!gesture) return;
+    gestureRef.current = null;
+    const node = event.currentTarget;
+    if (node.hasPointerCapture?.(event.pointerId)) {
+      try {
+        node.releasePointerCapture(event.pointerId);
+      } catch {
+        /* Capture was already released. */
+      }
+    }
     setDragging(false);
-    const dx = dragRef.current.x;
-    const velocity = recentVelocity();
-    const flick = Math.abs(velocity) > 0.32 && Math.abs(dx) > 16;
-    if (dx > 55 || (flick && velocity > 0)) { suppressFlipUntil.current = performance.now() + 350; void review("correct"); }
-    else if (dx < -55 || (flick && velocity < 0)) { suppressFlipUntil.current = performance.now() + 350; void review("again"); }
-    else setDragX(0);
+    const result = endSwipe(gesture);
+    if (!result) {
+      setDragX(0);
+      return;
+    }
+    suppressFlipUntil.current = performance.now() + 350;
+    void review(result);
   }
 
   if (!card) {
@@ -1041,8 +1038,9 @@ export function LearningSession({
             <button
               type="button"
               aria-label={t(language, "back")}
+              onPointerDown={leaveDeck}
               onClick={goHome}
-              className="flex h-10 w-10 items-center justify-start text-[#333] transition active:scale-90"
+              className="relative z-30 flex h-10 w-10 items-center justify-start text-[#333] transition active:scale-90"
             >
               <ChevronLeft size={30} strokeWidth={1.6} />
             </button>
@@ -1118,7 +1116,7 @@ export function LearningSession({
               {t(language, "options")}
             </button>
           ) : null}
-          <button type="button" onClick={goHome} className="duo-btn !mt-0 w-40">
+          <button type="button" onPointerDown={leaveDeck} onClick={goHome} className="duo-btn !mt-0 w-40">
             {t(language, "home")}
           </button>
         </div>
@@ -1135,10 +1133,11 @@ export function LearningSession({
 
   return (
     <div className="mx-auto flex h-[calc(100dvh-1.5rem)] max-h-[calc(100dvh-1.5rem)] w-full max-w-[420px] flex-col overflow-hidden bg-[#F5F7FA] px-3 sm:px-4">
-      <header className="flex items-center justify-between px-1 pb-1 pt-2">
+      <header className="relative z-30 flex items-center justify-between px-1 pb-1 pt-2">
         <button
           type="button"
           aria-label={t(language, "back")}
+          onPointerDown={leaveDeck}
           onClick={goHome}
           className="flex h-10 w-10 items-center justify-start text-[#333] transition active:scale-90"
         >
@@ -1164,6 +1163,7 @@ export function LearningSession({
           onPointerMove={pointerMove}
           onPointerUp={pointerUp}
           onPointerCancel={pointerUp}
+          onLostPointerCapture={pointerUp}
           onClick={(event) => {
             if (performance.now() < suppressFlipUntil.current || reviewLock.current) return;
             if (
