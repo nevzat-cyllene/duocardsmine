@@ -49,6 +49,7 @@ type CardEditorLayoutProps = {
   saveDisabled?: boolean;
   duplicate?: DuplicateActions | null;
   error?: string;
+  translationNotice?: string;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   imageUrl?: string | null;
   iconKey?: string | null;
@@ -88,6 +89,7 @@ export function CardEditorLayout({
   saveDisabled,
   duplicate,
   error,
+  translationNotice,
   onSubmit,
   imageUrl,
   iconKey = null,
@@ -110,7 +112,8 @@ export function CardEditorLayout({
   const { language, nativeLanguage, targetLanguage } = useLanguage();
   const wordPlaceholder = targetPlaceholder || t(language, "targetWordPlaceholder");
   const [pane, setPane] = useState<DefinitionPane>("native");
-  const targetRef = useRef<HTMLInputElement>(null);
+  const targetRef = useRef<HTMLTextAreaElement>(null);
+  const translationRef = useRef<HTMLTextAreaElement>(null);
   const exampleRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
@@ -118,13 +121,19 @@ export function CardEditorLayout({
     if (stored === "native" || stored === "study") setPane(stored);
   }, []);
 
-  // Auto-grow the example field with its content (single line when empty, like DuoCards)
+  // Keep every clause visible, including pasted multi-line sentences and translations.
   useEffect(() => {
-    const el = exampleRef.current;
-    if (!el) return;
-    el.style.height = "0px";
-    el.style.height = `${Math.max(28, el.scrollHeight)}px`;
-  }, [example]);
+    const elements = [targetRef.current, translationRef.current, exampleRef.current].filter((el): el is HTMLTextAreaElement => Boolean(el));
+    const resize = () => {
+      for (const el of elements) {
+        el.style.height = "0px";
+        el.style.height = `${Math.max(32, el.scrollHeight)}px`;
+      }
+    };
+    resize();
+    window.addEventListener("resize", resize);
+    return () => window.removeEventListener("resize", resize);
+  }, [target, translation, example]);
 
   function choosePane(next: DefinitionPane) {
     setPane(next);
@@ -174,6 +183,7 @@ export function CardEditorLayout({
     void prefetchSpeechQueue(lines, { lang: studySpeechLang });
   }, [examplePrefetchKey, studySpeechLang]);
   const disabled = Boolean(saving || !target.trim() || saveDisabled || duplicate);
+  const translateLabel = lookingUp ? t(language, "translating") : translation.trim() ? t(language, "translateAlternative") : t(language, "translateText");
 
   return (
     <form onSubmit={onSubmit} className="mx-auto max-w-[420px] space-y-2.5 px-3 pb-10 font-[Roboto,system-ui,sans-serif]">
@@ -209,20 +219,23 @@ export function CardEditorLayout({
         <label className="block">
           <span className="text-[12px] font-normal text-[#00AEEF]">{targetLabel}</span>
           <div className="mt-0.5 flex items-center gap-2">
-            <input
+            <textarea
               ref={targetRef}
               required
               autoFocus
+              rows={1}
+              disabled={saving}
               value={target}
               onChange={(event) => onTargetChange(event.target.value)}
               placeholder={wordPlaceholder}
-              className="min-w-0 flex-1 bg-transparent py-1 text-[18px] font-normal leading-6 text-[#212121] outline-none placeholder:text-[#B0B8C1]"
+              className="min-w-0 flex-1 resize-none overflow-hidden bg-transparent py-1 text-[18px] font-normal leading-6 text-[#212121] outline-none placeholder:text-[#B0B8C1]"
             />
             <button
               type="button"
-              aria-label={lookingUp ? "Searching…" : "Lookup word"}
+              aria-label={translateLabel}
+              title={translateLabel}
               aria-busy={lookingUp || undefined}
-              disabled={!target.trim()}
+              disabled={!target.trim() || lookingUp || saving}
               onClick={() => onLookupTarget?.()}
               className="relative flex h-8 w-8 shrink-0 items-center justify-center text-[#00AEEF] transition active:scale-90 disabled:opacity-40"
             >
@@ -259,16 +272,20 @@ export function CardEditorLayout({
         <label className="block">
           <span className="text-[12px] font-normal text-[#9AA3AD]">{nativeLabel}</span>
           <div className="mt-0.5 flex items-center gap-2">
-            <input
+            <textarea
+              ref={translationRef}
+              rows={1}
+              disabled={saving}
               value={translation}
               onChange={(event) => onTranslationChange(event.target.value)}
-              className="min-w-0 flex-1 bg-transparent py-1 text-[18px] font-normal leading-6 text-[#212121] outline-none"
+              className="min-w-0 flex-1 resize-none overflow-hidden bg-transparent py-1 text-[18px] font-normal leading-6 text-[#212121] outline-none"
             />
             <button
               type="button"
-              aria-label={lookingUp ? "Searching…" : "Lookup translation"}
+              aria-label={translateLabel}
+              title={translateLabel}
               aria-busy={lookingUp || undefined}
-              disabled={!target.trim()}
+              disabled={!target.trim() || lookingUp || saving}
               onClick={() => (onLookupNative || onLookupTarget)?.()}
               className="relative flex h-8 w-8 shrink-0 items-center justify-center text-[#C5CDD5] transition active:scale-90 disabled:opacity-60"
             >
@@ -287,10 +304,13 @@ export function CardEditorLayout({
         ) : null}
       </div>
 
+      {translationNotice && <p role="status" className="px-1 text-[13px] text-[#64748B]">{translationNotice}</p>}
+
       <div className="relative mt-2 rounded-[6px] bg-white px-4 py-3 shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
         <textarea
           ref={exampleRef}
           value={example}
+          disabled={saving}
           onChange={(event) => onExampleChange(event.target.value)}
           onFocus={() => onExampleFocus?.()}
           placeholder={examplePlaceholder}

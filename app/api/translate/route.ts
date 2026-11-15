@@ -1,71 +1,40 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { resolvePlan } from "@/lib/premium";
-import { lookupTranslation } from "@/lib/translate-lookup";
+import { APP_LANGUAGE_LABELS } from "@/lib/language-labels";
+import { translateText } from "@/lib/ai/translation";
+import { MAX_TRANSLATION_LENGTH } from "@/lib/translation-contract";
 
 export const runtime = "nodejs";
+export const maxDuration = 60;
+
+function json(body: object, status = 200) {
+  return NextResponse.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
+}
 
 export async function POST(request: Request) {
+  let body;
+  try { body = await request.json(); } catch { return json({ code: "INVALID_REQUEST" }, 400); }
+  if (!body || typeof body !== "object" || typeof body.text !== "string") return json({ code: "INVALID_REQUEST" }, 400);
+  const text = body.text.trim();
+  if (text.length > MAX_TRANSLATION_LENGTH) return json({ code: "TEXT_TOO_LONG", maxLength: MAX_TRANSLATION_LENGTH }, 400);
+  const from = body.from ?? "en";
+  const to = body.to ?? "tr";
+  if (typeof from !== "string" || typeof to !== "string"
+    || !Object.hasOwn(APP_LANGUAGE_LABELS, from) || !Object.hasOwn(APP_LANGUAGE_LABELS, to)) {
+    return json({ code: "INVALID_LANGUAGE" }, 400);
+  }
   try {
-    const body = (await request.json()) as { text?: string; from?: string; to?: string };
-    const text = (body.text || "").trim();
-    if (text.length > 400) return NextResponse.json({ error: "Please translate at most 400 characters at a time." }, { status: 400 });
-    if (text.length < 1) return NextResponse.json({ translation: "" });
-
-    const from = body.from || "en";
-    const to = body.to || "tr";
-
     const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    const email = user?.email || null;
-
-    let plan: "FREE" | "PREMIUM" = "FREE";
-    if (user) {
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("plan")
-        .eq("id", user.id)
-        .maybeSingle();
-      plan = resolvePlan(email, profile?.plan);
-
-      // Keep lifetime premium persisted in DB.
-      if (plan === "PREMIUM" && profile?.plan !== "PREMIUM") {
-        void supabase
-          .from("profiles")
-          .update({ plan: "PREMIUM", updated_at: new Date().toISOString() })
-          .eq("id", user.id);
-      }
-    }
-
-    // Gloss is cheap — always allow Groq when MyMemory misses so the new-card
-    // field fills as soon as the user types (not only after tapping the icon).
-    const lookup = await lookupTranslation(text, from, to, {
-      email,
-      allowGroq: true,
-    });
-    if (lookup.translation) {
-      return NextResponse.json({ translation: lookup.translation, via: lookup.via });
-    }
-
-    if (lookup.code === "QUOTA") {
-      return NextResponse.json(
-        {
-          translation: "",
-          code: "QUOTA",
-          error:
-            plan === "PREMIUM"
-              ? "Çeviri servisi geçici olarak yoğun. Biraz sonra tekrar dene."
-              : "Günlük ücretsiz çeviri kotası doldu. Sınırsız çeviri için Pro moda geç.",
-        },
-        { status: 429 },
-      );
-    }
-
-    return NextResponse.json({ translation: "" });
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return json({ code: "UNAUTHORIZED" }, 401);
+    if (!text) return json({ translation: "", target: "", inputLanguage: from, alternativeAvailable: false });
+    const previousTranslations = Array.isArray(body.previousTranslations)
+      ? body.previousTranslations.filter((value: unknown): value is string => typeof value === "string" && value.length <= MAX_TRANSLATION_LENGTH * 4).slice(-8)
+      : [];
+    const result = await translateText({ text, from, to, card: body.card === true, alternative: body.alternative === true, previousTranslations });
+    return json({ ...result, via: "groq" });
   } catch (error) {
-    console.error("translate error", error);
-    return NextResponse.json({ translation: "" }, { status: 500 });
+    console.error("translate error", error instanceof Error ? error.message : "Unknown error");
+    return json({ code: "TRANSLATION_UNAVAILABLE", error: "Translation could not be completed. Please retry." }, 503);
   }
 }
