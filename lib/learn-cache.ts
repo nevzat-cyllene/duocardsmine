@@ -57,7 +57,39 @@ export function readLearnCache(studyLanguage?: string | null): LearnQueuePayload
   }
 }
 
-export function writeLearnCache(payload: LearnQueuePayload) {
+function peekLearnCache(): LearnQueuePayload | null {
+  if (memory?.queue) return memory;
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.sessionStorage.getItem(KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as LearnQueuePayload;
+    if (!parsed || !Array.isArray(parsed.queue)) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function writeLearnCache(payload: LearnQueuePayload, options?: { force?: boolean }) {
+  const current = options?.force ? null : peekLearnCache();
+  // A deck the learner already left must survive a late home/queue prefetch.
+  if (current?.resume && current.queue.length > 0 && !payload.resume) {
+    const kept: LearnQueuePayload = {
+      ...current,
+      streakStats: payload.streakStats || current.streakStats,
+      userId: payload.userId || current.userId,
+      resume: true,
+    };
+    memory = kept;
+    if (typeof window === "undefined") return;
+    try {
+      window.sessionStorage.setItem(KEY, JSON.stringify(kept));
+    } catch {
+      /* quota — memory cache still works */
+    }
+    return;
+  }
   memory = sanitizePayload(payload);
   if (typeof window === "undefined") return;
   try {
@@ -70,7 +102,7 @@ export function writeLearnCache(payload: LearnQueuePayload) {
 export function updateLearnCacheQueue(queue: LearnCard[]) {
   const current = memory || readLearnCache();
   if (!current) return;
-  writeLearnCache({ ...current, queue: sanitizeQueue(queue) });
+  writeLearnCache({ ...current, queue: sanitizeQueue(queue), resume: true });
 }
 
 /** Merge edited fields into a cached queue card (learn keep-alive must see saves). */

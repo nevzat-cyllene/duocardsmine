@@ -68,7 +68,7 @@ import {
 import { DAILY_FIRE_GOAL, type StreakStats } from "@/lib/streak";
 import { enrichFromLearnCard, readClientDict, writeClientDict } from "@/lib/card-dictionary";
 import { fetchCardEnrich } from "@/lib/card-enrich-client";
-import { clearLearnCache, updateLearnCacheQueue } from "@/lib/learn-cache";
+import { updateLearnCacheQueue } from "@/lib/learn-cache";
 import {
   applyAgainOrderTail,
   forgetAgainCard,
@@ -202,9 +202,9 @@ export function LearningSession({
     if (leavingRef.current) return;
     leavingRef.current = true;
     stopSpeech();
-    // Home is already mounted. Show it before the App Router round trip finishes.
+    updateLearnCacheQueue(allCardsRef.current);
+    // Home is already mounted. The shell leaves the deck without walking older cards.
     window.dispatchEvent(new Event("wordnest-show-home"));
-    router.replace("/");
   }
 
   function leaveDeck(event: { preventDefault(): void; stopPropagation(): void }) {
@@ -253,6 +253,12 @@ export function LearningSession({
   useEffect(() => {
     if (!shellActive && infoOpen) setInfoOpen(false);
   }, [shellActive, infoOpen]);
+
+  // The deck stays mounted under the home tab. Arm the back button again
+  // the next time this screen is showing.
+  useEffect(() => {
+    if (shellActive) leavingRef.current = false;
+  }, [shellActive]);
 
   // Warm add-word route while studying so the + button paints instantly.
   useEffect(() => {
@@ -366,7 +372,7 @@ export function LearningSession({
         const study = (targetLanguage || "en").toLowerCase();
         const response = await fetch(
           `/api/learn/queue?lang=${encodeURIComponent(study)}`,
-          { cache: "no-store" },
+          { cache: "no-store", signal: AbortSignal.timeout(12000) },
         );
         if (!response.ok) throw new Error("queue");
         const fresh = (await response.json()) as {
@@ -522,25 +528,34 @@ export function LearningSession({
     setStreakDays(initialStreak.streakDays);
   }, [initialStreak]);
 
-  // After studying, drop stale learn/practice caches and force home metrics to refetch.
+  // Remember the open deck when the app is backgrounded. Do not wipe it —
+  // a reload would otherwise sit on the white card and lose this place.
   useEffect(() => {
-    function invalidateHomeMetrics() {
+    function rememberPlace() {
+      updateLearnCacheQueue(allCardsRef.current);
+      gestureRef.current = null;
+      reviewLock.current = false;
+      setDragging(false);
+      setRefilling(false);
       if (!reviewsDirtyRef.current) return;
       reviewsDirtyRef.current = false;
-      clearLearnCache();
       clearPracticeCache();
-      // Keep home cache warm so LEARNING tab stays instant after studying.
     }
     function onVisibility() {
-      if (document.visibilityState === "hidden") invalidateHomeMetrics();
+      if (document.visibilityState === "hidden") rememberPlace();
+      else {
+        gestureRef.current = null;
+        reviewLock.current = false;
+        setDragging(false);
+        setRefilling(false);
+      }
     }
-    window.addEventListener("pagehide", invalidateHomeMetrics);
+    window.addEventListener("pagehide", rememberPlace);
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
-      window.removeEventListener("pagehide", invalidateHomeMetrics);
+      window.removeEventListener("pagehide", rememberPlace);
       document.removeEventListener("visibilitychange", onVisibility);
       stopSpeech();
-      invalidateHomeMetrics();
     };
   }, [router]);
 

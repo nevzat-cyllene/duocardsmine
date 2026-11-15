@@ -27,4 +27,6 @@ export type LearnQueuePayload = {
   fetchedAt: number;
   /** Active study language this queue was built for (ku/tr/en/…). */
   studyLanguage?: string;
+  /** This queue is the deck the learner left. A later fetch must not replace it. */
+  resume?: boolean;
 };

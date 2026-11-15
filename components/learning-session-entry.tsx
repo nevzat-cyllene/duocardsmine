@@ -11,6 +11,7 @@ import { DAILY_FIRE_GOAL } from "@/lib/streak";
 import type { LearnCard, LearnQueuePayload } from "@/lib/learn-types";
 import { stopSpeech } from "@/lib/speech";
 import { reconcileLearnCards } from "@/lib/learn-reconcile";
+import { shouldPreserveLearnQueue } from "@/lib/learn-nav";
 
 const emptyStreak = { streakDays: 0, todayFires: 0, dailyGoal: DAILY_FIRE_GOAL, todayGoalMet: false };
 
@@ -74,8 +75,14 @@ export function LearningSessionEntry({ shellActive = true }: { shellActive?: boo
   const [retry, setRetry] = useState(0);
   const interacted = useRef(false);
   const focusRef = useRef<LearnCard | null>(null);
+  const seededKey = useRef<string | null>(null);
 
   useLayoutEffect(() => {
+    // Hiding the panel must not rebuild the deck. Coming back continues the same cards.
+    if (!shellActive) return;
+    const key = `${study}:${focusId || ""}`;
+    if (seededKey.current === key) return;
+    seededKey.current = key;
     interacted.current = false;
     const focused = focusId ? takeFocusCard(focusId) : null;
     focusRef.current = focused;
@@ -83,9 +90,11 @@ export function LearningSessionEntry({ shellActive = true }: { shellActive?: boo
 
     const stored = readLearnCacheSync(study) || readLearnCache(study);
     if (stored) {
+      const queue = reconcileLearnCards(withFocus(stored.queue, focusId, focused), study, stored.userId, Date.now(), focusId);
+      if (shouldPreserveLearnQueue(stored.resume, queue.length)) interacted.current = true;
       setPayload({
         ...stored,
-        queue: reconcileLearnCards(withFocus(stored.queue, focusId, focused), study, stored.userId, Date.now(), focusId),
+        queue,
       });
       setSettled(true);
     } else if (focused) {
@@ -106,14 +115,18 @@ export function LearningSessionEntry({ shellActive = true }: { shellActive?: boo
       try {
         const response = await fetch(
           `/api/learn/queue?lang=${encodeURIComponent(study)}`,
-          { cache: "no-store" },
+          { cache: "no-store", signal: AbortSignal.timeout(12000) },
         );
         if (!response.ok) throw new Error("queue");
         const fresh = (await response.json()) as LearnQueuePayload;
         if (cancelled) return;
         const queued = reconcileLearnCards(withFocus(fresh.queue, focusId, focused), study, fresh.userId, Date.now(), focusId);
-        writeLearnCache({ ...fresh, queue: queued, studyLanguage: study });
-        if (!interacted.current) setPayload({ ...fresh, queue: queued, studyLanguage: study });
+        if (interacted.current) {
+          setPayload((current) => current ? { ...current, streakStats: fresh.streakStats, userId: fresh.userId || current.userId } : current);
+        } else {
+          writeLearnCache({ ...fresh, queue: queued, studyLanguage: study });
+          setPayload({ ...fresh, queue: queued, studyLanguage: study });
+        }
       } catch {
         if (!cancelled) setFailed(true);
       } finally {

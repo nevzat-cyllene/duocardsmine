@@ -16,6 +16,7 @@ import { useLanguage } from "@/components/language-provider";
 import { readHomeCache, writeHomeCache } from "@/lib/home-cache";
 import type { HomePayload } from "@/lib/home-types";
 import { isMainTabPath } from "@/lib/main-tab-routes";
+import { backShouldLeaveDeck, deckExitStep, isLearnPath } from "@/lib/learn-nav";
 import { writeLearnCache } from "@/lib/learn-cache";
 import { writePracticeCache } from "@/lib/practice-cache";
 import { warmProfileCache } from "@/lib/profile-cache";
@@ -60,21 +61,124 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // Learn's back button and the system back key update this before the
   // App Router finishes its round trip, so the deck hides immediately.
   const [pendingPath, setPendingPath] = useState<string | null>(null);
+  const routerRef = useRef(router);
+  routerRef.current = router;
+  const lastPathRef = useRef(pathname);
+  const drainingRef = useRef(false);
   useEffect(() => {
-    function showHome() {
+    lastPathRef.current = pathname;
+  }, [pathname]);
+  useEffect(() => {
+    let steps = 0;
+    let draining = false;
+    let ensureHome = false;
+    let timer = 0;
+    let awaitingPop = false;
+
+    function showHomeNow() {
       setPendingPath("/");
+      stopSpeech();
     }
+
+    function stopTimer() {
+      window.clearTimeout(timer);
+      timer = 0;
+    }
+
+    function collapsed() {
+      draining = false;
+      drainingRef.current = false;
+      awaitingPop = false;
+      steps = 0;
+      stopTimer();
+    }
+
+    function finishDrain() {
+      const path = window.location.pathname || "/";
+      const goHome = ensureHome && path !== "/" && !isLearnPath(path);
+      collapsed();
+      if (goHome) {
+        routerRef.current.push("/");
+        return;
+      }
+      setPendingPath(isLearnPath(path) ? "/" : path);
+    }
+
+    function giveUpAndShowHome() {
+      collapsed();
+      window.history.replaceState(window.history.state, "", "/");
+      routerRef.current.replace("/");
+    }
+
+    // Pop one studied-card URL. history.back() is deferred so it is never
+    // called inside the browser's popstate dispatch (those calls get dropped).
+    function step() {
+      if (!draining) return;
+      const action = deckExitStep(window.location.pathname, ensureHome);
+      if (action === "stay" || action === "home") {
+        finishDrain();
+        return;
+      }
+      if (steps >= 12) {
+        giveUpAndShowHome();
+        return;
+      }
+      steps += 1;
+      const href = window.location.href;
+      awaitingPop = true;
+      stopTimer();
+      timer = window.setTimeout(() => {
+        if (!draining || !awaitingPop) return;
+        if (window.location.href === href) giveUpAndShowHome();
+        else step();
+      }, 400);
+      window.history.back();
+    }
+
+    function beginDrain(home: boolean) {
+      showHomeNow();
+      ensureHome = home || ensureHome;
+      if (draining) return;
+      draining = true;
+      drainingRef.current = true;
+      window.setTimeout(step, 0);
+    }
+
     function onPop() {
-      setPendingPath(window.location.pathname);
+      const next = window.location.pathname;
+      const previous = lastPathRef.current;
+      lastPathRef.current = next;
+      if (draining) {
+        if (!awaitingPop) return;
+        awaitingPop = false;
+        stopTimer();
+        window.setTimeout(step, 0);
+        return;
+      }
+      // One card URL under another is still the deck. Leave for home.
+      if (backShouldLeaveDeck(previous, next)) {
+        beginDrain(true);
+        return;
+      }
+      setPendingPath(next || "/");
     }
-    window.addEventListener("wordnest-show-home", showHome);
+
+    function onShowHome() {
+      beginDrain(true);
+    }
+
+    window.addEventListener("wordnest-show-home", onShowHome);
     window.addEventListener("popstate", onPop);
     return () => {
-      window.removeEventListener("wordnest-show-home", showHome);
+      stopTimer();
+      window.removeEventListener("wordnest-show-home", onShowHome);
       window.removeEventListener("popstate", onPop);
     };
   }, []);
   useEffect(() => {
+    // A drain hides the deck immediately. Clearing that hide on the first
+    // pathname tick would flash the previous card.
+    if (drainingRef.current) return;
     setPendingPath(null);
   }, [pathname]);
   const route = pendingPath ?? pathname;
@@ -127,19 +231,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className={`min-h-screen bg-[#F5F7FA] ${hideNav ? "pb-4" : "pb-24"}`}>
-      <TabShellPanel active={pathname === "/"}>
-        <HomeEntry active={pathname === "/"} />
+      <TabShellPanel active={route === "/"}>
+        <HomeEntry active={route === "/"} />
       </TabShellPanel>
-      <TabShellPanel active={pathname === "/practice"}>
+      <TabShellPanel active={route === "/practice"}>
         <PracticeTab />
       </TabShellPanel>
-      <TabShellPanel active={pathname === "/games"}>
+      <TabShellPanel active={route === "/games"}>
         <GamesTab />
       </TabShellPanel>
-      <TabShellPanel active={pathname === "/library"}>
+      <TabShellPanel active={route === "/library"}>
         <LibraryHub />
       </TabShellPanel>
-      <TabShellPanel active={pathname === "/profile"}>
+      <TabShellPanel active={route === "/profile"}>
         <ProfileView />
       </TabShellPanel>
 
@@ -162,7 +266,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <nav className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-white px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1.5">
           <div className="mx-auto flex max-w-lg items-center justify-between">
             {items.map((item) => {
-              const active = item.href === "/" ? isHome : pathname.startsWith(item.href);
+              const active = item.href === "/" ? isHome : route.startsWith(item.href);
               const label = labels[item.key];
               return (
                 <Link

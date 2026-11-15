@@ -10,6 +10,7 @@ import { useLanguage } from "@/components/language-provider";
 import { useSaveToast } from "@/components/save-toast";
 import { writeFocusCard } from "@/lib/focus-card";
 import { clearLearnCache } from "@/lib/learn-cache";
+import { learnCardNavigation } from "@/lib/learn-nav";
 import type { LearnCard } from "@/lib/learn-types";
 import { removePracticeCacheCard } from "@/lib/practice-cache";
 import {
@@ -200,7 +201,9 @@ export function MyCardsPanel({ initialCards, onCardsChange }: { initialCards: Ca
   function openCard(card: Card) {
     setMenu(null);
     warmCard(card);
-    router.push(`/learn?card=${encodeURIComponent(card.id)}`);
+    const href = `/learn?card=${encodeURIComponent(card.id)}`;
+    if (learnCardNavigation(window.location.pathname) === "replace") router.replace(href);
+    else router.push(href);
   }
 
   async function reset(id: string) {

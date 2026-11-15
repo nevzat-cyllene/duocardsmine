@@ -461,7 +461,7 @@ export function NewCardForm() {
       },
       fetchedAt: Date.now(),
       studyLanguage,
-    });
+    }, { force: true });
     const dashCard = {
       id: card.id,
       target: card.target,
