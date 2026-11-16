@@ -38,11 +38,15 @@ export async function translateText(request: TranslationRequest, signal?: AbortS
   const previous = (request.previousTranslations || []).slice(-8);
   const deadline = AbortSignal.timeout(45000);
   const requestSignal = signal ? AbortSignal.any([signal, deadline]) : deadline;
+  // Sentences use the learner-dictionary example translator. Single words stay on the dedicated model.
+  const phrase = text.split(/\s+/u).filter(Boolean).length >= 2;
   const system = [
     to === "tr"
       ? `Verilen ${sourceName} metnin doğal ve eksiksiz Türkçe karşılığını yaz.`
       : `Translate the user's ${sourceName} text into natural, complete ${nativeName}.`,
-    "Translate every sentence and ordinary word, including technical terms. Preserve meaning, tense/aspect, person, negation and all details. Use idiomatic grammar, correct verb inflections and case endings. An action continuing now must not become a finished past action. Translate idioms by their meaning in context.",
+    phrase
+      ? "For a complete sentence, write an accurate translation the same way a learner-dictionary example line is translated. Preserve the entire meaning, tense, person, negation, names and tone. An action continuing now must not become a finished past action. Never reduce the sentence to a dictionary gloss. Do not translate word for word."
+      : "Translate every sentence and ordinary word, including technical terms. Preserve meaning, tense/aspect, person, negation and all details. Use idiomatic grammar, correct verb inflections and case endings. An action continuing now must not become a finished past action. Translate idioms by their meaning in context.",
     "Leave only proper names, brands, URLs, code and established target-language loanwords unchanged. Do not leave ordinary source-language words in the translation when a natural equivalent exists. For Turkish, feedback means geri bildirim, deadline means son tarih, and spreadsheet means elektronik tablo. Use established place names such as Londra for London.",
     card && from !== to
       ? `Default inputLanguage is '${from}'. Only when the input is clearly ${nativeName}, translate it into ${sourceName} instead and set inputLanguage to '${to}'. For ambiguous or mixed input, use the default direction. The translation field ALWAYS contains the translated result, never a copy of the input.`
@@ -59,7 +63,15 @@ export async function translateText(request: TranslationRequest, signal?: AbortS
   // Sending a good sentence through another rewriting pass can change its meaning and tense.
   let correction = "";
   for (let attempt = 0; attempt < 2; attempt += 1) {
-    const result = await groqJson<ModelTranslation>(correction ? `${system}\n${correction}\n${reviewFields}` : system, text, {
+    const result = await groqJson<ModelTranslation>(correction ? `${system}\n${correction}\n${reviewFields}` : system, text, phrase ? {
+      model: process.env.GROQ_CHAT_MODEL || "openai/gpt-oss-20b",
+      temperature: alternative ? 0.35 : 0.25,
+      finalContentOnly: true,
+      signal: requestSignal,
+      timeoutMs: 20000,
+      maxAttempts: 1,
+      maxCompletionTokens: 4096,
+    } : {
       model: process.env.GROQ_TRANSLATION_MODEL || "openai/gpt-oss-120b",
       temperature: alternative ? 0.15 : 0,
       reasoningEffort: "medium",

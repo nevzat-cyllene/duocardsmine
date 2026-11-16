@@ -98,6 +98,11 @@ replies = [{ translation: "kitap" }, { translation: complete }];
 assert.equal((await translateText({ text: sentence, from: "en", to: "tr" })).translation, complete);
 assert.equal(calls.length, 2, "A one-word reply to a long sentence gets a corrective pass");
 assert.equal(calls[0].text, sentence, "The original text is the user message, without a dictionary wrapper");
+assert.equal(calls[0].options.model, process.env.GROQ_CHAT_MODEL || "openai/gpt-oss-20b", "A sentence uses the dictionary example model");
+assert.equal(calls[0].options.temperature, 0.25);
+assert.equal(calls[0].options.reasoningEffort, undefined, "Dictionary example calls do not raise reasoning effort");
+assert.match(calls[0].system, /learner-dictionary example/);
+assert.doesNotMatch(calls[0].system, /Translate every sentence and ordinary word/);
 replies = [{ translation: "kısa" }, { translation: "kısa" }];
 await assert.rejects(() => translateText({ text: sentence, from: "en", to: "tr" }), /INVALID_TRANSLATION/);
 replies = [{ translation: "I would have called you if I had known.", inputLanguage: "tr" }];
@@ -116,12 +121,21 @@ const direct = await translateText({ text: "I have been looking forward to meeti
 assert.match(direct.translation, /bekliyorum/);
 assert.equal(calls.length, beforeDirect + 1, "A valid sentence must not be rewritten by a second generation");
 
+const beforeWord = calls.length;
 replies = [{ translation: "deadline" }, { translation: "son tarih" }];
 assert.equal((await translateText({ text: "deadline", from: "en", to: "tr" })).translation, "son tarih");
+assert.equal(calls[beforeWord].options.model, process.env.GROQ_TRANSLATION_MODEL || "openai/gpt-oss-120b", "A single word stays on the dedicated translation model");
+assert.equal(calls[beforeWord].options.temperature, 0);
+assert.equal(calls[beforeWord].options.reasoningEffort, "medium");
+assert.match(calls[beforeWord].system, /Translate every sentence and ordinary word/);
 replies = [{ translation: "deadline" }, { translation: "deadline" }];
 await assert.rejects(() => translateText({ text: "deadline", from: "en", to: "tr" }), /UNTRANSLATED_TEXT/);
+const beforePhrase = calls.length;
 replies = [{ translation: "Deadline gelmeden feedback gönder." }, { translation: "Son tarihten önce geri bildirim gönder." }];
 assert.equal((await translateText({ text: "Send feedback before the deadline.", from: "en", to: "tr" })).translation, "Son tarihten önce geri bildirim gönder.");
+assert.equal(calls[beforePhrase].options.model, process.env.GROQ_CHAT_MODEL || "openai/gpt-oss-20b");
+assert.equal(calls[beforePhrase].options.temperature, 0.25);
+assert.equal(calls[beforePhrase].options.reasoningEffort, undefined);
 replies = [{ translation: "Deadline gelmeden feedback gönder." }, { translation: "Deadline gelmeden feedback gönder." }];
 await assert.rejects(() => translateText({ text: "Send feedback before the deadline.", from: "en", to: "tr" }), /UNTRANSLATED_TEXT/);
 for (const text of ["Microsoft", "internet"]) {
