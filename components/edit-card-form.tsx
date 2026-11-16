@@ -62,7 +62,7 @@ export function EditCardForm({ card }: { card: Card }) {
     return normalizeEnrichedWord({ ...stored, definition: card.definition || "" }, card.target);
   }, [target, card.target, card.notes, card.definition, native]);
   const { enriched, examplesLoading } = useCardDictionary(target, native, study,
-    Boolean(translation.trim()) && (translationState.revision > 0 || examplesRequested), translationState.enriched || initialDictionary);
+    Boolean(translation.trim()) && (translationState.revision > 0 || examplesRequested), initialDictionary);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const meaningHint =

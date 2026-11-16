@@ -1,5 +1,4 @@
 import { MAX_TRANSLATION_LENGTH, type TranslationRequest, type TranslationResult } from "@/lib/translation-contract";
-import type { EnrichedWord } from "@/lib/ai/schemas";
 
 export type CardTranslationState = {
   target: string;
@@ -8,37 +7,20 @@ export type CardTranslationState = {
   error: "" | "translationFailed" | "translationTooLong";
   notice: "" | "translationNoAlternative";
   revision: number;
-  enriched: EnrichedWord | null;
 };
 
-type CardTranslationResult = TranslationResult & { enriched?: EnrichedWord };
-type Send = (request: TranslationRequest, signal: AbortSignal) => Promise<CardTranslationResult>;
+type Send = (request: TranslationRequest, signal: AbortSignal) => Promise<TranslationResult>;
 
 async function sendTranslation(body: TranslationRequest, signal: AbortSignal) {
-  // The editor's meaning, examples, usage note and translation must come from
-  // one card-dictionary response. Do not send card text through the separate
-  // generic translate endpoint, where it could receive a different gloss.
-  const response = await fetch("/api/ai/card-enrich", {
+  const response = await fetch("/api/translate", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      target: body.text,
-      nativeLanguage: body.to,
-      targetLanguage: body.from,
-      // The translate icon asks the same card service for a new entry.
-      force: body.alternative === true,
-    }),
-    signal,
+    body: JSON.stringify(body),
+    signal: AbortSignal.any([signal, AbortSignal.timeout(55000)]),
   });
   const result = await response.json();
-  if (!response.ok || typeof result.translation !== "string" || !result.translation.trim()) throw new Error("Card enrichment failed");
-  return {
-    target: typeof result.target === "string" && result.target.trim() ? result.target.trim() : body.text,
-    translation: result.translation.trim(),
-    inputLanguage: typeof result.inputLanguage === "string" ? result.inputLanguage : body.from,
-    alternativeAvailable: true,
-    enriched: result as EnrichedWord,
-  };
+  if (!response.ok || typeof result.translation !== "string" || !result.translation.trim()) throw new Error("Translation failed");
+  return result as TranslationResult;
 }
 
 /** Only this controller writes automatic translations. Dictionary requests never do. */
@@ -56,7 +38,7 @@ export class CardTranslationController {
     private onChange: (state: CardTranslationState) => void,
     private send: Send = sendTranslation,
   ) {
-    this.state = { ...initial, lookingUp: false, error: "", notice: "", revision: 0, enriched: null };
+    this.state = { ...initial, lookingUp: false, error: "", notice: "", revision: 0 };
     if (initial.translation) this.history = [initial.translation];
   }
 
@@ -85,7 +67,7 @@ export class CardTranslationController {
   changeTarget(target: string) {
     this.cancel(); // Invalidates even a manual request, before React renders or debounce fires.
     this.history = [];
-    this.update({ target, translation: "", enriched: null, error: "", notice: "", lookingUp: false, revision: this.state.revision + 1 });
+    this.update({ target, translation: "", error: "", notice: "", lookingUp: false, revision: this.state.revision + 1 });
     this.schedule();
   }
 
@@ -131,12 +113,7 @@ export class CardTranslationController {
       }
       const target = result.target || text;
       this.history = [...this.history, result.translation].slice(-8);
-      this.update({
-        target,
-        translation: result.translation,
-        enriched: result.enriched || null,
-        revision: this.state.revision + (target !== this.state.target ? 1 : 0),
-      });
+      this.update({ target, translation: result.translation, revision: this.state.revision + (target !== this.state.target ? 1 : 0) });
     } catch {
       if (generation === this.generation && !abort.signal.aborted) this.update({ error: "translationFailed" });
     } finally {
