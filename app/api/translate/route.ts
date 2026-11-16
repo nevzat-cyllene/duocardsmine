@@ -31,7 +31,7 @@ export async function POST(request: Request) {
     const previousTranslations = Array.isArray(body.previousTranslations)
       ? body.previousTranslations.filter((value: unknown): value is string => typeof value === "string" && value.length <= MAX_TRANSLATION_LENGTH * 4).slice(-8)
       : [];
-    const result = await translateText({ text, from, to, card: body.card === true, alternative: body.alternative === true, previousTranslations });
+    const result = await translateText({ text, from, to, card: body.card === true, alternative: body.alternative === true, previousTranslations }, request.signal);
     return json({ ...result, via: "groq" });
   } catch (error) {
     console.error("translate error", error instanceof Error ? error.message : "Unknown error");

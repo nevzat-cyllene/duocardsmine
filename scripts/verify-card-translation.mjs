@@ -86,7 +86,7 @@ saved.cancel();
 
 let replies = [], calls = [];
 const providerLoad = moduleLoader({ "@/lib/ai/groq": { groqJson: async (system, user, options) => {
-  calls.push({ system, request: JSON.parse(user), options });
+  calls.push({ system, text: user, options });
   const reply = replies.shift();
   if (reply instanceof Error) throw reply;
   return reply;
@@ -97,20 +97,45 @@ const complete = "Dün istasyona vardığımda, arkadaşımın getirmemi istedi�
 replies = [{ translation: "kitap" }, { translation: complete }];
 assert.equal((await translateText({ text: sentence, from: "en", to: "tr" })).translation, complete);
 assert.equal(calls.length, 2, "A one-word reply to a long sentence gets a corrective pass");
-assert.equal(calls[0].request.text, sentence);
+assert.equal(calls[0].text, sentence, "The original text is the user message, without a dictionary wrapper");
 replies = [{ translation: "kısa" }, { translation: "kısa" }];
 await assert.rejects(() => translateText({ text: sentence, from: "en", to: "tr" }), /INVALID_TRANSLATION/);
-replies = [{ target: "I would have called you if I had known.", translation: "irrelevant", inputLanguage: "tr" }];
-replies.push(replies[0]);
+replies = [{ translation: "I would have called you if I had known.", inputLanguage: "tr" }];
 const reverse = await translateText({ text: "Bilseydim seni arardım.", from: "en", to: "tr", card: true });
 assert.equal(reverse.translation, "Bilseydim seni arardım.");
 assert.equal(reverse.target, "I would have called you if I had known.");
 replies = [{ translation: "kitap", inputLanguage: "tr" }, { translation: "kitap", inputLanguage: "tr" }];
-await assert.rejects(() => translateText({ text: "kitap", from: "en", to: "tr", card: true }), /INVALID_TRANSLATION/, "Reverse lookup must include a translated study-language target");
+await assert.rejects(() => translateText({ text: "kitap", from: "en", to: "tr", card: true }), /UNTRANSLATED_TEXT/, "A reverse lookup must not pass through a copied source word");
 replies = [{ target: "MUST NOT REPLACE USER TEXT", translation: "Kitap.", alternativeAvailable: true }];
 const duplicate = await translateText({ text: "book", from: "en", to: "tr", alternative: true, previousTranslations: ["kitap"] });
 assert.equal(duplicate.alternativeAvailable, false);
 assert.equal(duplicate.target, "book");
+const beforeDirect = calls.length;
+replies = [{ translation: "Seninle tanışmayı uzun zamandır dört gözle bekliyorum.", inputLanguage: "en" }];
+const direct = await translateText({ text: "I have been looking forward to meeting you for a long time.", from: "en", to: "tr", card: true });
+assert.match(direct.translation, /bekliyorum/);
+assert.equal(calls.length, beforeDirect + 1, "A valid sentence must not be rewritten by a second generation");
+
+replies = [{ translation: "deadline" }, { translation: "son tarih" }];
+assert.equal((await translateText({ text: "deadline", from: "en", to: "tr" })).translation, "son tarih");
+replies = [{ translation: "deadline" }, { translation: "deadline" }];
+await assert.rejects(() => translateText({ text: "deadline", from: "en", to: "tr" }), /UNTRANSLATED_TEXT/);
+replies = [{ translation: "Deadline gelmeden feedback gönder." }, { translation: "Son tarihten önce geri bildirim gönder." }];
+assert.equal((await translateText({ text: "Send feedback before the deadline.", from: "en", to: "tr" })).translation, "Son tarihten önce geri bildirim gönder.");
+replies = [{ translation: "Deadline gelmeden feedback gönder." }, { translation: "Deadline gelmeden feedback gönder." }];
+await assert.rejects(() => translateText({ text: "Send feedback before the deadline.", from: "en", to: "tr" }), /UNTRANSLATED_TEXT/);
+for (const text of ["Microsoft", "internet"]) {
+  replies = [{ translation: text }, { translation: text, unchangedIsCorrect: true, retainedTerms: [text] }];
+  assert.equal((await translateText({ text, from: "en", to: "tr" })).translation, text, "Legitimate proper names and loanwords must not be mistranslated");
+}
+replies = [{ translation: "Sarah bugün geldi." }, { translation: "Sarah bugün geldi.", retainedTerms: ["Sarah"] }];
+assert.equal((await translateText({ text: "Sarah arrived today.", from: "en", to: "tr" })).translation, "Sarah bugün geldi.");
+replies = [{ translation: "Onu her sabah ararım." }, { translation: "Onu her sabah ararım.", retainedTerms: ["her"] }];
+assert.equal((await translateText({ text: "I call her every morning.", from: "en", to: "tr" })).translation, "Onu her sabah ararım.", "Shared spellings can be valid native words, not untranslated source words");
+replies = [{ translation: "123" }];
+assert.equal((await translateText({ text: "123", from: "en", to: "tr" })).translation, "123");
+replies = [{ translation: "Aynı dilde metin" }];
+assert.equal((await translateText({ text: "Aynı dilde metin", from: "tr", to: "tr" })).translation, "Aynı dilde metin");
 replies = [new Error("Groq unavailable")];
 await assert.rejects(() => translateText({ text: "book", from: "en", to: "tr" }), /unavailable/, "Do not replace a failed AI translation with a random dictionary gloss");
 
@@ -133,4 +158,34 @@ assert.deepEqual(apiRequest.previousTranslations, ["Önceki"]);
 assert.match(response.headers.get("Cache-Control"), /no-store/);
 authorized = false;
 assert.equal((await post({ text: "book" })).status, 401);
-console.log("Translation: stale responses, retyping, single letters, manual edits, alternatives, errors, language changes, saved edits, complete sentences, reverse input and API validation passed.");
+
+// Check the actual provider boundary: drafts/reasoning must never reach the card.
+const originalFetch = globalThis.fetch;
+const originalKey = process.env.GROQ_API_KEY;
+process.env.GROQ_API_KEY = "test-only-key";
+try {
+  let networkCalls = 0;
+  let providerReply = { choices: [{ finish_reason: "stop", message: { content: '{"translation":"son tarih"}' } }] };
+  globalThis.fetch = async (_url, init) => {
+    networkCalls++;
+    const body = JSON.parse(init.body);
+    assert.equal(body.reasoning_effort, "medium");
+    assert.equal(body.messages[1].content, "deadline");
+    return new Response(JSON.stringify(providerReply));
+  };
+  const { groqJson } = moduleLoader()("lib/ai/groq.ts");
+  const options = { model: "openai/gpt-oss-120b", reasoningEffort: "medium", finalContentOnly: true, maxCompletionTokens: 4096, maxAttempts: 1 };
+  assert.equal((await groqJson("Translate", "deadline", options)).translation, "son tarih");
+  providerReply = { choices: [{ finish_reason: "stop", message: { content: "", reasoning: '{"translation":"unfinished draft"}' } }] };
+  await assert.rejects(() => groqJson("Translate", "deadline", options), /empty response/);
+  providerReply = { choices: [{ finish_reason: "length", message: { content: '{"translation":"partial sentence"}' } }] };
+  await assert.rejects(() => groqJson("Translate", "deadline", options), /incomplete response/);
+  const beforeAbort = networkCalls;
+  await assert.rejects(() => groqJson("Translate", "deadline", { ...options, signal: AbortSignal.abort() }));
+  assert.equal(networkCalls, beforeAbort);
+} finally {
+  globalThis.fetch = originalFetch;
+  if (originalKey === undefined) delete process.env.GROQ_API_KEY;
+  else process.env.GROQ_API_KEY = originalKey;
+}
+console.log("Translation: stale responses, retyping, manual edits, alternatives, complete sentences, reverse input, copied/untranslated words, proper names, final-output validation, cancellation and API validation passed.");
