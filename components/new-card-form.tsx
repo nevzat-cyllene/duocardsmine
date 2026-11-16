@@ -56,7 +56,13 @@ export function NewCardForm() {
   const [error, setError] = useState("");
   const [duplicateId, setDuplicateId] = useState<string | null>(null);
   const [duplicateBusy, setDuplicateBusy] = useState(false);
-  const { enriched, examplesLoading } = useCardDictionary(target, nativeLanguage || "tr", targetLanguage || "en", Boolean(translation.trim()));
+  const { enriched, examplesLoading } = useCardDictionary(
+    target,
+    nativeLanguage || "tr",
+    targetLanguage || "en",
+    Boolean(translation.trim()),
+    translationState.enriched,
+  );
   const duplicateCheckId = useRef(0);
   const sessionRef = useRef<Promise<Session | null> | null>(null);
   // Meaning hint = gloss first (TR/EN) so KU headwords get the same icon/image lock as English lemmas.
