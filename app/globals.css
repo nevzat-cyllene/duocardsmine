@@ -140,6 +140,84 @@ button, input, textarea { font: inherit; }
   to { width: 3.2rem; opacity: 1; }
 }
 
+/* First open on a phone: one centered lockup, not a fragment above the tab bar. */
+.home-open {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding:
+    max(1.25rem, env(safe-area-inset-top))
+    1.5rem
+    max(1.25rem, env(safe-area-inset-bottom));
+  background:
+    radial-gradient(ellipse 78% 42% at 50% 36%, rgba(21, 101, 192, 0.1), transparent 70%),
+    #F5F7FA;
+}
+.home-open-lockup {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: min(100%, 18rem);
+  transform: translateY(-7%);
+  animation: home-open-in 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.home-open-mark {
+  border-radius: 1.85rem;
+  box-shadow:
+    0 20px 42px rgba(15, 35, 64, 0.16),
+    0 0 0 1px rgba(255, 255, 255, 0.45);
+}
+.home-open-name {
+  margin: 1.45rem 0 0;
+  font-size: 1.35rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  color: #1A1A1A;
+}
+.home-open-name span {
+  color: #1565C0;
+}
+.home-open-meter {
+  width: 5.25rem;
+  height: 2px;
+  margin-top: 1.75rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(21, 101, 192, 0.16);
+}
+.home-open-meter span {
+  display: block;
+  width: 40%;
+  height: 100%;
+  border-radius: inherit;
+  background: #1565C0;
+  animation: home-open-meter 1.15s ease-in-out infinite;
+}
+.home-open-label {
+  margin: 0.8rem 0 0;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  color: #8B95A3;
+}
+@keyframes home-open-in {
+  from { opacity: 0; transform: translateY(calc(-7% + 12px)); }
+  to { opacity: 1; transform: translateY(-7%); }
+}
+@keyframes home-open-meter {
+  0% { transform: translateX(-130%); }
+  100% { transform: translateX(290%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .home-open-lockup,
+  .home-open-meter span { animation: none; }
+  .home-open-meter span { width: 100%; opacity: 0.65; transform: none; }
+}
+
 /* Opening “Loading” — the word breathes and three dots step in. */
 .loading-cue-word {
   animation: loading-word 1.4s ease-in-out infinite;

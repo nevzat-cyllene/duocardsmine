@@ -14,23 +14,18 @@ import { t } from "@/lib/i18n";
 
 function HomeBrandedFallback() {
   const { language } = useLanguage();
+  const label = t(language, "loading").replace(/[.…]+$/u, "");
   return (
-    <div className="flex min-h-[calc(100dvh-7.5rem)] w-full items-center justify-center bg-[#F5F7FA] px-4">
-      <div className="flex items-start gap-1">
-        <AppLogo size={56} className="-mr-1 h-14 w-14 max-w-none shrink-0" />
-        <div className="flex flex-col items-center">
-          <span className="flex h-14 items-center text-[30px] font-semibold leading-none tracking-wide text-[#1A1A1A]">
-            Cyllene<span className="text-[#1565C0]">Cards</span>
-          </span>
-          <p className="m-0 -mt-1.5 text-center text-[28px] leading-none text-muted" aria-live="polite">
-            <span className="loading-cue-word">{t(language, "loading").replace(/[.…]+$/u, "")}</span>
-            <span className="loading-cue-dots" aria-hidden="true">
-              <span>.</span>
-              <span>.</span>
-              <span>.</span>
-            </span>
-          </p>
+    <div className="home-open" role="status" aria-live="polite">
+      <div className="home-open-lockup">
+        <AppLogo size={120} priority className="home-open-mark" />
+        <p className="home-open-name">
+          Cyllene<span>Cards</span>
+        </p>
+        <div className="home-open-meter" aria-hidden="true">
+          <span />
         </div>
+        <p className="home-open-label">{label}</p>
       </div>
     </div>
   );
