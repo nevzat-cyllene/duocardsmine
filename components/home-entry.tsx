@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { AppLogo } from "@/components/app-logo";
+import { OpeningLogo } from "@/components/app-logo";
 import { AutoImportDuo } from "@/components/auto-import-duo";
 import { DashboardView } from "@/components/dashboard-view";
 import { LearnQueuePrefetch } from "@/components/learn-queue-prefetch";
@@ -18,14 +18,11 @@ function HomeBrandedFallback() {
   return (
     <div className="home-open" role="status" aria-live="polite">
       <div className="home-open-lockup">
-        <AppLogo size={120} priority className="home-open-mark" />
+        <OpeningLogo size={288} />
         <p className="home-open-name">
           Cyllene<span>Cards</span>
         </p>
-        <div className="home-open-meter" aria-hidden="true">
-          <span />
-        </div>
-        <p className="home-open-label">{label}</p>
+        <p className="sr-only">{label}</p>
       </div>
     </div>
   );

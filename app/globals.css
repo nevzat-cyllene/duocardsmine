@@ -160,62 +160,79 @@ button, input, textarea { font: inherit; }
   display: flex;
   flex-direction: column;
   align-items: center;
-  width: min(100%, 18rem);
-  transform: translateY(-7%);
-  animation: home-open-in 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-.home-open-mark {
-  border-radius: 1.85rem;
-  box-shadow:
-    0 20px 42px rgba(15, 35, 64, 0.16),
-    0 0 0 1px rgba(255, 255, 255, 0.45);
+  width: min(100%, 288px);
+  transform: translateY(-4%);
 }
 .home-open-name {
-  margin: 1.45rem 0 0;
-  font-size: 1.35rem;
+  margin: 0.15rem 0 0;
+  font-size: 0.875rem;
   font-weight: 600;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.025em;
   line-height: 1;
   color: #1A1A1A;
 }
 .home-open-name span {
   color: #1565C0;
 }
-.home-open-meter {
-  width: 5.25rem;
-  height: 2px;
-  margin-top: 1.75rem;
+/* Each slice is the real logo, clipped to one column and grown from the baseline. */
+.logo-rise {
+  position: relative;
+  max-width: 100%;
+}
+.logo-rise-col {
+  position: absolute;
   overflow: hidden;
-  border-radius: 999px;
-  background: rgba(21, 101, 192, 0.16);
+  transform: scaleY(0);
+  transform-origin: center bottom;
+  animation-duration: 3.6s;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  animation-iteration-count: infinite;
 }
-.home-open-meter span {
-  display: block;
-  width: 40%;
-  height: 100%;
-  border-radius: inherit;
-  background: #1565C0;
-  animation: home-open-meter 1.15s ease-in-out infinite;
+.logo-rise-col img {
+  position: absolute;
+  max-width: none;
+  width: calc(1024 / var(--w) * 100%);
+  height: calc(1024 / var(--h) * 100%);
+  left: calc(var(--x) / var(--w) * -100%);
+  top: calc(var(--y) / var(--h) * -100%);
 }
-.home-open-label {
-  margin: 0.8rem 0 0;
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 1;
-  color: #8B95A3;
+.logo-rise-col:nth-child(1) { animation-name: logo-col-1; }
+.logo-rise-col:nth-child(2) { animation-name: logo-col-2; }
+.logo-rise-col:nth-child(3) { animation-name: logo-col-3; }
+.logo-rise-col:nth-child(4) { animation-name: logo-col-4; }
+.logo-rise-col:nth-child(5) { animation-name: logo-col-5; }
+@keyframes logo-col-1 {
+  0% { transform: scaleY(0); }
+  7% { transform: scaleY(1.05); }
+  11%, 84% { transform: scaleY(1); }
+  96%, 100% { transform: scaleY(0); }
 }
-@keyframes home-open-in {
-  from { opacity: 0; transform: translateY(calc(-7% + 12px)); }
-  to { opacity: 1; transform: translateY(-7%); }
+@keyframes logo-col-2 {
+  0%, 11% { transform: scaleY(0); }
+  18% { transform: scaleY(1.045); }
+  22%, 84% { transform: scaleY(1); }
+  96%, 100% { transform: scaleY(0); }
 }
-@keyframes home-open-meter {
-  0% { transform: translateX(-130%); }
-  100% { transform: translateX(290%); }
+@keyframes logo-col-3 {
+  0%, 22% { transform: scaleY(0); }
+  29% { transform: scaleY(1.04); }
+  33%, 84% { transform: scaleY(1); }
+  96%, 100% { transform: scaleY(0); }
+}
+@keyframes logo-col-4 {
+  0%, 33% { transform: scaleY(0); }
+  40% { transform: scaleY(1.035); }
+  44%, 84% { transform: scaleY(1); }
+  96%, 100% { transform: scaleY(0); }
+}
+@keyframes logo-col-5 {
+  0%, 44% { transform: scaleY(0); }
+  56% { transform: scaleY(1.02); }
+  60%, 84% { transform: scaleY(1); }
+  96%, 100% { transform: scaleY(0); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .home-open-lockup,
-  .home-open-meter span { animation: none; }
-  .home-open-meter span { width: 100%; opacity: 0.65; transform: none; }
+  .logo-rise-col { animation: none; transform: none; }
 }
 
 /* Opening “Loading” — the word breathes and three dots step in. */
