@@ -11,6 +11,9 @@ export type GroqJsonOptions = {
   /** Set only for the one-step fallback when the configured model is out of daily tokens. */
   model?: string;
   maxCompletionTokens?: number;
+  reasoningEffort?: "low" | "medium" | "high";
+  finalContentOnly?: boolean;
+  signal?: AbortSignal;
 };
 
 const DAILY_FALLBACK_MODEL = "openai/gpt-oss-120b";
@@ -86,6 +89,7 @@ export async function groqJson<T>(
   let attempt = 0;
   let rateLimitTries = 0;
   while (attempt < maxAttempts) {
+    options.signal?.throwIfAborted();
     try {
       const response = await fetch(CHAT_URL, {
         method: "POST",
@@ -100,10 +104,10 @@ export async function groqJson<T>(
           ],
           // Hidden reasoning was consuming the whole daily allowance and leaving
           // the dictionary JSON empty. Keep it short so the answer is the JSON.
-          ...(reasoningModel ? { reasoning_effort: "low", max_completion_tokens: options.maxCompletionTokens ?? 2048 } :
+          ...(reasoningModel ? { reasoning_effort: options.reasoningEffort ?? "low", max_completion_tokens: options.maxCompletionTokens ?? 2048 } :
             options.maxCompletionTokens ? { max_completion_tokens: options.maxCompletionTokens } : {}),
         }),
-        signal: AbortSignal.timeout(timeoutMs),
+        signal: options.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs),
       });
 
       // English/KU ask for one generation. A 429 is not a generation — the token
@@ -139,7 +143,7 @@ export async function groqJson<T>(
       const message = body.choices?.[0]?.message;
       const content = message?.content || "";
       const reasoning = message?.reasoning || message?.reasoning_content || "";
-      const answer = content || (reasoning.includes("{") ? reasoning : "");
+      const answer = content || (!options.finalContentOnly && reasoning.includes("{") ? reasoning : "");
       if (!answer) {
         lastError = new Error("Groq returned an empty response.");
         attempt += 1;
@@ -165,6 +169,7 @@ export async function groqJson<T>(
       }
       return parsed as T;
     } catch (error) {
+      options.signal?.throwIfAborted();
       lastError = error instanceof Error ? error : new Error("Groq request failed.");
       const retryable =
         /timeout|abort|empty|invalid JSON|429|503|502|500/i.test(lastError.message) ||

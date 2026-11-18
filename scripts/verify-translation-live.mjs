@@ -20,6 +20,10 @@ if (process.argv.includes("--extended")) {
   process.exit(0);
 }
 const cases = [
+  { text: "I have been looking forward to meeting you for a long time.", checks: [/seninle|sizinle/i, /bekliyorum/i] },
+  { text: "Please send me your feedback before the deadline, and don't forget to attach the spreadsheet.", checks: [/geri bildirim/i, /son (tarih|teslim)/i, /tablo/i] },
+  { text: "deadline", checks: [/son (tarih|teslim)|süre/i] },
+  { text: "feedback", checks: [/geri bildirim|dönüt/i] },
   { text: "I had not seen him before he moved to London.", checks: [/Londra/i, /görmemiştim/i] },
   { text: "If you had told me earlier, I would not have cancelled the meeting.", checks: [/toplantı/i, /iptal etmezdim/i] },
   { text: "By the time you arrive tomorrow, I will have finished the report and sent it to Sarah.", checks: [/yarın/i, /rapor/i, /Sarah/i, /olacağım/i] },

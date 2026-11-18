@@ -13,6 +13,18 @@ export function bearsLanguageMarks(language: string, value: string) {
   return Boolean(MARKS[language]?.test(value));
 }
 
+function nativeMarked(text: string, from: string, to: string) {
+  return bearsLanguageMarks(to, text) && !bearsLanguageMarks(from, text);
+}
+
+/** Replace the top box only when the learner clearly typed their native language. */
+export function shouldReverseCardInput(text: string, from: string, to: string, inputLanguage: unknown, output: string) {
+  return from !== to
+    && inputLanguage === to
+    && nativeMarked(text, from, to)
+    && !nativeMarked(output, from, to);
+}
+
 function comparable(text: string) {
   return text.normalize("NFKC").trim().toLocaleLowerCase().replace(/[.!?]+$/u, "");
 }
@@ -34,16 +46,16 @@ export function settleCardFields(
   const modelTarget = typeof raw?.target === "string" ? raw.target.trim() : "";
   const modelTranslation = typeof raw?.translation === "string" ? raw.translation.trim() : "";
   const same = (left: string, right: string) => comparable(left) === comparable(right);
-  const nativeMarked = (value: string) => bearsLanguageMarks(to, value) && !bearsLanguageMarks(from, value);
+  const marked = (value: string) => nativeMarked(value, from, to);
   const claimsNative = Boolean(card && from !== to && raw?.inputLanguage === to);
 
-  if (claimsNative && nativeMarked(text)) {
-    if (!modelTarget || same(modelTarget, text) || nativeMarked(modelTarget)) return null;
+  if (claimsNative && marked(text)) {
+    if (!modelTarget || same(modelTarget, text) || marked(modelTarget)) return null;
     return { target: modelTarget, translation: text, inputLanguage: to };
   }
 
   const distinct = [modelTranslation, modelTarget].filter((value) => value && !same(value, text));
-  const gloss = distinct.find((value) => nativeMarked(value)) || distinct[0];
+  const gloss = distinct.find((value) => marked(value)) || distinct[0];
   if (!gloss) return null;
   return { target: text, translation: gloss, inputLanguage: from };
 }

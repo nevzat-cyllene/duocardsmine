@@ -140,6 +140,101 @@ button, input, textarea { font: inherit; }
   to { width: 3.2rem; opacity: 1; }
 }
 
+/* First open on a phone: one centered lockup, not a fragment above the tab bar. */
+.home-open {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding:
+    max(1.25rem, env(safe-area-inset-top))
+    1.5rem
+    max(1.25rem, env(safe-area-inset-bottom));
+  background:
+    radial-gradient(ellipse 78% 42% at 50% 36%, rgba(21, 101, 192, 0.1), transparent 70%),
+    #F5F7FA;
+}
+.home-open-lockup {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: min(100%, 288px);
+  transform: translateY(-4%);
+}
+.home-open-name {
+  margin: 0.15rem 0 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  letter-spacing: 0.025em;
+  line-height: 1;
+  color: #1A1A1A;
+}
+.home-open-name span {
+  color: #1565C0;
+}
+/* Each slice is the real logo, clipped to one column and grown from the baseline. */
+.logo-rise {
+  position: relative;
+  max-width: 100%;
+}
+.logo-rise-col {
+  position: absolute;
+  overflow: hidden;
+  transform: scaleY(0);
+  transform-origin: center bottom;
+  animation-duration: 3.6s;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  animation-iteration-count: infinite;
+}
+.logo-rise-col img {
+  position: absolute;
+  max-width: none;
+  width: calc(1024 / var(--w) * 100%);
+  height: calc(1024 / var(--h) * 100%);
+  left: calc(var(--x) / var(--w) * -100%);
+  top: calc(var(--y) / var(--h) * -100%);
+}
+.logo-rise-col:nth-child(1) { animation-name: logo-col-1; }
+.logo-rise-col:nth-child(2) { animation-name: logo-col-2; }
+.logo-rise-col:nth-child(3) { animation-name: logo-col-3; }
+.logo-rise-col:nth-child(4) { animation-name: logo-col-4; }
+.logo-rise-col:nth-child(5) { animation-name: logo-col-5; }
+@keyframes logo-col-1 {
+  0% { transform: scaleY(0); }
+  7% { transform: scaleY(1.05); }
+  11%, 84% { transform: scaleY(1); }
+  96%, 100% { transform: scaleY(0); }
+}
+@keyframes logo-col-2 {
+  0%, 11% { transform: scaleY(0); }
+  18% { transform: scaleY(1.045); }
+  22%, 84% { transform: scaleY(1); }
+  96%, 100% { transform: scaleY(0); }
+}
+@keyframes logo-col-3 {
+  0%, 22% { transform: scaleY(0); }
+  29% { transform: scaleY(1.04); }
+  33%, 84% { transform: scaleY(1); }
+  96%, 100% { transform: scaleY(0); }
+}
+@keyframes logo-col-4 {
+  0%, 33% { transform: scaleY(0); }
+  40% { transform: scaleY(1.035); }
+  44%, 84% { transform: scaleY(1); }
+  96%, 100% { transform: scaleY(0); }
+}
+@keyframes logo-col-5 {
+  0%, 44% { transform: scaleY(0); }
+  56% { transform: scaleY(1.02); }
+  60%, 84% { transform: scaleY(1); }
+  96%, 100% { transform: scaleY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .logo-rise-col { animation: none; transform: none; }
+}
+
 /* Opening “Loading” — the word breathes and three dots step in. */
 .loading-cue-word {
   animation: loading-word 1.4s ease-in-out infinite;
