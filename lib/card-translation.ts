@@ -1,3 +1,4 @@
+import { settleCardFields } from "@/lib/card-field-placement";
 import { MAX_TRANSLATION_LENGTH, type TranslationRequest, type TranslationResult } from "@/lib/translation-contract";
 
 export type CardTranslationState = {
@@ -111,9 +112,17 @@ export class CardTranslationController {
         this.update({ notice: "translationNoAlternative" });
         return;
       }
-      const target = result.target || text;
-      this.history = [...this.history, result.translation].slice(-8);
-      this.update({ target, translation: result.translation, revision: this.state.revision + (target !== this.state.target ? 1 : 0) });
+      const settled = settleCardFields(text, this.from, this.to, true, result);
+      if (!settled) {
+        this.update({ error: "translationFailed" });
+        return;
+      }
+      this.history = [...this.history, settled.translation].slice(-8);
+      this.update({
+        target: settled.target,
+        translation: settled.translation,
+        revision: this.state.revision + (settled.target !== this.state.target ? 1 : 0),
+      });
     } catch {
       if (generation === this.generation && !abort.signal.aborted) this.update({ error: "translationFailed" });
     } finally {

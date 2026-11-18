@@ -38,26 +38,40 @@ requests[3].resolve(result("Ben", "I"));
 await tick();
 assert.equal(controller.state.translation, "Ben");
 
+// A swapped reply must not replace the typed word or sentence with its Turkish.
+controller.changeTarget("I love you");
+await debounce();
+requests[4].resolve({ translation: "I love you", target: "Seni seviyorum", inputLanguage: "tr", alternativeAvailable: true });
+await tick();
+assert.equal(controller.state.target, "I love you");
+assert.equal(controller.state.translation, "Seni seviyorum");
+controller.changeTarget("book");
+await debounce();
+requests[5].resolve({ translation: "book", target: "kitap", inputLanguage: "tr", alternativeAvailable: true });
+await tick();
+assert.equal(controller.state.target, "book", "An unmarked Turkish gloss stays in the bottom field");
+assert.equal(controller.state.translation, "kitap");
+
 // Erase and restore one letter, including a complete delete, must reset alternatives.
 controller.changeTarget("");
 controller.changeTarget("I");
 await debounce();
-assert.equal(requests.length, 5);
-assert.equal(requests[4].body.alternative, false);
-assert.deepEqual(requests[4].body.previousTranslations, []);
+assert.equal(requests.length, 7);
+assert.equal(requests[6].body.alternative, false);
+assert.deepEqual(requests[6].body.previousTranslations, []);
 controller.changeTranslation("Elle yazdığım çeviri");
-requests[4].resolve(result("Do not overwrite the manual edit", "I"));
+requests[6].resolve(result("Do not overwrite the manual edit", "I"));
 await tick();
 assert.equal(controller.state.translation, "Elle yazdığım çeviri");
 
 const failed = controller.lookup();
-requests[5].reject(new Error("Provider unavailable"));
+requests[7].reject(new Error("Provider unavailable"));
 await failed;
 assert.equal(controller.state.translation, "Elle yazdığım çeviri");
 assert.equal(controller.state.error, "translationFailed");
 assert.equal(controller.state.lookingUp, false);
 const noAlternative = controller.lookup();
-requests[6].resolve(result("", "I", false));
+requests[8].resolve(result("", "I", false));
 await noAlternative;
 assert.equal(controller.state.translation, "Elle yazdığım çeviri");
 assert.equal(controller.state.notice, "translationNoAlternative");
@@ -65,19 +79,35 @@ assert.equal(controller.state.notice, "translationNoAlternative");
 controller.changeTarget("book");
 const beforeLanguageChange = controller.lookup(false);
 controller.configure("en", "de");
-requests[7].resolve(result("kitap", "book"));
+requests[9].resolve(result("kitap", "book"));
 await beforeLanguageChange;
 assert.equal(controller.state.translation, "");
 await debounce();
-assert.equal(requests[8].body.to, "de");
-requests[8].resolve(result("Buch", "book"));
+assert.equal(requests[10].body.to, "de");
+requests[10].resolve(result("Buch", "book"));
 await tick();
 assert.equal(controller.state.translation, "Buch");
 controller.changeTarget("x".repeat(2001));
 assert.equal(controller.state.error, "translationTooLong");
 await debounce();
-assert.equal(requests.length, 9, "Over-limit input is never silently truncated");
+assert.equal(requests.length, 11, "Over-limit input is never silently truncated");
 controller.cancel();
+
+const reverseRequests = [];
+const reverseController = new CardTranslationController("en", "tr", { target: "", translation: "" }, () => {}, (body, signal) =>
+  new Promise((resolve) => reverseRequests.push({ body, signal, resolve })));
+reverseController.changeTarget("Bilseydim seni arardım.");
+await debounce();
+reverseRequests[0].resolve({
+  translation: "Bilseydim seni arardım.",
+  target: "I would have called you if I had known.",
+  inputLanguage: "tr",
+  alternativeAvailable: true,
+});
+await tick();
+assert.equal(reverseController.state.target, "I would have called you if I had known.");
+assert.equal(reverseController.state.translation, "Bilseydim seni arardım.");
+reverseController.cancel();
 
 const saved = new CardTranslationController("en", "tr", { target: "book", translation: "Kitap (elle düzenlendi)" }, () => {}, () => { throw new Error("No request on edit open"); });
 saved.configure("en", "tr");
@@ -105,6 +135,16 @@ replies.push(replies[0]);
 const reverse = await translateText({ text: "Bilseydim seni arardım.", from: "en", to: "tr", card: true });
 assert.equal(reverse.translation, "Bilseydim seni arardım.");
 assert.equal(reverse.target, "I would have called you if I had known.");
+const swappedSentence = "Seni seviyorum.";
+replies = [{ target: swappedSentence, translation: "I love you.", inputLanguage: "tr" }];
+replies.push(replies[0]);
+const keptSentence = await translateText({ text: "I love you.", from: "en", to: "tr", card: true });
+assert.equal(keptSentence.target, "I love you.");
+assert.equal(keptSentence.translation, swappedSentence);
+replies = [{ target: "kitap", translation: "book", inputLanguage: "tr" }];
+const keptWord = await translateText({ text: "book", from: "en", to: "tr", card: true });
+assert.equal(keptWord.target, "book");
+assert.equal(keptWord.translation, "kitap");
 replies = [{ translation: "kitap", inputLanguage: "tr" }, { translation: "kitap", inputLanguage: "tr" }];
 await assert.rejects(() => translateText({ text: "kitap", from: "en", to: "tr", card: true }), /INVALID_TRANSLATION/, "Reverse lookup must include a translated study-language target");
 replies = [{ target: "MUST NOT REPLACE USER TEXT", translation: "Kitap.", alternativeAvailable: true }];
