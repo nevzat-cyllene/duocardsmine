@@ -1048,8 +1048,8 @@ export function LearningSession({
     // instead of "loading", "syncing your answers", or "no cards to study".
     if (waitingForNextCard) {
       return (
-        <div aria-busy="true" className="mx-auto flex h-[calc(100dvh-1.5rem)] max-h-[calc(100dvh-1.5rem)] w-full max-w-[420px] flex-col overflow-hidden bg-[#F5F7FA] px-3 sm:px-4">
-          <header className="flex items-center justify-between px-1 pb-1 pt-2">
+        <div aria-busy="true" className={learnDeckClass}>
+          <header className="flex shrink-0 items-center justify-between px-1 pb-1 pt-2">
             <button
               type="button"
               aria-label={t(language, "back")}
@@ -1147,8 +1147,8 @@ export function LearningSession({
   }
 
   return (
-    <div className="mx-auto flex h-[calc(100dvh-1.5rem)] max-h-[calc(100dvh-1.5rem)] w-full max-w-[420px] flex-col overflow-hidden bg-[#F5F7FA] px-3 sm:px-4">
-      <header className="relative z-30 flex items-center justify-between px-1 pb-1 pt-2">
+    <div className={learnDeckClass}>
+      <header className="relative z-30 flex shrink-0 items-center justify-between px-1 pb-1 pt-2">
         <button
           type="button"
           aria-label={t(language, "back")}
@@ -1516,6 +1516,14 @@ export function LearningSession({
     </div>
   );
 }
+
+/**
+ * Study deck frame. The tab shell already pads 1.5rem vertically.
+ * viewport-fit:cover makes 100dvh run under the system nav, which is why the
+ * bottom controls disappear only on phones with a safe-area inset.
+ */
+export const learnDeckClass =
+  "mx-auto flex h-[calc(100dvh-1.5rem-env(safe-area-inset-bottom,0px))] max-h-[calc(100dvh-1.5rem-env(safe-area-inset-bottom,0px))] w-full max-w-[420px] flex-col overflow-hidden bg-[#F5F7FA] px-3 sm:px-4";
 
 function defaultSafeOptions(): LearnOptions {
   return {
