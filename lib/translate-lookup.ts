@@ -70,9 +70,8 @@ async function translateWithMyMemory(text: string, from: string, to: string, ema
   return { ok: false as const, code: "EMPTY" as const, translation: "" };
 }
 
-async function translateWithGroq(text: string, from: string, to: string) {
+async function translateWithGroq(text: string, _from: string, to: string) {
   const toName = appLanguageEnglishName(to as AppLanguageCode);
-  void from;
   const result = await groqJson<{ translation: string }>(
     `Translate into ${toName}. Return only JSON {"translation":"..."}.`,
     text,
