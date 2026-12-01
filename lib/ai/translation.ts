@@ -34,7 +34,6 @@ export async function translateText(request: TranslationRequest, signal?: AbortS
   const sourceName = appLanguageEnglishName(from as AppLanguageCode);
   const targetName = appLanguageEnglishName(to as AppLanguageCode);
   const previous = (request.previousTranslations || []).slice(-8);
-  const phrase = text.split(/\s+/u).filter(Boolean).length >= 2;
   const deadline = AbortSignal.timeout(45000);
   const requestSignal = signal ? AbortSignal.any([signal, deadline]) : deadline;
 
@@ -53,17 +52,11 @@ export async function translateText(request: TranslationRequest, signal?: AbortS
   }
   lines.push('Return only JSON {"translation":"translated text","inputLanguage":"language code","alternativeAvailable":true}.');
 
-  const result = await groqJson<ModelTranslation>(lines.join("\n"), text, phrase ? {
-    model: process.env.GROQ_CHAT_MODEL || "openai/gpt-oss-20b",
-    temperature: alternative ? 0.35 : 0.2,
-    finalContentOnly: true,
-    signal: requestSignal,
-    timeoutMs: 20000,
-    maxAttempts: 1,
-    maxCompletionTokens: 4096,
-  } : {
+  // One translation model for words and sentences — the chat model was only
+  // there to carry the old rule-heavy prompt, which warped meaning.
+  const result = await groqJson<ModelTranslation>(lines.join("\n"), text, {
     model: process.env.GROQ_TRANSLATION_MODEL || "openai/gpt-oss-120b",
-    temperature: alternative ? 0.2 : 0,
+    temperature: alternative ? 0.25 : 0.1,
     reasoningEffort: "medium",
     finalContentOnly: true,
     signal: requestSignal,
