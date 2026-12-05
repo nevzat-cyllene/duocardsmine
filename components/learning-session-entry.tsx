@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { LearningSession } from "@/components/learning-session";
+import { LearningSession, learnDeckClass } from "@/components/learning-session";
 import { useLanguage } from "@/components/language-provider";
 import { prioritizeLearnCard, takeFocusCard } from "@/lib/focus-card";
 import { applyAgainOrderToLearnCards } from "@/lib/learn-again-order";
@@ -19,8 +19,8 @@ export function LearnSkeleton() {
   // Mirror LearningSession chrome so the swap after mount doesn't jump.
   // Soft pulse on the deck — never a blank white full-screen wait.
   return (
-    <div className="mx-auto flex h-[calc(100dvh-1.5rem)] max-h-[calc(100dvh-1.5rem)] w-full max-w-[420px] flex-col overflow-hidden bg-[#F5F7FA] px-3 sm:px-4">
-      <header className="flex items-center justify-between px-1 pb-1 pt-2">
+    <div className={learnDeckClass}>
+      <header className="flex shrink-0 items-center justify-between px-1 pb-1 pt-2">
         <div className="h-10 w-10 animate-pulse rounded-full bg-[#E8ECF0]" />
         <div className="h-9 w-8 animate-pulse rounded-b-[18px] rounded-t-[10px] bg-[#E8ECF0]" />
       </header>
