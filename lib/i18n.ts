@@ -2724,21 +2724,13 @@ const messages = {
     de: "Richtige Sätze bleiben länger weg; Fehler / Show answer kommen nach ~7–10 Sätzen. Vorrang: kürzlich gelernt.",
     fr: "Les phrases réussies restent absentes plus longtemps ; erreurs / Show answer reviennent après ~7–10 phrases. Priorité aux cartes récentes.",
   },
-  linkSentencesResting: {
-    tr: "Bu cümleler dinleniyor ({t}). Biraz sonra tekrar dene — veya yeni örnek cümleli kart ekle.",
-    en: "These sentences are resting ({t}). Try again shortly — or add cards with more examples.",
-    ku: "Ev hevok radiwestin ({t}). Piçekî şûnda dîsa biceribîne — an kartên bi mînakên nû zêde bike.",
-    es: "Estas frases descansan ({t}). Prueba pronto — o añade más ejemplos.",
-    de: "Diese Sätze ruhen ({t}). Gleich nochmal — oder mehr Beispiele hinzufügen.",
-    fr: "Ces phrases se reposent ({t}). Réessaie bientôt — ou ajoute d’autres exemples.",
-  },
-  linkRestInTurns: {
-    tr: "yaklaşık {n} cümle sonra",
-    en: "in about {n} sentences",
-    ku: "bi qasî {n} hevokan şûnda",
-    es: "en unas {n} frases",
-    de: "in etwa {n} Sätzen",
-    fr: "dans environ {n} phrases",
+  linkCluesUnavailable: {
+    tr: "Cümle çevirileri yüklenemedi. Tekrar dene.",
+    en: "Sentence translations couldn’t load. Try again.",
+    ku: "Wergerên hevokan nehatin barkirin. Dîsa biceribîne.",
+    es: "No se pudieron cargar las traducciones. Inténtalo de nuevo.",
+    de: "Die Satzübersetzungen konnten nicht geladen werden. Versuche es erneut.",
+    fr: "Impossible de charger les traductions des phrases. Réessaie.",
   },
   linkAccuracy: {
     tr: "Doğruluk",

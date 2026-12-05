@@ -4,8 +4,8 @@
  * - Miss / Show answer → resurface at +1 / +4 / +8 / +16 / +32 sentences
  *   (so the next round of 6 includes recent misses).
  * - Correct on a miss ladder → consume due revisits, keep later ones.
- * - Clean correct → Leitner time floor (don’t recycle for days).
- * - recentNorms ring soft-blocks immediate re-picks when alternatives exist.
+ * - Scheduled clean correct → Leitner time floor.
+ * - Clean answers in extra practice keep the existing review schedule.
  */
 
 import { REVIEW_INTERVALS_SECONDS } from "@/lib/learning/srs";
@@ -228,6 +228,8 @@ export function recordLinkSentenceResult(norm: string, success: boolean, now = D
       lastOutcome: "miss",
       revisitTurns: revisits,
     };
+  } else if (prev && !isLinkSentenceEligible(prev, state.turn, now)) {
+    state.byNorm[key] = { ...prev, lastAt: now };
   } else if (prev?.lastOutcome === "miss" && (prev.revisitTurns?.length ?? 0) > 0) {
     // Solved while still on miss ladder → consume due revisits, keep future ones.
     const remaining = prev.revisitTurns.filter((t) => t > turnAfter);

@@ -15,15 +15,14 @@ import {
   isLinkCorrect,
   isLinkEligibleCard,
   isUsableLinkClue,
-  orderSourceCards,
   nextLinkSlotIndex,
   normalizeLinkAnswer,
   pickOrderRoundCandidates,
   type LinkPuzzle,
+  type LinkRoundCandidate,
   type LinkTile,
 } from "@/lib/link-puzzle";
 import {
-  formatLinkDuration,
   readLinkStats,
   recordLinkRound,
   type LinkRoundResult,
@@ -31,7 +30,6 @@ import {
   type LinkStats,
 } from "@/lib/link-stats";
 import {
-  describeSoonestLinkWait,
   readLinkSrsState,
   recordLinkSentenceResult,
   skipLinkSentence,
@@ -77,61 +75,29 @@ type HistoryEntry = {
 
 type LangOpts = { nativeLanguage?: string | null; targetLanguage?: string | null };
 
-function takeReadyItems(
-  rows: Array<RoundItem | null>,
-  limit: number,
-): RoundItem[] {
-  const ready: RoundItem[] = [];
-  const usedCards = new Set<string>();
-  for (const item of rows) {
-    if (!item || usedCards.has(item.card.id)) continue;
-    ready.push(item);
-    usedCards.add(item.card.id);
-    if (ready.length >= limit) break;
-  }
-  return ready;
-}
-
-/**
- * Build a playable ORDER round with every item already holding a usable native clue.
- * Sync path first (dict/cache) — network only for the few gaps still needed.
- */
-async function buildRoundReady(
-  cards: PracticeCard[],
-  lang: LangOpts,
+async function loadRoundClues(
+  candidates: LinkRoundCandidate[],
+  native: string,
+  study: string,
 ): Promise<RoundItem[]> {
-  const srs =
-    typeof window !== "undefined"
-      ? readLinkSrsState()
-      : { turn: 0, byNorm: {}, recentNorms: [] as string[] };
-  const native = lang.nativeLanguage || "tr";
-  const study = lang.targetLanguage || "en";
-  seedLinkCluesFromCards(cards, lang);
-
-  const picked = pickOrderRoundCandidates(cards, LINK_ROUND_SIZE * 3, lang, srs);
-  type Row = { card: PracticeCard; puzzle: LinkPuzzle; clue: string };
-  const instant: Array<RoundItem | null> = [];
-  const needNet: Row[] = [];
-
-  for (const { card, puzzle } of picked) {
+  const ready: RoundItem[] = [];
+  const missing: RoundItem[] = [];
+  for (const { card, puzzle } of candidates) {
     let clue = (puzzle.clue || "").trim();
     if (!isUsableLinkClue(clue)) {
       clue = readCachedLinkClue(puzzle.displaySentence, native);
     }
     if (isUsableLinkClue(clue)) {
-      instant.push({ card, puzzle: { ...puzzle, clue } });
+      ready.push({ card, puzzle: { ...puzzle, clue } });
+      if (ready.length === LINK_ROUND_SIZE) return ready;
     } else {
-      instant.push(null);
-      needNet.push({ card, puzzle, clue: "" });
+      missing.push({ card, puzzle });
     }
   }
 
-  const syncReady = takeReadyItems(instant, LINK_ROUND_SIZE);
-  if (syncReady.length >= LINK_ROUND_SIZE) return syncReady;
-
-  // Only translate until the round is full — don't wait on every oversample row.
-  const stillNeed = LINK_ROUND_SIZE - syncReady.length;
-  const toFetch = needNet.slice(0, Math.max(stillNeed * 2, stillNeed));
+  // Translate a bounded batch when there aren't enough cached clues.
+  const stillNeed = LINK_ROUND_SIZE - ready.length;
+  const toFetch = missing.slice(0, stillNeed * 2);
   const fetched = await Promise.all(
     toFetch.map(async ({ card, puzzle }) => {
       const clue = await ensureLinkSentenceClue(puzzle.displaySentence, study, native);
@@ -140,14 +106,21 @@ async function buildRoundReady(
     }),
   );
 
-  return takeReadyItems([...syncReady, ...fetched], LINK_ROUND_SIZE);
+  return [...ready, ...fetched.filter((item) => item !== null)].slice(0, LINK_ROUND_SIZE);
 }
 
-function formatLinkRestLabel(language: Parameters<typeof t>[0]) {
-  const wait = typeof window !== "undefined" ? describeSoonestLinkWait() : null;
-  if (!wait) return "…";
-  if (wait.kind === "turns") return tFill(language, "linkRestInTurns", { n: wait.n });
-  return formatLinkDuration(wait.ms);
+async function buildRoundReady(cards: PracticeCard[], lang: LangOpts): Promise<RoundItem[]> {
+  const native = lang.nativeLanguage || "tr";
+  const study = lang.targetLanguage || "en";
+  seedLinkCluesFromCards(cards, lang);
+  const candidates = pickOrderRoundCandidates(cards, cards.length, lang, readLinkSrsState());
+  for (const availability of ["scheduled", "extra", "skipped"] as const) {
+    const items = await loadRoundClues(
+      candidates.filter((item) => item.availability === availability), native, study,
+    );
+    if (items.length) return items;
+  }
+  return [];
 }
 
 function emptyPlacements(count: number) {
@@ -358,6 +331,7 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
   }
 
   function startPrefetchNextRound() {
+    setRoundBusy(false);
     const promise = buildRoundReady(cardsRef.current, langOpts);
     nextRoundPromiseRef.current = promise;
     nextRoundRef.current = null;
@@ -374,7 +348,7 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
     const languageChanged = bootLanguage.current !== langOpts;
     bootLanguage.current = langOpts;
     if (!languageChanged && round.length > 0) {
-      const allowed = new Set(orderSourceCards(cards).map((card) => card.id));
+      const allowed = new Set(cards.map((card) => card.id));
       const stillAllowed = round.every((item) => allowed.has(item.card.id));
       if (stillAllowed) return;
     }
@@ -397,7 +371,8 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
   useEffect(() => {
     nextRoundPromiseRef.current = null;
     nextRoundRef.current = null;
-  }, [cards]);
+    setRoundBusy(false);
+  }, [cards, langOpts]);
 
   // Results screen: build + TTS-warm the next round so Play again is instant.
   useEffect(() => {
@@ -522,10 +497,12 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
 
     // Keep current screen (no full-page spinner) — swap the instant the round is ready.
     setRoundBusy(true);
-    const pending = nextRoundPromiseRef.current || buildRoundReady(cardsRef.current, langOpts);
+    const pending = nextRoundRef.current === null && nextRoundPromiseRef.current
+      ? nextRoundPromiseRef.current
+      : buildRoundReady(cardsRef.current, langOpts);
     nextRoundPromiseRef.current = pending;
     void pending.then((items) => {
-      go(items);
+      if (nextRoundPromiseRef.current === pending) go(items);
     });
   }
 
@@ -757,9 +734,7 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
   }
 
   if (!total) {
-    const hasEligible = orderSourceCards(cards).some((card) => isLinkEligibleCard(card, langOpts));
-    const restLabel = formatLinkRestLabel(language);
-    const resting = hasEligible;
+    const hasExamples = cards.some((card) => isLinkEligibleCard(card, langOpts));
     return (
       <div className="space-y-5 text-center">
         <Link href="/games" className="flex items-center gap-2 text-left text-sm text-muted">
@@ -768,11 +743,11 @@ export function LinkSession({ cards }: { cards: PracticeCard[] }) {
         <div className="rounded-[16px] bg-white px-6 py-12 shadow-soft">
           <h1 className="text-2xl font-bold">ORDER</h1>
           <p className="mt-3 text-sm text-muted">
-            {resting
-              ? tFill(language, "linkSentencesResting", { t: restLabel })
+            {hasExamples
+              ? t(language, "linkCluesUnavailable")
               : t(language, "linkNeedExamples")}
           </p>
-          {resting ? (
+          {hasExamples ? (
             <div className="mt-6 flex flex-col items-center gap-3">
               <button
                 type="button"

@@ -80,13 +80,42 @@ const state = { turn: 5, byNorm: { [normalizeLinkAnswer(examples[2].english)]: {
 assert.equal(listLinkPuzzleCandidates(word).length, 1, "A card offers one sentence, not three separate exercises");
 const firstPuzzle = listLinkPuzzleCandidates(word)[0];
 const learnedState = { turn: 5, byNorm: { [normalizeLinkAnswer(firstPuzzle.displaySentence)]: { lastOutcome: "correct", dueAt: +now + 86400000, nextTurn: 20 } }, recentNorms: [] };
-assert.equal(pickOrderRoundCandidates([word], 1, { targetLanguage: "en" }, learnedState, +now).length, 0, "Finishing a card must not unlock its second or third example");
+const [extra] = pickOrderRoundCandidates([word], 1, { targetLanguage: "en" }, learnedState, +now);
+assert.equal(extra.availability, "extra", "A single-card deck can start another round immediately");
+assert.equal(extra.sentenceNorm, firstPuzzle.answerNorm, "Extra practice keeps the selected example");
 const selected = { ...word, example: examples[2].english, example_translation: examples[2].turkish };
 assert.equal(listLinkPuzzleCandidates(selected)[0].displaySentence, examples[2].english, "Use the user's selected example");
 assert.equal(pickOrderRoundCandidates([selected], 1, { targetLanguage: "en" }, state, +now)[0].puzzle.displaySentence, examples[2].english);
 const storage = new Map();
 globalThis.window = { localStorage: { getItem: (key) => storage.get(key) || null, setItem: (key, value) => storage.set(key, value), removeItem: (key) => storage.delete(key) } };
-const { skipLinkSentence, readLinkSrsState, isLinkSentenceEligible } = load("lib/link-seen.ts");
+const { skipLinkSentence, readLinkSrsState, isLinkSentenceEligible, recordLinkSentenceResult, writeLinkSrsState } = load("lib/link-seen.ts");
+const orderCards = examples.map(({ english, turkish }, index) => ({
+  ...cards[index], target: english, translation: turkish,
+  ...(index === 0 ? { state: "LEARNING", review_box: 1, due_at: new Date(+now + 86400000).toISOString() } : {}),
+}));
+const opts = { targetLanguage: "en" };
+const pickNext = () => pickOrderRoundCandidates(orderCards, 3, opts, readLinkSrsState(), +now);
+assert.equal(pickNext()[0].card.id, orderCards[0].id, "Practiced cards retain priority");
+recordLinkSentenceResult(pickNext()[0].sentenceNorm, true, +now);
+const next = pickNext();
+assert.deepEqual(next.filter((item) => item.availability === "scheduled").map((item) => item.card.id), ["1", "2"], "Fresh cards outside Practiced can supply the next round");
+for (const [index, item] of next.filter((item) => item.availability === "scheduled").entries()) {
+  recordLinkSentenceResult(item.sentenceNorm, true, +now + index + 1);
+}
+const replay = pickNext();
+assert.deepEqual(replay.map((item) => item.availability), ["extra", "extra", "extra"], "A fully cooling deck stays playable");
+const repeated = replay[0].sentenceNorm;
+const beforeReplay = readLinkSrsState().byNorm[repeated];
+const afterReplay = recordLinkSentenceResult(repeated, true, +now + 10);
+assert.deepEqual(afterReplay, { ...beforeReplay, lastAt: +now + 10 }, "Extra practice preserves the scheduled review");
+assert.notEqual(pickNext()[0].sentenceNorm, repeated, "Extra practice rotates the least recently played sentence first");
+const repeatState = readLinkSrsState();
+const waitingMiss = replay[1].sentenceNorm;
+repeatState.byNorm[waitingMiss] = { ...repeatState.byNorm[waitingMiss], lastOutcome: "miss", nextTurn: repeatState.turn + 3, revisitTurns: [repeatState.turn + 3] };
+writeLinkSrsState(repeatState);
+assert.equal(pickNext().find((item) => item.sentenceNorm === waitingMiss).availability, "extra", "Future miss revisits cannot deadlock the next round");
+skipLinkSentence(waitingMiss, +now + 11);
+assert.equal(pickNext().at(-1).availability, "skipped", "A skipped sentence comes after other playable sentences");
 skipLinkSentence("skipped sentence", +now);
 const skipped = readLinkSrsState().byNorm["skipped sentence"];
 assert.equal(skipped.strength, 0, "Skipping does not count as learning");

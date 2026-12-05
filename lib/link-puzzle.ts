@@ -5,7 +5,6 @@ import {
   isLinkSentenceEligible,
   isLinkSentenceTurnReady,
   type LinkSrsState,
-  type LinkSentenceProgress,
 } from "@/lib/link-seen";
 import { metricBucket } from "@/lib/progress-display";
 import { softShuffle } from "@/lib/practice-priority";
@@ -273,25 +272,12 @@ export type LinkRoundCandidate = {
   card: PracticeCard;
   puzzle: LinkPuzzle;
   sentenceNorm: string;
+  availability: "scheduled" | "extra" | "skipped";
 };
 
 /**
- * Practiced cards when that bucket has anything.
- * When Practiced is empty, the rest of the deck (to learn and learned).
- */
-export function orderSourceCards(cards: PracticeCard[], now = Date.now()): PracticeCard[] {
-  const practiced = cards.filter((card) => metricBucket(card, now) === "practiced");
-  return practiced.length ? practiced : cards;
-}
-
-/**
- * Build an ORDER round from the current Practiced bucket.
- * If Practiced is empty, continue with the other cards.
- * Within the chosen pool:
- * 1) Miss-ladder sentences due now (jump the queue — next round includes them)
- * 2) Never-seen / fresh
- * 3) Correct items whose time floor elapsed
- * 4) Prefer puzzles that already have a native sentence clue
+ * Prefer scheduled practice from Practiced, then the rest of the deck.
+ * Keep cooling sentences available for extra practice when the queue runs out.
  */
 export function pickOrderRoundCandidates(
   cards: PracticeCard[],
@@ -300,10 +286,9 @@ export function pickOrderRoundCandidates(
   srs: LinkSrsState = { turn: 0, byNorm: {}, recentNorms: [] },
   now = Date.now(),
 ): LinkRoundCandidate[] {
-  const eligibleCards = orderSourceCards(cards, now).filter((card) => isLinkEligibleCard(card, opts));
-  if (!eligibleCards.length || count <= 0) return [];
+  if (count <= 0) return [];
 
-  const rankedCards = [...eligibleCards].sort((a, b) => {
+  const rankedCards = [...cards].sort((a, b) => {
     const aClue = Number(Boolean((a.example_translation || "").trim()));
     const bClue = Number(Boolean((b.example_translation || "").trim()));
     const recency = cardRecencyTs(b) - cardRecencyTs(a);
@@ -313,91 +298,53 @@ export function pickOrderRoundCandidates(
   });
 
   type Ranked = LinkRoundCandidate & {
-    progress: LinkSentenceProgress | null;
-    turnReady: boolean;
-    missDue: boolean;
+    priority: number;
+    order: number;
   };
-  const missDuePool: Ranked[] = [];
-  const fresh: Ranked[] = [];
-  const dueTurnReady: Ranked[] = [];
-  const dueTurnSoft: Ranked[] = [];
-  const usedNorms = new Set<string>();
-  const usedCards = new Set<string>();
-
+  const ranked: Ranked[] = [];
   for (const card of rankedCards) {
-    const puzzles = [...listLinkPuzzleCandidates(card, opts)].sort(
-      (a, b) => Number(Boolean(b.clue?.trim())) - Number(Boolean(a.clue?.trim())),
-    );
-    let chosen: Ranked | null = null;
-    for (const puzzle of puzzles) {
-      const sentenceNorm = normalizeLinkAnswer(puzzle.displaySentence);
-      if (!sentenceNorm || usedNorms.has(sentenceNorm)) continue;
-      const progress = srs.byNorm[sentenceNorm] || null;
-      if (!isLinkSentenceEligible(progress, srs.turn, now)) {
-        continue;
-      }
-      const turnReady = isLinkSentenceTurnReady(progress, srs.turn);
-      const missDue = isLinkMissDue(progress, srs.turn);
-      const item: Ranked = {
-        card,
-        puzzle,
-        sentenceNorm,
-        progress,
-        turnReady,
-        missDue,
-      };
-      if (!progress) {
-        if (!chosen || (!chosen.missDue && chosen.progress !== null) || (!chosen.missDue && !chosen.puzzle.clue && puzzle.clue)) chosen = item;
-        continue;
-      }
-      if (!chosen) chosen = item;
-      else if (!chosen.missDue && missDue) chosen = item;
-      else if (chosen.missDue === missDue && !chosen.turnReady && turnReady) chosen = item;
-      else if (
-        chosen.missDue === missDue &&
-        chosen.turnReady === turnReady &&
-        !chosen.puzzle.clue &&
-        puzzle.clue
-      ) {
-        chosen = item;
+    const [puzzle] = listLinkPuzzleCandidates(card, opts);
+    if (!puzzle) continue;
+    const sentenceNorm = puzzle.answerNorm;
+    const progress = srs.byNorm[sentenceNorm];
+    const snoozedUntil = progress?.snoozedUntil ?? 0;
+    const availability = isLinkSentenceEligible(progress, srs.turn, now)
+      ? "scheduled"
+      : snoozedUntil > now ? "skipped" : "extra";
+    let priority: number;
+    let order = 0;
+    if (availability === "skipped") {
+      priority = 9;
+      order = snoozedUntil;
+    } else if (availability === "extra") {
+      priority = 8;
+      order = progress?.lastAt ?? 0;
+    } else {
+      const bucket = metricBucket(card, now) === "practiced" ? 0 : 4;
+      if (isLinkMissDue(progress, srs.turn)) {
+        priority = bucket;
+        order = progress.nextTurn;
+      } else if (!progress) {
+        priority = bucket + 1;
+      } else {
+        priority = bucket + (isLinkSentenceTurnReady(progress, srs.turn) ? 2 : 3);
       }
     }
-    if (!chosen) continue;
-    usedNorms.add(chosen.sentenceNorm);
-    if (chosen.missDue) missDuePool.push(chosen);
-    else if (!chosen.progress) fresh.push(chosen);
-    else if (chosen.turnReady) dueTurnReady.push(chosen);
-    else dueTurnSoft.push(chosen);
+    ranked.push({ card, puzzle, sentenceNorm, availability, priority, order });
   }
 
-  // Soonest miss revisit first so the next round of 6 absorbs recent wrongs.
-  missDuePool.sort((a, b) => {
-    const soonest = (row: Ranked) => {
-      const revisits = row.progress?.revisitTurns?.filter((t) => t <= srs.turn) ?? [];
-      if (revisits.length) return Math.min(...revisits);
-      return row.progress?.nextTurn ?? 0;
-    };
-    return soonest(a) - soonest(b);
-  });
-
+  ranked.sort((a, b) => a.priority - b.priority || a.order - b.order);
   const picked: LinkRoundCandidate[] = [];
-  const take = (pool: Ranked[]) => {
-    for (const item of pool) {
-      if (picked.length >= count) break;
-      if (usedCards.has(item.card.id)) continue;
-      picked.push({ card: item.card, puzzle: item.puzzle, sentenceNorm: item.sentenceNorm });
-      usedCards.add(item.card.id);
-    }
-  };
-
-  take(missDuePool);
-  take(fresh);
-  take(dueTurnReady);
-  take(dueTurnSoft);
-
-  const result = picked.slice(0, count);
-
-  return result;
+  const usedNorms = new Set<string>();
+  const usedCards = new Set<string>();
+  for (const { card, puzzle, sentenceNorm, availability } of ranked) {
+    if (usedCards.has(card.id) || usedNorms.has(sentenceNorm)) continue;
+    picked.push({ card, puzzle, sentenceNorm, availability });
+    usedCards.add(card.id);
+    usedNorms.add(sentenceNorm);
+    if (picked.length >= count) break;
+  }
+  return picked;
 }
 
 export function composeLinkAnswer(placements: (LinkTile | null)[]) {
