@@ -3,7 +3,7 @@ import { moduleLoader } from "./load-ts-module.mjs";
 
 const load = moduleLoader();
 const { calculateEnglishReview, englishReviewDirection, studyDay } = load("lib/learning/english-srs.ts");
-const { continuesThisSitting } = load("lib/learn-reconcile.ts");
+const { continuesThisSitting, reconcileLearnCards, shouldHoldForUpcomingCard } = load("lib/learn-reconcile.ts");
 const { calculateNextReview } = load("lib/learning/srs.ts");
 const { buildLearnQueue, requeueAgainCard, selectEnglishIntroCohort } = load("lib/learn-queue.ts");
 const { readCardContent, writeCardContent, hasThreeExamples } = load("lib/card-content.ts");
@@ -53,6 +53,36 @@ assert.equal(buildLearnQueue(cards.slice(0, 1), mastered, [], now, [], "en").que
 assert.equal(buildLearnQueue(cards.slice(0, 1), mastered, [], now, [], "ku").queue.length, 0);
 assert.equal(buildLearnQueue(cards, [], [], now, [], "ku").queue.length, 20);
 assert.deepEqual(requeueAgainCard([{ id: "b" }], { id: "a" }).map((r) => r.id), ["b", "a"]);
+
+// Home "To learn" still counts NEW words after a cohort goes idle. They must be studyable
+// once today's budget remains and nothing is due inside this sitting.
+const idleNow = new Date("2026-11-10T09:00:00.000Z");
+const yesterday = "2026-11-09T09:00:00.000Z";
+const idleHistory = firstCohort.map((card) => ({ card_id: card.id, previous_state: "NEW", created_at: yesterday }));
+const waiting = firstCohort.map((card) => ({ card_id: card.id, state: "LEARNING", review_box: 2, due_at: new Date(+idleNow + 12 * 60 * 60 * 1000).toISOString() }));
+const extra = Array.from({ length: 14 }, (_, i) => ({ id: `extra-${i}`, target: `extra ${i}`, translation: "x", study_language: "en", created_at: new Date(+idleNow - i * 1000).toISOString(), example: null, example_translation: null, definition: null, phonetic: null }));
+const cohortIds = new Set(firstCohort.map((card) => card.id));
+const idleCards = [...cards.filter((card) => cohortIds.has(card.id)), ...extra];
+const idleQueue = buildLearnQueue(idleCards, waiting, [], idleNow, idleHistory, "en");
+assert.equal(idleQueue.queue.length, 14, "An idle cohort still offers the new words counted as to learn");
+assert.ok(idleQueue.queue.every((card) => card.id.startsWith("extra-")));
+assert.equal(idleQueue.newRemaining, 20);
+const soonDue = waiting.map((row) => ({ ...row, due_at: new Date(+idleNow + 90_000).toISOString() }));
+assert.equal(buildLearnQueue(idleCards, soonDue, [], idleNow, idleHistory, "en").queue.length, 0, "A 90-second return stays the active sitting");
+const spentToday = [...idleHistory, ...firstCohort.map((card) => ({ card_id: card.id, previous_state: "NEW", created_at: idleNow.toISOString() }))];
+assert.equal(buildLearnQueue(idleCards, waiting, [], idleNow, spentToday, "en").queue.length, 0, "The daily new-card budget still blocks another cohort");
+const box0 = extra.map((card) => ({ card_id: card.id, state: "LEARNING", review_box: 0, due_at: new Date(+idleNow + 12 * 60 * 60 * 1000).toISOString() }));
+const box0Queue = buildLearnQueue(idleCards, [...soonDue, ...box0], [], idleNow, spentToday, "en");
+assert.equal(box0Queue.queue.length, 14, "Box 0 cards stay studyable while other reviews wait");
+assert.ok(box0Queue.queue.every((card) => card.id.startsWith("extra-")));
+assert.equal(shouldHoldForUpcomingCard({ parkedCount: 0, visibleCount: 0, nextDueAt: new Date(+idleNow + 90_000).toISOString(), now: +idleNow }), false, "An empty open does not sit on the white card");
+assert.equal(shouldHoldForUpcomingCard({ parkedCount: 1, visibleCount: 0, nextDueAt: null, now: +idleNow }), true, "A parked 90-second card still holds this sitting");
+assert.equal(shouldHoldForUpcomingCard({ parkedCount: 0, visibleCount: 2, nextDueAt: new Date(+idleNow + 90_000).toISOString(), now: +idleNow }), true);
+const futureDue = new Date(+idleNow + 60 * 60 * 1000).toISOString();
+const shell = { target: "w", translation: null, definition: null, example: null, example_translation: null, phonetic: null, image_url: null, synonyms: [], usage_note: null };
+assert.equal(reconcileLearnCards([{ ...shell, id: "box0", progress: { state: "LEARNING", review_box: 0, due_at: futureDue } }], "en", undefined, +idleNow).length, 1, "Box 0 stays on the deck");
+assert.equal(reconcileLearnCards([{ ...shell, id: "fresh", progress: { state: "NEW", review_box: 0, due_at: futureDue } }], "en", undefined, +idleNow).length, 1, "A new word stays on the deck");
+assert.equal(reconcileLearnCards([{ ...shell, id: "wait", progress: { state: "LEARNING", review_box: 1, due_at: futureDue } }], "en", undefined, +idleNow).length, 0, "A future box 1 review stays out of this sitting");
 
 const examples = [
   { english: "We take the train every morning.", turkish: "Her sabah trene bineriz." },

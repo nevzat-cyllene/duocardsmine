@@ -47,6 +47,7 @@ function isDueForLearn(item, nowMs) {
   if (isNewCard(item)) return false;
   const state = (item.state || "").toUpperCase();
   if (state === "LEARNED" || state === "KNOWN") return false;
+  if ((item.review_box || 0) <= 0) return true;
   if (!item.due_at) return true;
   return new Date(item.due_at).getTime() <= nowMs;
 }
@@ -134,5 +135,9 @@ dueRow.last_reviewed_at = now.toISOString();
 ids = buildQueueIds(cards, progress, nowMs);
 assert(ids[0] === dueId, `due card should lead queue, got ${ids[0]}`);
 assert(ids.length === 21, `due + 20 NEW expected 21 got ${ids.length}`);
+
+const box0Cards = [{ id: "box0", created_at: now.toISOString() }];
+const box0Progress = [{ card_id: "box0", state: "LEARNING", review_box: 0, due_at: new Date(nowMs + 12 * 60 * 60 * 1000).toISOString() }];
+assert(buildQueueIds(box0Cards, box0Progress, nowMs).includes("box0"), "box 0 stays in the learn queue");
 
 console.log("verify-srs-learn-queue: ok");

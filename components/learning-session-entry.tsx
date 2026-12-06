@@ -166,6 +166,7 @@ export function LearningSessionEntry({ shellActive = true }: { shellActive?: boo
         initialCards={[]}
         initialStreak={emptyStreak}
         queueStartedEmpty
+        initialNewRemaining={null}
         shellActive={shellActive}
       />
     );
@@ -177,6 +178,7 @@ export function LearningSessionEntry({ shellActive = true }: { shellActive?: boo
       userId={payload.userId}
       initialStreak={payload.streakStats}
       queueStartedEmpty={startedEmpty && cards.length === 0}
+      initialNewRemaining={typeof payload.newRemaining === "number" ? payload.newRemaining : null}
       shellActive={shellActive}
       pinnedCardId={focusId}
       onInteract={() => {

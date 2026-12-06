@@ -17,6 +17,7 @@ import type { AppLanguage } from "@/components/language-provider";
 import type { ActivityStats } from "@/lib/activity-stats";
 import type { StreakStats } from "@/lib/streak";
 import { metricBucket } from "@/lib/progress-display";
+import { normalizeStudyLanguage } from "@/lib/study-language";
 import {
   applyProgressPatches,
   subscribeProgressPatches,
@@ -88,9 +89,14 @@ export function DashboardView({
     return () => document.removeEventListener("mousedown", onDoc);
   }, []);
 
-  const toLearn = cards.filter((card) => metricBucket(card, now) === "toLearn").length;
-  const practiced = cards.filter((card) => metricBucket(card, now) === "practiced").length;
-  const learned = cards.filter((card) => metricBucket(card, now) === "learned").length;
+  // Start Learning studies one language. The counters have to match that deck.
+  const studyLang = normalizeStudyLanguage(targetLanguage) || "en";
+  const metricCards = cards.filter(
+    (card) => (normalizeStudyLanguage(card.study_language) || "en") === studyLang,
+  );
+  const toLearn = metricCards.filter((card) => metricBucket(card, now) === "toLearn").length;
+  const practiced = metricCards.filter((card) => metricBucket(card, now) === "practiced").length;
+  const learned = metricCards.filter((card) => metricBucket(card, now) === "learned").length;
   const targetLabel = appLanguageLabel(targetLanguage as AppLanguage, language);
   const nativeLabel = appLanguageLabel(nativeLanguage as AppLanguage, language);
   const heroMessage = streakStats.todayGoalMet ? t(language, "heroGoalMet") : t(language, "heroTr");
