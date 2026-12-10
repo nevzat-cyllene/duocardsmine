@@ -1,0 +1,3995 @@
+﻿CylleneCards — kelime ve cümle listesi
+Oluşturulma: 26.11.2026 15:20 (İstanbul)
+Kaynak: data/duo-cards.json (duo-export)
+Sıra: her bölüm kendi içinde A'dan Z'ye, ardından 1'den başlayarak numaralı.
+
+Özet
+- Kart: 577
+- Kelime: 183
+- İfade: 292
+- Cümle: 102
+- Örnek cümle: 450
+
+========================================================================
+1. KELİMELER (183)
+========================================================================
+
+1. Abbreviation
+   Türkçe: Kısaltma
+   Örnek cümle: NASA is an abbreviation that stands for National Aeronautics and Space Administration.
+
+2. abolition
+   Türkçe: kaldırılması
+   Örnek cümle: french revulation had abolition of hereditary privilege
+
+3. acquire
+   Türkçe: edinmek, almak
+   Örnek cümle: They are trying to acquire more knowledge about the subject.
+
+4. acronym
+   Türkçe: kısaltma
+   Örnek cümle: National Aeronautics and Space Administration NASA
+
+5. addressed
+   Türkçe: ele alındı
+   Örnek cümle: She addressed the issue of bullying during the meeting.
+
+6. Admission
+   Türkçe: kabul
+   Örnek cümle: He was denied admission to the club.
+
+7. Aeronautics
+   Türkçe: Havacılık
+   Örnek cümle: NASA is an abbreviation that stands for National Aeronautics and Space Administration.
+
+8. affluent
+   Türkçe: zengin
+   Örnek cümle: The affluent family lived in a large mansion with a beautiful garden.
+
+9. allocate
+   Türkçe: tahsis etmek
+   Örnek cümle: We need to allocate more resources to the project.
+
+10. Ambivalent
+   Türkçe: Kararsız
+   Örnek cümle: I feel ambivalent about moving to a new city.
+
+11. amid
+   Türkçe: arasında
+   Örnek cümle: The village was quiet amid the storm.
+
+12. Apparent
+   Türkçe: Bariz
+   Örnek cümle: The apparent joy on her face showed how happy she was.
+
+13. argues
+   Türkçe: savunmak, tartismak
+   Örnek cümle: what is the primary reason the speaker argues that grammer focus destroys charisma
+
+14. assert
+   Türkçe: claim, iddia etmek,
+   Örnek cümle: The scientist asserted the importance of the research.
+
+15. awe
+   Türkçe: hayranlık
+   Örnek cümle: Juventus fans were left in awe of zeki celik's pinpoint long passes.
+
+16. banger
+   Türkçe: harika şarkı
+   Örnek cümle: This new song is a total banger; I can't stop listening to it!
+
+17. bereaved
+   Türkçe: yaslı
+   Örnek cümle: The bereaved family gathered for the funeral.
+
+18. board
+   Türkçe: yonetim kurulu
+   Örnek cümle: The board met to discuss the new policy.
+
+19. brag
+   Türkçe: övünmek
+   Örnek cümle: She likes to brag about her new bike.
+
+20. bursting
+   Türkçe: patlama
+   Örnek cümle: The balloon was bursting from too much air.
+
+21. bustle
+   Türkçe: hareketli, koşturmaca
+   Örnek cümle: The bustle of the city made it exciting to explore.
+
+22. cattle
+   Türkçe: sığır
+   Örnek cümle: The farmer has a large herd of cattle grazing in the field.
+
+23. challenge
+   Türkçe: zorluk, mucafedele,sorgulamak
+   Örnek cümle: my family and relatives are the real challenge
+
+24. commend
+   Türkçe: övmek
+   Örnek cümle: She was commended for her bravery during the emergency.
+
+25. compatible
+   Türkçe: uyumlu
+   Örnek cümle: if you would just put the effort into seeing if we are compatible you might be surprised
+
+26. compelling
+   Türkçe: etkileyici
+   Örnek cümle: The movie had a compelling story that kept everyone on the edge of their seats.
+
+27. compensat
+   Türkçe: telafi etmek
+   Örnek cümle: He compensates for his lack of real power with intellectual superiority.
+
+28. Compensate
+   Türkçe: telafi etmek
+   Örnek cümle: The company will compensate employees for their overtime work.
+
+29. competent
+   Türkçe: becerikli, yeterli
+   Örnek cümle: before napolleon coup frenc goverment was unstable and incompetent
+
+30. completly
+   Türkçe: tamamen
+   Örnek cümle: the fucking peagouns completly break up my consetration while i am working
+
+31. Complicit
+   Türkçe: suca ortak olma
+   Örnek cümle: The manager was found to be complicit in the company's illegal activities.
+
+32. compulsive
+   Türkçe: zorlayıcı
+   Örnek cümle: He engages in compulsive behaviors that he knows are harmful.
+
+33. considerably
+   Türkçe: önemli ölçüde
+   Örnek cümle: The project costs considerably more than we expected.
+
+34. contemplate
+   Türkçe: derin düşünmek
+   Örnek cümle: Dont contemplate too much when it comes to speaking english and communicating with people bro .
+
+35. contemporary
+   Türkçe: çağdaş
+   Örnek cümle: She enjoys reading contemporary novels.
+
+36. convict
+   Türkçe: mahkum
+   Örnek cümle: The convict was sentenced to five years in prison.
+
+37. conviction
+   Türkçe: dusunce,inanc, mahkumiyet
+   Örnek cümle: His conviction in his abilities helped him succeed.
+
+38. counter
+   Türkçe: karsi, opposite
+
+39. crooked
+   Türkçe: çarpık, egri, duzgun olmayan
+   Örnek cümle: would you like me or crooked joe Biden
+
+40. culprit
+   Türkçe: suçlu
+   Örnek cümle: Everyone was looking for the culprit who stole the money.
+
+41. deem
+   Türkçe: olarak gorulen, dusunmek
+   Örnek cümle: deemed appropriate by your registered family physician on your behalf
+
+42. defining
+   Türkçe: tanımlama
+   Örnek cümle: Defining the rules of the game is important for everyone to understand how to play.
+
+43. Delusion
+   Türkçe: Hezeyan, Sanrı, hayal
+   Örnek cümle: Many people live in a delusion about how easy success can be.
+
+44. Deprecate
+   Türkçe: onaylamamak, kullanimdan kaldirmak, kinamak
+   Örnek cümle: The teacher deprecated the use of phones in class.
+
+45. deprive
+   Türkçe: mahrum etmek
+   Örnek cümle: French people were deprived of their rights.
+
+46. Despise
+   Türkçe: Küçümsemek, nefret etmek
+
+47. destress
+   Türkçe: stres atmak
+   Örnek cümle: Taking a walk in nature can really help you destress and clear your mind.
+
+48. disclose
+   Türkçe: açıklamak, ifsa etmek
+   Örnek cümle: She refused to disclose her sources of information.
+
+49. discrimination
+   Türkçe: ayrımcılık
+   Örnek cümle: Many people face discrimination based on their race.
+
+50. discriminative
+   Türkçe: ayirt edici.
+   Örnek cümle: Her discriminative taste in music makes her a great DJ.
+
+51. disgrace
+   Türkçe: rezalet, utanç
+   Örnek cümle: Her actions brought disgrace to her family.
+
+52. dispute
+   Türkçe: tartışma, red etme
+   Örnek cümle: Habib helps children, but I dispute the idea that he is moral.
+
+53. distinctive
+   Türkçe: kendine özgü, farkli
+   Örnek cümle: The artist has a distinctive style that makes her paintings easily recognizable.
+
+54. distinguish
+   Türkçe: ayırt etmek
+   Örnek cümle: She can easily distinguish different bird species by their songs.
+
+55. divulge
+   Türkçe: ifşa etmek
+   Örnek cümle: no one is willing to divulge all their secrets
+
+56. downturn
+   Türkçe: düşüş
+   Örnek cümle: Experts predict a downturn in the housing market this year.
+
+57. draft
+   Türkçe: taslak
+   Örnek cümle: The draft of the new law will be discussed next week.
+
+58. drastically
+   Türkçe: büyük ölçüde
+   Örnek cümle: what is something you did that drastically improved your attractiveness which you wish you had done sooner
+
+59. drift
+   Türkçe: süruklenmek
+   Örnek cümle: The boat began to drift away from the shore.
+
+60. drown
+   Türkçe: boğulmak
+   Örnek cümle: And if you'd never come for meSeek to this line
+I might've drowned in the melancholy
+
+61. elaborate
+   Türkçe: detaylandır
+   Örnek cümle: The teacher asked us to elaborate on our project.
+
+62. embraces
+   Türkçe: benimser
+   Örnek cümle: Taylor Swift Explains Why She Embraces Both ‘Simplistic and Silly’ and ‘Detailed and Deep’ Lyrics as a Songwriter
+
+63. employ
+   Türkçe: kullanmak, ise almak
+   Örnek cümle: She was employed as a teacher in the local school.
+
+64. Envision
+   Türkçe: Hayal et
+   Örnek cümle: She envisioned herself as a successful artist in the future.
+
+65. equivalent
+   Türkçe: eşdeğer
+   Örnek cümle: The two products are equivalent in quality.
+
+66. evacuate
+   Türkçe: tahliye
+   Örnek cümle: trump evacuated after security incident at white house correspondets dinner;no sign of injuries
+
+67. exceed
+   Türkçe: aşmak
+   Örnek cümle: Her performance exceeded all expectations.
+
+68. execution
+   Türkçe: yürütme
+   Örnek cümle: it is the execution that separates you
+
+69. exempt
+   Türkçe: muaf
+   Örnek cümle: Donalt Trump and sons to be forever exempt from tax audits
+
+70. Expect
+   Türkçe: bekle
+   Örnek cümle: She expects good results from her exam.
+
+71. experiencing
+   Türkçe: tecrubeleniyor olmak
+   Örnek cümle: Are you experiencing deja vu
+
+72. experiment
+   Türkçe: deney
+   Örnek cümle: We conducted an experiment to see how plants grow in different conditions.
+
+73. factions
+   Türkçe: gruplar
+   Örnek cümle: extremism and mistrust between factions lead to bloodshed
+
+74. Feasible
+   Türkçe: Uygulanabilir, mumkun
+   Örnek cümle: Is it feasible to complete the project within the deadline?
+
+75. featurette
+   Türkçe: kısa tanıtım filmi
+   Örnek cümle: The studio released a featurette to show how the special effects were created for the movie.
+
+76. fiance
+   Türkçe: nişanlı
+   Örnek cümle: She introduced her fiance to her family.
+
+77. flame
+   Türkçe: alev
+   Örnek cümle: She felt a flame of passion when she saw the beautiful painting.
+
+78. flatter
+   Türkçe: yağ cekmek
+   Örnek cümle: She always flatters her boss to get a promotion.
+
+79. Frustrate
+   Türkçe: Sinirlendirmek
+   Örnek cümle: His constant interruptions frustrated the teacher during the lesson.
+
+80. fuse
+   Türkçe: sigorta
+   Örnek cümle: Make sure to replace the fuse if the lights go out.
+
+81. glazing
+   Türkçe: yalakalik, asiri ovme
+   Örnek cümle: he is glazing the teacher to get a better grade
+
+82. glitter
+   Türkçe: parilti
+   Örnek cümle: The stars glittered in the night sky.
+
+83. grazing
+   Türkçe: otlatma
+   Örnek cümle: The sheep were grazing peacefully on the hillside.
+
+84. groundbreaking
+   Türkçe: çığır açan
+   Örnek cümle: This groundbreaking research has changed the way we understand climate change.
+
+85. handle
+   Türkçe: üstesinden gelmek
+   Örnek cümle: if you overload your brain more than it can handle it wont serve your purpose
+
+86. handoff
+   Türkçe: devretme
+   Örnek cümle: During the meeting, she did a handoff of the project to her colleague.
+
+87. identify
+   Türkçe: tanımlamak,determine,distinguish
+   Örnek cümle: Uncle Naci identifies my independence as a threat, but he has no moral warrant for that judgment.
+
+88. imperative
+   Türkçe: zorunluluk
+   Örnek cümle: The doctor said it is imperative to take the medicine regularly.
+
+89. impression
+   Türkçe: izlenim
+   Örnek cümle: First impressions are importan by the psycholest
+
+90. Industrious
+   Türkçe: Çalışkan
+   Örnek cümle: His industrious nature helped him succeed in his career.
+
+91. Infer
+   Türkçe: Çıkarım yapmak
+   Örnek cümle: The teacher asked us to infer the meaning of the poem from its imagery.
+
+92. inference
+   Türkçe: çıkarım
+   Örnek cümle: From the way she smiled, I made an inference that she was happy.
+
+93. initiative
+   Türkçe: insiyatif
+   Örnek cümle: She took the initiative to start a new project at work.
+
+94. instate
+   Türkçe: yerleştirmek
+   Örnek cümle: The committee decided to instate a new leader for the project.
+
+95. intact
+   Türkçe: bozulmamış
+   Örnek cümle: be that as it may he kept some of the most important achievements of the revolution intact
+
+96. intercorse
+   Türkçe: cinsel ilişki
+   Örnek cümle: They had a long intercourse about their future plans.
+
+97. Intervene
+   Türkçe: Müdahale et
+   Örnek cümle: The teacher had to intervene when the students started arguing.
+
+98. invert
+   Türkçe: ters çevirmek
+   Örnek cümle: When fear rises, values get inverted.
+
+99. Justify
+   Türkçe: hakli cikarmak,savunmak
+
+100. keep
+   Türkçe: surekli
+   Örnek cümle: when your regular keeps coming back and wont stop talking
+
+101. lame
+   Türkçe: berbat, sıkıcı
+   Örnek cümle: He had a lame leg after the accident.
+
+102. leash
+   Türkçe: tasma
+   Örnek cümle: I always take my dog for a walk with a leash.
+
+103. lockdown
+   Türkçe: karantina
+   Örnek cümle: During the pandemic, many cities experienced a strict lockdown.
+
+104. might
+   Türkçe: belki
+   Örnek cümle: She might join us for the movie if she finishes her homework.
+
+105. mind
+   Türkçe: rahatsiz olmak
+   Örnek cümle: IF YOU DONT MIND, me saying so you look a little bit tired
+
+106. nonchalant
+   Türkçe: umursamaz
+   Örnek cümle: Despite the chaos around him, he remained nonchalant, sipping his coffee as if nothing was happening.
+
+107. obsolete
+   Türkçe: modası geçmiş
+   Örnek cümle: Many people believe that printed books will become obsolete in the digital age.
+
+108. once
+   Türkçe: bir kere oldu mu, olur olmaz
+   Örnek cümle: Once the Supabase connection is stable, the reservation system is bound to work perfectl
+
+109. outcome
+   Türkçe: sonuç
+   Örnek cümle: The outcome of the experiment was surprising.
+
+110. outsmart
+   Türkçe: zekasıyla alt etmek
+   Örnek cümle: The cunning fox outsmarted the hunters.
+
+111. overlook
+   Türkçe: no regard for
+   Örnek cümle: Don't overlook the importance of studying every day.
+
+112. overstep
+   Türkçe: aşmak
+   Örnek cümle: If you make provisions against ignorant people, they won’t overstep their boundaries
+
+113. parsely
+   Türkçe: maydanoz
+   Örnek cümle: The recipe calls for a handful of chopped parsley to enhance the taste.
+
+114. pass
+   Türkçe: geçmek
+   Örnek cümle: Please pass the salt.
+
+115. patchwork
+   Türkçe: yamali bohca, bozulmus
+   Örnek cümle: europa in a chaotic patchwork
+
+116. paved
+   Türkçe: döşenmiş
+   Örnek cümle: The road was paved last summer.
+
+117. peek
+   Türkçe: göz at
+   Örnek cümle: She took a quick peek at the surprise party decorations.
+
+118. Peer
+   Türkçe: Akran, detaylica bakmak
+   Örnek cümle: He had to peer through the fog to see the road ahead.
+
+119. perceive
+   Türkçe: algılamak
+   Örnek cümle: She can easily perceive the emotions of others.
+
+120. persecute
+   Türkçe: zulmetmek
+   Örnek cümle: Many people were persecuted for their religious beliefs in the past.
+
+121. practicaly
+   Türkçe: nerdeyse yuzde yuz
+   Örnek cümle: The project is practically finished; we just need to add a few final touches.
+
+122. praise
+   Türkçe: övgü
+   Örnek cümle: She received praise for her excellent performance.
+
+123. precipitation
+   Türkçe: yağış
+   Örnek cümle: The weather forecast predicts heavy precipitation this weekend.
+
+124. Precise
+   Türkçe: kusursuz, tam, kesin
+   Örnek cümle: Her instructions were very precise, so everyone understood what to do.
+
+125. premonition
+   Türkçe: önsezi, his
+   Örnek cümle: i had premonition that we fell into a rhythm
+
+126. pride
+   Türkçe: gurur
+   Örnek cümle: The team celebrated their victory with pride.
+
+127. proceduralization
+   Türkçe: prosedürleştirme
+   Örnek cümle: fo you know proceduralization problem
+
+128. proceed
+   Türkçe: ilerlemek
+   Örnek cümle: Please proceed to the next step in the instructions.
+
+129. Prominent
+   Türkçe: Öne çıkan, belirgin
+   Örnek cümle: Uncle Naci identifies my independence as a threat; fear is prominent, but no warrant exists.
+
+130. prosecute
+   Türkçe: dava açmak
+   Örnek cümle: The state decided to prosecute the company for environmental violations.
+
+131. prospect
+   Türkçe: potansiyel müşteri
+   Örnek cümle: There is a good prospect for success in this project.
+
+132. prostition
+   Türkçe: fuhuş
+   Örnek cümle: Many countries have different laws regarding prostitution.
+
+133. provision
+   Türkçe: önlem almak
+   Örnek cümle: Since the water will be cut off, we made provisions and stored water
+
+134. qualify
+   Türkçe: elemeleri gecmek
+   Örnek cümle: She worked hard to qualify for the national team.
+
+135. quote
+   Türkçe: alıntı
+   Örnek cümle: There is a quote by Leo Tolstoy that I really like: No one is satisfied with their situation, but everyone is satisfied with their own mind. I think it is one of the sharpest psychological observations in literary history
+
+136. rarely
+   Türkçe: nadiren, seldom, almost never
+   Örnek cümle: She rarely goes to the movies on weekends.
+
+137. reciprocal
+   Türkçe: karşılıklı
+   Örnek cümle: Unreciprocated respect leads to status loss.
+
+138. reciprocity
+   Türkçe: karsiliklilik
+   Örnek cümle: Respect without reciprocity turns into submission.
+
+139. recognize
+   Türkçe: tanımak, hatirlamak
+   Örnek cümle: other europan powers recognized the new frenc regime
+
+140. regard
+   Türkçe: olarak gorme
+   Örnek cümle: I regard her as my best friend.
+
+141. regarding
+   Türkçe: ilgili
+   Örnek cümle: I have some questions regarding the project timeline.
+
+142. reign
+   Türkçe: saltanat, donem
+   Örnek cümle: unleashed a reign of terror
+
+143. reinstate
+   Türkçe: Eski durumuna getir
+   Örnek cümle: The company decided to reinstate the employee after the investigation.
+
+144. replicate
+   Türkçe: kopyalamak
+   Örnek cümle: Scientists often try to replicate the results of previous experiments.
+
+145. residual
+   Türkçe: kalıntı
+   Örnek cümle: The residual effects of the medicine can last for several hours.
+
+146. Retract
+   Türkçe: Geri Çekme
+   Örnek cümle: I deliberately retracted myself from being the information carrier, even while present at the hospital.
+
+147. retreat
+   Türkçe: geri çekilmek
+   Örnek cümle: During the storm, the hikers had to retreat to their camp.
+
+148. revert
+   Türkçe: geri al
+   Örnek cümle: The software will revert to the previous version if there are any issues.
+
+149. rooted
+   Türkçe: köklü
+   Örnek cümle: Her beliefs are rooted in her childhood experiences.
+
+150. ruminating
+   Türkçe: üzerinde derin derin düşünme
+   Örnek cümle: After the meeting, she spent hours ruminating on the feedback she received.
+
+151. scholar
+   Türkçe: akademisyen
+   Örnek cümle: Young scholars try to make out why this lag exists.
+
+152. sentiments
+   Türkçe: duygular
+   Örnek cümle: napolyon has fairly anti french sentiments
+
+153. shave
+   Türkçe: tıraş olmak
+   Örnek cümle: which do you prefer , shaving or using beard trimmer
+
+154. slut
+   Türkçe: sürtük
+   Örnek cümle: She was called a slut for dating multiple guys at once.
+
+155. snub
+   Türkçe: dislamak ilgi gostermemek
+   Örnek cümle: trump snubs his big faith event to go golfing
+
+156. Splendid
+   Türkçe: Görkemli
+   Örnek cümle: His lack of urgency was splendid in a room full of panic.
+
+157. split
+   Türkçe: Bölmek, ayirmak
+   Örnek cümle: They decided to split the costs of the trip.
+
+158. spreade
+   Türkçe: yaymak
+   Örnek cümle: to prevent the spread of liberty cross europa
+
+159. staff
+   Türkçe: kadro
+   Örnek cümle: Our company has a dedicated staff that works hard every day.
+
+160. staging
+   Türkçe: hazırlık aşaması
+   Örnek cümle: They spent a lot of time on the staging for the wedding, making sure everything looked perfect.
+
+161. state
+   Türkçe: ifade etme, expres
+   Örnek cümle: She stated her opinion clearly.
+
+162. stature
+   Türkçe: boy, statü,
+   Örnek cümle: the tyrant who invaded nearly all of europe to compensate for his personal, stature-based insecurities.
+
+163. stimulate
+   Türkçe: tetiklemek, harekete gecirmek
+   Örnek cümle: Silence doesn’t stimulate weakness — it stimulates ambiguity
+
+164. stingy
+   Türkçe: pinti
+   Örnek cümle: He is so stingy that he never buys lunch for his friends.
+
+165. strike
+   Türkçe: grev, vurmak
+   Örnek cümle: The teachers went on strike to demand better working conditions.
+
+166. stump
+   Türkçe: şaşırtmak,affakamak
+   Örnek cümle: He was stumped by the difficult math problem.
+
+167. stuned
+   Türkçe: şaşkın
+   Örnek cümle: She was stunned when she won the first prize in the competition.
+
+168. succeed
+   Türkçe: başarmak
+   Örnek cümle: i will succeed this summer.
+
+169. sue
+   Türkçe: dava aç
+   Örnek cümle: After the accident, he chose to sue the driver for damages.
+
+170. surging
+   Türkçe: artan
+   Örnek cümle: young americans are surging to socialism
+
+171. Switzerland
+   Türkçe: İsviçre
+   Örnek cümle: Switzerland has four official languages: German, French, Italian, and Romansh.
+
+172. synonym
+   Türkçe: eşanlamlı sözcük
+   Örnek cümle: The word "happy" has synonyms like "joyful" and "cheerful".
+
+173. tailor
+   Türkçe: uyarlamak
+   Örnek cümle: preply has a tutor who can tailor lessons to your spesifik needs
+
+174. tend
+   Türkçe: Bakmak
+   Örnek cümle: it is mandatory for me to tend the plants and soil during my break to rest  my mind and find a way to destress
+
+175. threatened
+   Türkçe: tehdit edilmiş
+   Örnek cümle: She felt threatened by the aggressive behavior of her classmate.
+
+176. toast
+   Türkçe: kadeh kaldir
+   Örnek cümle: During the wedding, everyone stood up to make a toast.
+
+177. trait
+   Türkçe: kişisel özellik
+   Örnek cümle: One of her best traits is her kindness.
+
+178. underwear
+   Türkçe: iç çamaşırı
+   Örnek cümle: you are all struggling to find underwear for your asses
+
+179. utilize
+   Türkçe: etkili şekilde kullanmak
+   Örnek cümle: We should utilize all available resources for the project.
+
+180. violate
+   Türkçe: ihlal etmek
+   Örnek cümle: The company was fined for violating safety regulations.
+
+181. voice
+   Türkçe: ifade etmek
+   Örnek cümle: James Bond star voices sadness over future of 007 series
+
+182. warrant
+   Türkçe: hangi hakla yaptin
+   Örnek cümle: ​By what warrant did you kidnaping Maduro?
+
+183. workaround
+   Türkçe: geçici çözüm
+   Örnek cümle: artificial intelligence proposeing workarounds when the searching
+
+========================================================================
+2. İFADELER (292)
+========================================================================
+
+1. a precise and flawless shot
+   Türkçe: kesin ve kusursuz bir şut
+   Örnek cümle: Which football term describes a precise and flawless shot that results in a goal?
+
+2. A trained dog
+   Türkçe: Eğitimli bir köpek
+
+3. act up
+   Türkçe: sorun cikarmak
+   Örnek cümle: “Adobe is acting up since I’m using a cracked version.”
+
+4. addreessing transition
+   Türkçe: geçişi ele alma, cozmeye calisma
+   Örnek cümle: we need to addresd this problem immeditaly
+
+5. ahead of you
+   Türkçe: önünde
+   Örnek cümle: There are many challenges ahead of you in this project.
+
+6. appeal tradition
+   Türkçe: geleneğe başvurma
+   Örnek cümle: we need to evaluate this proposal based on its current merits
+
+7. are suggested
+   Türkçe: önerilmektedir
+   Örnek cümle: how many real world interviews are suggested to make the process feel normal
+
+8. are tailored
+   Türkçe: özel olarak hazırlanmıştır
+
+9. as a matter of fact
+   Türkçe: Aslına bakarsanız
+   Örnek cümle: As a matter of fact, I have been to that restaurant many times.
+
+10. as much as i should
+   Türkçe: .
+   Örnek cümle: i dont  sleep as much as i should
+
+11. as the depicted
+   Türkçe: tasvir edildiği gibi
+   Örnek cümle: We should follow the instructions as the depicted in the manual.
+
+12. ask me out
+   Türkçe: bana cikma teklif et
+   Örnek cümle: Dad I have been babysutting fir for years asked me out
+
+13. Associate producer
+   Türkçe: Yardımcı yapımcı
+
+14. assume office
+   Türkçe: göreve başlamak
+
+15. at the time
+   Türkçe: o sırada
+   Örnek cümle: the only kind that could be stably maintained at the time
+
+16. attributed to tolstoy
+   Türkçe: Tolstoy'a atfedilen
+   Örnek cümle: There is a quote attributef to Tolstoy that I really like: No one is satisfied with their situation, but everyone is satisfied with their own mind.
+
+17. back in the day
+   Türkçe: eskiden
+   Örnek cümle: Back in the day, we used to play outside until it got dark.
+
+18. back together
+   Türkçe: bir araya gelmek
+   Örnek cümle: It was great to see my friends back together after the summer break.
+
+19. bank on
+   Türkçe: güvenmek
+   Örnek cümle: She had always banked on her charm as leverage.
+
+20. be that as it may
+   Türkçe: her ne kadar öyle olsa da
+   Örnek cümle: be that as it may he kept the gains of the revolution intact
+
+21. beat down
+   Türkçe: dövmek
+   Örnek cümle: The bully tried to beat down the smaller kid during recess.
+
+22. begin browsing instantly
+   Türkçe: anında gezinmeye başla
+
+23. borrow a book
+   Türkçe: kitap ödünç al
+
+24. bottle up
+   Türkçe: duygulari icine atmak
+   Örnek cümle: She tends to bottle up her feelings instead of talking about them.
+
+25. bound to
+   Türkçe: kesin
+   Örnek cümle: If we don't fix this bug, the system is bound to fail.
+
+26. break down
+   Türkçe: kucuk parcalara bolup analiz etmek
+   Örnek cümle: Let's break down the project into smaller tasks to make it easier.
+
+27. bring about
+   Türkçe: neden olmak
+   Örnek cümle: The team’s efforts brought about a victory in the championship game.
+
+28. bring up
+   Türkçe: konuyu açmak
+   Örnek cümle: During dinner, she decided to bring up her plans for the summer vacation.
+
+29. brisk walking
+   Türkçe: tempolu yürüyüş
+   Örnek cümle: She prefers brisk walking over jogging because it feels easier on her knees.
+
+30. bullshit with
+   Türkçe: saçmalık biriyle
+   Örnek cümle: “I want a teacher who’s also a friend I can joke around and bullshit with.”
+
+31. burst out
+   Türkçe: haykırmak, aniden kahkaha
+   Örnek cümle: She burst out laughing when she heard the funny joke.
+
+32. call off
+   Türkçe: iPTAL
+   Örnek cümle: The manager decided to call off the meeting.
+
+33. catch up
+   Türkçe: yakalamak, sohbet etmek
+   Örnek cümle: Let's meet for coffee and catch up on each other's lives.
+
+34. chime in
+   Türkçe: katılmak
+   Örnek cümle: As soon as the teacher asked a question, several students chimed in with their answers.
+
+35. circumstances leading the athlets disqualification
+   Türkçe: sporcunun diskalifiye edilmesine yol açan koşullar
+   Örnek cümle: the judges considered the circumstances leading the athlets disqualification
+
+36. cognitive defusion
+   Türkçe: bilişsel ayrışma
+   Örnek cümle: Using cognitive defusion techniques, she learned to let go of her worries and focus on the present moment.
+
+37. come out
+   Türkçe: birseyin piyasaya cikmasi,
+   Örnek cümle: this series come out as kids show
+
+38. come to power
+   Türkçe: iktidara gelmek
+   Örnek cümle: When the dictator was overthrown, a new government came to power.
+
+39. come up
+   Türkçe: ortaya çıkmak, firsat
+   Örnek cümle: New opportunities come up every day in this business.
+
+40. could you spare some change
+   Türkçe: Üzerinizde biraz bozuk para var mı?
+   Örnek cümle: Excuse me, could you spare some change? I need to buy some food.
+
+41. count on
+   Türkçe: güvenmek
+   Örnek cümle: General Mazlum counted on long-term USA protection. But Trump chose Shara when equation changed
+
+42. cut down
+   Türkçe: azaltmak
+   Örnek cümle: I’ve cut down on spending time with weak-minded people
+
+43. disposed to
+   Türkçe: meyilli
+   Örnek cümle: He seems disposed to agree with the new plan.
+
+44. do away with
+   Türkçe: ortadan kaldırmak
+   Örnek cümle: the revulation promised do away with old social hierarchy
+
+45. draining you
+   Türkçe: seni tüketiyor
+   Örnek cümle: what is you didnt reliaze was draining you
+
+46. draw out
+   Türkçe: toplantiyi uzatmak, yetenek çıkarmak, para çekmek
+   Örnek cümle: NBC draw out the actors talent
+
+47. draw up
+   Türkçe: hazırlamak
+   Örnek cümle: After the meeting, she will draw up a report to share with the team.
+
+48. drawn down
+   Türkçe: çekilmiş, azaltilmis
+   Örnek cümle: The funds in the account were drawn down to pay for the new project.
+
+49. drew reaction
+   Türkçe: tepki cekti
+   Örnek cümle: His speech drew reaction from the audience, with many applauding and some expressing disagreement.
+
+50. drop by
+   Türkçe: uğramak
+   Örnek cümle: She decided to drop by the café after work to grab a coffee.
+
+51. dwell on something
+   Türkçe: bir şey üzerinde durmak
+   Örnek cümle: It's not good to dwell on the past; you should focus on the future.
+
+52. early on
+   Türkçe: başlarda
+   Örnek cümle: She was very shy early on, but she became more confident over time.
+
+53. end up with
+   Türkçe: sonunda
+   Örnek cümle: After searching for hours, we ended up with the perfect gift for her birthday.
+
+54. even more privacy
+   Türkçe: daha da fazla gizlilik
+   Örnek cümle: make your messages disappear for even more privacy
+
+55. event handler
+   Türkçe: olay işleyici
+
+56. everyone was instructed
+   Türkçe: herkese talimat verildi
+   Örnek cümle: During the fire drill, everyone was instructed to exit the building calmly.
+
+57. executive's admission
+   Türkçe: yöneticinin itirafı
+   Örnek cümle: bursaspor executive's admission regarding amedspor: they promoted to the superlig
+
+58. Existential issues
+   Türkçe: Varoluşsal sorunlar
+   Örnek cümle: The book explores various existential issues, asking what it means to truly live.
+
+59. failed to
+   Türkçe: -e başarısız oldu
+   Örnek cümle: She failed to complete her homework on time.
+
+60. failed to compile
+   Türkçe: derleme başarısız oldu
+   Örnek cümle: the project failed to compile
+
+61. falls to Trump backed
+   Türkçe: Trump destekli olana yenilir
+   Örnek cümle: Massie falls to Trump- backed challenger
+
+62. far ahead
+   Türkçe: çok ileride
+   Örnek cümle: his laws were still far ahead of france's neighbors
+
+63. far too many
+   Türkçe: çok fazla
+   Örnek cümle: We received far too many applications for the job, making it difficult to choose.
+
+64. fascinating realm
+   Türkçe: büyüleyici diyar
+   Örnek cümle: She loves to read about the fascinating realm of ancient history.
+
+65. fetch up
+   Türkçe: varmak, ulasmak
+   Örnek cümle: They fetched up at the party later than everyone else.
+
+66. fly off
+   Türkçe: uçup gitmek
+   Örnek cümle: The crow flew off the tree branch
+
+67. follow through
+   Türkçe: sonuna kadar
+   Örnek cümle: She promised to help with the project, and I hope she will follow through.
+
+68. for sure
+   Türkçe: kesinlikle
+   Örnek cümle: We are going to win the game for sure.
+
+69. freak out
+   Türkçe: çıldırmak
+   Örnek cümle: She freaked out when she lost her phone and walet
+
+70. get across my point clearly
+   Türkçe: meramımı net bir şekilde anlatmak
+   Örnek cümle: I struggle to get across my point clearly in English.
+
+71. get ahead
+   Türkçe: ilerlemek, öne geçmek
+   Örnek cümle: He took extra courses to get ahead in his career.
+
+72. get along
+   Türkçe: iyi geçinmek
+   Örnek cümle: Even though they have different opinions, they still get along.
+
+73. get at
+   Türkçe: almak,ulasmek,erismek
+   Örnek cümle: Can you get at the top shelf without a ladder?
+
+74. get back
+   Türkçe: geri gelmek,  intikam
+
+75. get by
+   Türkçe: idare etmek
+   Örnek cümle: I don't have much money, but I can get by with what I have.
+
+76. get confused
+   Türkçe: kafasının karışması
+   Örnek cümle: I often get confused when I try to solve difficult math problems.
+
+77. get down
+   Türkçe: ise koyulmak
+   Örnek cümle: We need to get down to work if we want to finish on time.
+
+78. get laid
+   Türkçe: sevişmek
+   Örnek cümle: She said she wasn't looking for a relationship, just someone to get laid with.
+
+79. get my car renewed
+   Türkçe: Arabamı yenilemek
+   Örnek cümle: so i have to get it renewed
+
+80. get my hair cut
+   Türkçe: Saçımı kestirmek
+   Örnek cümle: I need to get my hair cut before the party this weekend.
+
+81. get off
+   Türkçe: kurtulmak, uzak durmak
+   Örnek cümle: He decided to get off work early today.
+
+82. get on
+   Türkçe: anlasmak gecinmek
+   Örnek cümle: Do you get on well with your classmates?
+
+83. get over
+   Türkçe: üstesinden gelmek, atlatmak
+   Örnek cümle: It took her a long time to get over her cold.
+
+84. get promoted
+   Türkçe: üst statuye gecme
+   Örnek cümle: bursaspor executive's admission regarding amedspor: they promoted to the superlig
+
+85. get quote
+   Türkçe: fiyat teklifi al
+   Örnek cümle: Before we decide, let's get a quote from a few different companies.
+
+86. get sleep
+   Türkçe: uyu
+   Örnek cümle: After a long day, all I want to do is get sleep.
+
+87. get the most out
+   Türkçe: en iyi şekilde yararlan
+   Örnek cümle: your biggest mistake you dont get the most out of your time and work
+
+88. get through
+   Türkçe: Üstesinden gelmek, bitirmek, tlfn
+   Örnek cümle: I need to get through my homework before I can play outside.
+
+89. get to
+   Türkçe: ulaşmak
+   Örnek cümle: how do you usually get to the airport
+
+90. get up and running
+   Türkçe: çalışır duruma getirmek
+   Örnek cümle: Let me just show you the basics so that you can get up and running in just a few minutes.
+
+91. get wrecked
+   Türkçe: ezildin
+
+92. getting deep
+   Türkçe: we are getting deep today
+
+93. give in
+   Türkçe: pes etmek
+   Örnek cümle: He didn't want to go to the party, but he gave in when his friends insisted.
+
+94. go over
+   Türkçe: üzerinden geçmek
+   Örnek cümle: We need to go over the budget before the meeting.
+
+95. got loud
+   Türkçe: ses yükseldi
+
+96. hand out
+   Türkçe: dağıtmak
+   Örnek cümle: The teacher will hand out the homework assignments at the end of class.
+
+97. hang on
+   Türkçe: hatta beklemek, asmak
+   Örnek cümle: Can you hang on while I check the information?
+
+98. has taken over
+   Türkçe: devraldı
+   Örnek cümle: koray kavukcuoglu has taken over as head of google deepmin
+
+99. hereditary privilege
+   Türkçe: kalıtsal ayrıcalık
+   Örnek cümle: the abolition of hereditary privilege oh yeah thats my favorite toast
+
+100. hold onto
+   Türkçe: tutun
+   Örnek cümle: napolleon to hold onto his gains on a bloody stage
+
+101. Hold out
+   Türkçe: Dayanmak, uzatmak
+   Örnek cümle: Even though it was tough, they managed to hold out until help arrived.
+
+102. hold up
+   Türkçe: durdurmak,delay
+   Örnek cümle: Cyllene Tech was held up by capital limitations, not incompetence.
+Ideas and execution were ready; money wasn’t.
+
+103. Holding a party
+   Türkçe: Parti vermek
+
+104. how come
+   Türkçe: nasıl yani
+   Örnek cümle: how come you know so much about fever
+
+105. how did the agent do
+   Türkçe: ajan nasıl yaptı
+
+106. how you been
+   Türkçe: Nasılsın
+   Örnek cümle: Hey! It's been a while. How you been?
+
+107. i am sick of
+   Türkçe: bıktım
+   Örnek cümle: I am sick of waiting for you.
+
+108. i caused nothing but trouble
+   Türkçe: problemden başka bir şey olmadım
+
+109. i don't feel like
+   Türkçe: İçimden gelmiyor
+   Örnek cümle: i don't feel like speaking English at all
+
+110. i don't give a damn
+   Türkçe: umurumda değil
+   Örnek cümle: He can say whatever he wants; I don't give a damn about his opinion.
+
+111. i get down
+   Türkçe: moralim bozuluyor
+
+112. i haven't given any thought
+   Türkçe: Hiç düşünmedim
+
+113. i put this
+   Türkçe: ifade etmek
+   Örnek cümle: how should i put this without distorting basic meaning
+
+114. i putt you through hell
+   Türkçe: seni cehennemden geçirdim
+
+115. i should have had
+   Türkçe: sahip olmalıydım
+   Örnek cümle: You are the son that i should have had
+
+116. i was asked
+   Türkçe: bana soruldu
+   Örnek cümle: I was asked if I wanted to join the team.
+
+117. I'd better warn you
+   Türkçe: Seni uyarsam iyi olur
+   Örnek cümle: My buddy set me up on a blind date and he said, "I'd better warn you, she's expecting a baby."
+
+I felt like such an idiot sitting in the bar wearing just a diaper...
+
+118. i'll be down a second
+   Türkçe: Bir saniyeye aşağıda olacağım
+
+119. ideally contain
+   Türkçe: ideal olarak içermeli
+   Örnek cümle: According to the source, how many sentences should a 'Tell me about yourself' answer ideally contain?
+
+120. in the context of
+   Türkçe: bağlamında
+   Örnek cümle: She made her decision in the context of the current economic situation.
+
+121. incapable of real leadership
+   Türkçe: gerçek bir liderlikten yoksun
+   Örnek cümle: but the revolutionaries were incapable of real leadership
+
+122. information that one has
+   Türkçe: birinin sahip olduğu bilgi
+   Örnek cümle: To understand or make a conclusion about something from information that one has
+
+123. is said
+   Türkçe: söylenir
+   Örnek cümle: messi is said to have won the award last year.
+
+124. it needs to be charged
+   Türkçe: şarj edilmesi gerekiyor
+
+125. its your turn now
+   Türkçe: Şimdi sıra sende
+
+126. Joby acquires defense tech company
+   Türkçe: Joby, savunma teknolojisi şirketini satın aldı
+
+127. just play dead
+   Türkçe: sadece ölü taklidi yap
+
+128. keep away
+   Türkçe: uzak durun
+   Örnek cümle: The sign says to keep away from the construction area.
+
+129. keep off
+   Türkçe: basma, dokunma, uzak dur
+   Örnek cümle: Please keep off the grass to help it grow.
+
+130. keep to
+   Türkçe: sadik kalmak ,tutmak, sinan ogan
+   Örnek cümle: It's important to keep to the schedule if we want to finish on time.
+
+131. keep up
+   Türkçe: sürdür,yetismek
+   Örnek cümle: She runs very fast, and I have to work hard to keep up with her.
+
+132. keeps defeating
+   Türkçe: yenmeye devam ediyor
+   Örnek cümle: Why the Odyssey Keeps Defeating Filmmakers
+
+133. kick back
+   Türkçe: kafa dinlemek, rahatlamak
+   Örnek cümle: After a long day of working, I just want to kick back and watch a movie
+
+134. Kindness shown
+   Türkçe: Gösterilen nezaket
+   Örnek cümle: Kindness shown when punishing someone or when having the power to harm them
+
+135. kissing up
+   Türkçe: yaranmaya çalışmak
+   Örnek cümle: He was kissing up to the boss during the meeting, hoping for a promotion.
+
+136. lash out
+   Türkçe: saldırmak, bagirmak
+   Örnek cümle: When he was criticized, he tended to lash out at his friends.
+
+137. last longer
+   Türkçe: daha uzun ömürlü
+   Örnek cümle: Napoleon's fame will last longer than his empire
+
+138. lay down
+   Türkçe: yatırmak
+   Örnek cümle: The soldier was ordered to lay down his arms.
+
+139. lay off
+   Türkçe: işten çıkarmak
+   Örnek cümle: The company had to lay off several employees due to budget cuts.
+
+140. let down
+   Türkçe: hayal ırıklığına uğratmak
+   Örnek cümle: I felt let down when my friend didn't come to my birthday party.
+
+141. Life Examined Through Death
+   Türkçe: Ölümle İncelenen Yaşam
+
+142. loads of time
+   Türkçe: bolca zaman
+   Örnek cümle: well, i've got loads of time. i'm not gonna give up
+
+143. longer matter
+   Türkçe: daha önemli daha uzun
+   Örnek cümle: it no longer matters where an idea comes from
+
+144. look after
+   Türkçe: ilgilenmek, göz kulak olmak
+   Örnek cümle: I will look after my little brother while my parents are out.
+
+145. look down
+   Türkçe: küçük görmek
+   Örnek cümle: She tends to look down on people who don’t have the same education as her.
+
+146. look for
+   Türkçe: aramak
+   Örnek cümle: We should look for a restaurant that serves pizza.
+
+147. look forward
+   Türkçe: sabirsizlikla beklemek
+   Örnek cümle: She looks forward to meeting her friends at the park.
+
+148. look into
+   Türkçe: incelemek, detaylara bakmak
+   Örnek cümle: Can you look into why the website is not working?
+
+149. look out
+   Türkçe: dikkat et , bak
+   Örnek cümle: Look out! I think a bee is flying towards you!
+
+150. look up
+   Türkçe: bakmak
+   Örnek cümle: I need to look up the meaning of this word in the dictionary.
+
+151. look up to
+   Türkçe: i look up to my uncle musa when i was young
+
+152. made up
+   Türkçe: uydurma
+   Örnek cümle: what is someting that sounds made up, but actually happened to you
+
+153. make feel
+   Türkçe: hissettir
+   Örnek cümle: making their remarkable presents felt
+
+154. make inspection
+   Türkçe: denetim yap
+   Örnek cümle: The teacher made an inspection of the classroom to ensure it was clean.
+
+155. make it up to
+   Türkçe: telafi etmek
+   Örnek cümle: He was late to the meeting, but he promised to make it up to his team by working extra hours.
+
+156. make out
+   Türkçe: çıkarmak, öpüşmek
+   Örnek cümle: I couldn't make out what he was saying because of the noise.
+
+157. make up
+   Türkçe: uydurmak, barismak, den olusmak
+   Örnek cümle: the team is made up of five desinger
+
+158. making credible commitments
+   Türkçe: inandırıcı taahhütlerde bulunmak
+   Örnek cümle: he was verified creep
+
+159. messi is dispossed
+   Türkçe: Messi topu kaptırdı
+
+160. mixed with fear and wonder
+   Türkçe: korku ve hayranlıkla karışık
+   Örnek cümle: It took a lot of nerve for her to speak in front of the large crowd.
+
+161. most if not all
+   Türkçe: hepsi olmasa da çoğu
+   Örnek cümle: i should allocate most, if not all, of my time to english speaking practice.
+
+162. mouth off
+   Türkçe: ağzına geleni soylemek
+   Örnek cümle: Don't mouth off to your teacher; it's not respectful.
+
+163. move in
+   Türkçe: taşınmak
+   Örnek cümle: They just moved in to their new apartment.
+
+164. no regard for
+   Türkçe: hiçe saymak
+   Örnek cümle: Having or showing no regard for danger
+
+165. now and than
+   Türkçe: ara sıra
+   Örnek cümle: She visits her grandparents now and then, especially during holidays.
+
+166. now that
+   Türkçe: madem ki
+   Örnek cümle: Now that you have finished your homework, you can play outside.
+
+167. on the horizon
+   Türkçe: ufukta
+   Örnek cümle: With the new technology on the horizon, our lives will change significantly.
+
+168. once then stop talking
+   Türkçe: bir kez, sonra konuşmayı bırak
+   Örnek cümle: Once you tell me your idea, then stop talking so I can think.
+
+169. out loud
+   Türkçe: sesli bir şekilde
+   Örnek cümle: Can you say that out loud so everyone can hear?
+
+170. out of nowhere
+   Türkçe: hiç yoktan
+   Örnek cümle: She won the competition out of nowhere, surprising all the other contestants.
+
+171. out to get someone
+   Türkçe: birinin kuyusunu kazmak
+   Örnek cümle: they're all out to get me
+
+172. pass out
+   Türkçe: bayılmak
+   Örnek cümle: The teacher will pass out the worksheets at the beginning of the class.
+
+173. pay as you go
+   Türkçe: kullandıkça öde
+   Örnek cümle: I chose a pay as you go plan for my phone so I can control my spending each month.
+
+174. pay off
+   Türkçe: emeklerinin karsiligini almak, hesabı kapatmak
+   Örnek cümle: Training without a gym is painful, but it pays off if you don’t quit.
+
+175. Persecute, prosecute
+   Türkçe: Zulmetmek, dava açmak
+   Örnek cümle: The government was accused of trying to persecute those who spoke out against its policies.
+
+176. pick on
+   Türkçe: dalga gecmek
+   Örnek cümle: they picked on napolyon for his corsican accent
+
+177. pitch to
+   Türkçe: suggest, proposal
+   Örnek cümle: hugh Jackman and Ryan pitch to be part of AVANGER
+
+178. pops up
+   Türkçe: beliriveriyor
+   Örnek cümle: a new error poped up on the screen
+
+179. primal brain
+   Türkçe: ilkel beyin
+   Örnek cümle: Many animals rely on their primal instincts to survive in the wild.
+
+180. prime journal publication
+   Türkçe: seçkin dergi yayını
+
+181. pull of
+   Türkçe: zor bir sey basarmak
+   Örnek cümle: I didn’t think I could wake up at 6:30, but I pulled it off.
+
+182. pull together
+   Türkçe: birlikte hareket, kendini toparlamak
+
+183. put into action
+   Türkçe: harekete gecmek
+   Örnek cümle: She was excited to finally put her ideas into action at the new job.
+
+184. put off
+   Türkçe: ertelemek
+   Örnek cümle: I had to put off the meeting until next week.
+
+185. put out
+   Türkçe: söndür, yayimlamak
+   Örnek cümle: The company decided to put out a new product this summer.
+
+186. put together
+   Türkçe: bir araya getirmek
+   Örnek cümle: We need to put together a team for the project.
+
+187. put toghether
+   Türkçe: bir araya getirmek
+   Örnek cümle: She put together a beautiful puzzle in just a few hours.
+
+188. put up
+   Türkçe: tahamul etmek, yukari koymak.
+   Örnek cümle: Can you put up with the noise?
+
+189. putt out
+   Türkçe: söndür, cikarmak, durdurmak
+   Örnek cümle: Please put out the candle before you leave the room.
+
+190. quite alright
+   Türkçe: gayet iyi
+   Örnek cümle: i am quite alright thanks
+
+191. reach out
+   Türkçe: uzanmak,ulasmak
+   Örnek cümle: The teacher encouraged us to reach out if we had any questions.
+
+192. reputation and repetition
+   Türkçe: itibar ve tekrar
+
+193. retreat to my safe haven
+   Türkçe: güvenli limanıma çekil
+
+194. revolutionizing the landscape
+   Türkçe: manzarayı kökten değiştirmek
+
+195. risk averse
+   Türkçe: riskten kaçınan
+   Örnek cümle: The company’s risk averse strategy helped it survive during economic downturns.
+
+196. road to conquers
+   Türkçe: fetih yolu
+   Örnek cümle: They believe that the road to conquers is paved with perseverance and courage.
+
+197. roll out
+   Türkçe: piyasaya surmek
+   Örnek cümle: nasa rolls out core stage for next mission
+
+198. rule out
+   Türkçe: devre disi birakmak
+   Örnek cümle: After discussing the options, we ruled out the most expensive choice.
+
+199. run away
+   Türkçe: Kaçmak
+   Örnek cümle: When the scary movie started, I wanted to run away from the theater.
+
+200. run for President
+   Türkçe: Cumhurbaşkanlığına aday ol
+
+201. run into
+   Türkçe: karşılaşmak
+   Örnek cümle: I ran into my teacher at the park yesterday.
+
+202. run over
+   Türkçe: gozden gecir, sureyi asmak
+   Örnek cümle: Let's run over the main points of the lesson before the test.
+
+203. running late
+   Türkçe: geç kalmak
+   Örnek cümle: She called to say she is running late because of traffic.
+
+204. seedance 2.0 Free now
+   Türkçe: seedance 2.0 şimdi ücretsiz
+
+205. seize the moment
+   Türkçe: firsati degerlendirme, ani yakalama
+   Örnek cümle: napoleon seize the moment and took complete control
+
+206. self-esteem
+   Türkçe: öz saygı
+   Örnek cümle: Building self-esteem is important for children as they grow up.
+
+207. set down
+   Türkçe: yaziya dokmek ayarlamak
+   Örnek cümle: She set down her thoughts in a journal every night.
+
+208. set off, set out
+   Türkçe: ateşlemek, yola cikmak--amacli cikis
+   Örnek cümle: We set off early in the morning to avoid traffic.
+
+209. set out
+   Türkçe: yola çıkmak
+   Örnek cümle: They set out on their adventure with excitement and energy.
+
+210. she was asked
+   Türkçe: ona soruldu
+   Örnek cümle: During the meeting, she was asked about her opinion on the new plan.
+
+211. should be used
+   Türkçe: kullanılmalıdır
+   Örnek cümle: what technique should be used to make evidence or examples come alive for the interviewer
+
+212. show off
+   Türkçe: hava atmak
+   Örnek cümle: He likes to show off his new car to his friends.
+
+213. shut out
+   Türkçe: dışlamak
+   Örnek cümle: She felt shut out from the group when they didn't invite her to the party.
+
+214. side by side
+   Türkçe: yan yana
+   Örnek cümle: The two paintings hung side by side on the wall, showing different styles.
+
+215. sign off
+   Türkçe: imzala,onaylama
+   Örnek cümle: After reviewing the report, she decided to sign off and send it to the client.
+
+216. snap out of it
+   Türkçe: Kendine gel.
+   Örnek cümle: After a long week, I told my friend to snap out of it and enjoy the weekend.
+
+217. so far
+   Türkçe: şimdiye kadar
+   Örnek cümle: So far, the weather has been perfect for our vacation.
+
+218. sort out
+   Türkçe: problemi çözmek
+   Örnek cümle: Can you help me sort out this mess?
+
+219. spoiled they get
+   Türkçe: şımarıyorlar
+
+220. spot on
+   Türkçe: tam isabet
+   Örnek cümle: The teacher said my answer was spot on, so I felt proud of my work.
+
+221. stand for
+   Türkçe: anlamina gelmek,dayanmak
+   Örnek cümle: The dove stands for peace and harmony.
+
+222. start over
+   Türkçe: baştan başla
+   Örnek cümle: After the project failed, the team agreed to start over with a new plan.
+
+223. step down
+   Türkçe: geri cekil, istifa etmek
+   Örnek cümle: either step down or fight
+
+224. step in
+   Türkçe: müdahale etmek, karışmak.
+   Örnek cümle: When the argument got too loud, I decided to step in and calm everyone down.
+
+225. straight days and intermittent days
+   Türkçe: aralikli günler ve aralıklı günler
+   Örnek cümle: She practiced the piano for two straight days before the concert.
+
+226. straight out
+   Türkçe: doğrudan
+   Örnek cümle: She told him straight out that she didn't like the movie.
+
+227. straight up
+   Türkçe: rasterast
+   Örnek cümle: I’m going to tell you straight up that I didn’t like the movie.
+
+228. straighten out
+   Türkçe: düzeltmek
+   Örnek cümle: trump says i'll straighten it out so fast
+
+229. strike up
+   Türkçe: başlatmak
+   Örnek cümle: She decided to strike up a conversation with the new student in class.
+
+230. supposed to...
+   Türkçe: öyle söyleniyor
+   Örnek cümle: the Amedspor match is supposed to be very important
+
+231. surface level
+   Türkçe: yüzeysel
+   Örnek cümle: The movie was entertaining, but it only touched on the surface level of the main issue.
+
+232. switch away
+   Türkçe: uzaklaş, gecis yapmak
+   Örnek cümle: In VS Code or Cursor, which feature allows you to see the code of a function inline without switching away from your current file?
+
+233. take a bath
+   Türkçe: banyo yap
+   Örnek cümle: On weekends, I often take a bath to unwind.
+
+234. take a class
+   Türkçe: bir derse gir
+   Örnek cümle: She wants to take a class on computer programming this summer.
+
+235. take a shower
+   Türkçe: duş al
+   Örnek cümle: She will take a shower after her workout at the gym.
+
+236. take a step
+   Türkçe: bir adım at
+   Örnek cümle: She decided to take a step towards her dream of becoming an artist.
+
+237. take charge of
+   Türkçe: sorumluluğu üstlenmek
+   Örnek cümle: She decided to take charge of the project to ensure it was completed on time.
+
+238. take cover
+   Türkçe: siper al
+   Örnek cümle: As soon as the alarm went off, everyone was instructed to take cover in the nearest safe area.
+
+239. take look
+   Türkçe: bakmak, kontrol etmk
+   Örnek cümle: Can you take a look at my homework and tell me what you think?
+
+240. take measures
+   Türkçe: önlem almak
+   Örnek cümle: After the storm, the community took measures to help those who were affected.
+
+241. take on
+   Türkçe: sorumluluk üstüne almak, üstlenmek
+   Örnek cümle: They took on the responsibility of organizing the event.
+
+242. take over
+   Türkçe: Devralmak
+   Örnek cümle: After the CEO resigned, the vice president will take over the company.
+
+243. take things in hand
+   Türkçe: işleri ele almak
+   Örnek cümle: i've come to take things in hand
+
+244. take up
+   Türkçe: HOBI EDINMEK, bir seyin haystina girmesi
+   Örnek cümle: I took up philosophy not to feel smart, but to survive power games.
+
+245. that refers to
+   Türkçe: ifade ede, isaret ediyor
+   Örnek cümle: A word that refers to an action, state, or occurrence.
+
+246. the judges considered the circumstances
+   Türkçe: jüriler koşulları değerlendirdi
+   Örnek cümle: the judges considered the circumstances leading the athlets disqualification
+
+247. the only catch
+   Türkçe: tek pürüz
+   Örnek cümle: The job sounds perfect, but the only catch is that it requires a lot of travel.
+
+248. the opportunity that has seized
+   Türkçe: yakalanan fırsat
+   Örnek cümle: the opportunity that turkey has seized with amedspor
+
+249. the produced plants
+   Türkçe: üretilen bitkiler
+
+250. the response stopped arriving
+   Türkçe: yanıt gelmemeye başladı
+
+251. the way you talking
+   Türkçe: konuşma tarzın
+   Örnek cümle: the way you talking is stupid
+
+252. they can take away
+   Türkçe: ellerinden alabilirler
+
+253. they surrendered
+   Türkçe: teslim oldular
+   Örnek cümle: surround is not same mean surrender
+
+254. they were fierce competitors
+   Türkçe: Onlar kıyasıya rakiplerdi
+
+255. thing is
+   Türkçe: mesele şu ki
+
+256. through it all
+   Türkçe: tüm bunlara rağmen
+   Örnek cümle: still i kept building a world through it all
+
+257. tied to
+   Türkçe: bağlı
+   Örnek cümle: His happiness is tied to his friendships and social life.
+
+258. tied up
+   Türkçe: meşgul, bir yerde bagli kalmak
+   Örnek cümle: He got tied up in a meeting and couldn't answer his phone.
+
+259. to be in talks
+   Türkçe: görüşme halinde olmak
+   Örnek cümle: Johnny Depp
+Johnny Depp in talks to return to Pirates of the Caribbean franchise
+
+260. To cause pain
+   Türkçe: Acıya neden olmak
+
+261. to draft messages
+   Türkçe: mesaj taslakları oluşturmak için
+   Örnek cümle: Hi, I'm Gemini in Google Messages. Chat with me to draft messages, brainstorm ideas, plan events or simply have a fun conversation.
+
+262. to weaken
+   Türkçe: zayıflatmak
+   Örnek cümle: They tried to weaken the opponent's confidence before the match.
+
+263. trump-endorsed
+   Türkçe: Trump destekli
+
+264. turn down
+   Türkçe: RED ETMEK,kismak
+   Örnek cümle: 1988 Classic Named ‘Best Action Movie of All Time’ Was Turned Down by Clint Eastwood
+
+265. turn out
+   Türkçe: ortaya ciktı, sonuclandi
+   Örnek cümle: It turned out that the movie was much better than I expected.
+
+266. type-check then commit
+   Türkçe: tip kontrolü yap ve ardından commit et
+
+267. unripe pear 🍐
+   Türkçe: ham armut 🍐
+   Örnek cümle: I bought an unripe pear, so I will wait a few days before eating it.
+
+268. up and coming
+   Türkçe: geleceği parlak
+   Örnek cümle: The up and coming technology startup has just received funding from investors.
+
+269. upper hand
+   Türkçe: üstünlük
+   Örnek cümle: In the negotiation, he managed to get the upper hand by presenting strong arguments.
+
+270. used to
+   Türkçe: eskiden
+   Örnek cümle: he used to be her boyfriend, now he is her fiance
+
+271. used to be
+   Türkçe: eskiden
+   Örnek cümle: i dont know what hapened you used to be smart
+
+272. waste of time
+   Türkçe: zaman kaybı
+   Örnek cümle: Studying for that test without a plan felt like a waste of time.
+
+273. way to go
+   Türkçe: tebrikler
+   Örnek cümle: You finished your project! Way to go!
+
+274. were you an avid reader
+   Türkçe: hevesli bir okuyucu muydun
+
+275. what that's supposed to mean
+   Türkçe: bu ne anlama geliyor
+   Örnek cümle: We have a fire drill every month to practice our emergency procedures.
+
+276. where were we
+   Türkçe: nerede kalmıştık
+   Örnek cümle: He paused for a moment and then said, "Okay, where were we?
+
+277. which is amazing
+   Türkçe: bu harika
+   Örnek cümle: you can see everything same time which is amazing
+
+278. while no statement
+   Türkçe: hiçbir ifade yokken
+   Örnek cümle: while no statement has come from the president and the board regarding the meeting
+
+279. who are those flowers for
+   Türkçe: Bu çiçekler kimin için?
+
+280. wildly intoxicated
+   Türkçe: aşırı derecede sarhoş
+   Örnek cümle: She danced wildly intoxicated, laughing and singing without a care in the world.
+
+281. work out
+   Türkçe: çözmek, hal etmek, egzersiz yapmak
+   Örnek cümle: We need to work out a solution to this problem.
+
+282. working out
+   Türkçe: spor yapmak
+   Örnek cümle: I go to the gym every day for working out.
+
+283. world cup medya corpus
+   Türkçe: dünya kupası medya külliyatı
+   Örnek cümle: Researchers analyzed the World Cup Medya Corpus to understand media bias during the event.
+
+284. would be fill
+   Türkçe: doldurulacak
+
+285. would you testify
+   Türkçe: tanıklık eder miydin
+   Örnek cümle: would you testify what yiu just said in court
+
+286. wrap up
+   Türkçe: sarmak, bitirmek
+   Örnek cümle: Can you wrap up your presentation in the next five minutes?
+
+287. years of support wins Jordan
+   Türkçe: yıllarca süren destek Jordan'a kazandırıyor
+
+288. you cought me off guard
+   Türkçe: Beni hazırlıksız yakaladın
+
+289. you got me like woah
+   Türkçe: beni benden aldın
+
+290. you'd never
+   Türkçe: asla yapmazdın
+   Örnek cümle: if you'd never come, i might've drowned in the melancholy
+
+291. you're gonna get low ratings
+   Türkçe: düşük puanlar alacaksın
+
+292. zone out
+   Türkçe: dikkatini kaybetmek
+   Örnek cümle: During the long lecture, I started to zone out and missed important information.
+
+========================================================================
+3. CÜMLELER (102)
+========================================================================
+
+1. "I get so annoyed whenever I have to deal with my ignorant relatives
+   Türkçe: Cahil akrabalarımla uğraşmak zorunda kaldığımda çok sinirleniyorum
+
+2. "I still get a lot of things mixed up.
+   Türkçe: Hala birçok şeyi birbirine karıştırıyorum.
+
+3. "I'm still struggling to get the hang of most grammar structures
+   Türkçe: Hala çoğu dil bilgisi yapısını kavramakta zorlanıyorum
+
+4. "Would you like to go on a date with me?"
+   Türkçe: Benimle bir randevuya çıkmak ister misin?
+
+5. a person who is trained in medical science
+   Türkçe: tıp bilimi konusunda eğitim almış kişi
+
+6. AgiBot overtakes Unitree as top global humanoid robot vendor in first half amid IPO push
+   Türkçe: AgiBot, halka arz çalışmaları sürerken yılın ilk yarısında Unitree'yi geride bırakarak dünyanın en büyük insansı robot tedarikçisi oldu
+
+7. Air taxi firm Joby acquires defense tech company for $500 million
+   Türkçe: Hava taksisi firması Joby, savunma teknolojisi şirketini 500 milyon dolara satın aldı
+
+8. Amedspor fans chanted their slogans throughout the March.
+   Türkçe: Amedspor taraftarları yürüyüş boyunca sloganlarını attılar.
+
+9. amedspor has been promoted to the superlig
+   Türkçe: Amedspor Süper Lig'e yükseldi.
+
+10. Anyone who doesn't take truth seriously in small matters cannot be trusted in large ones either.
+   Türkçe: Küçük meselelerde gerçeği ciddiye almayan birine, büyük meselelerde de güvenilemez.
+
+11. are man ever nice to ugly woman
+   Türkçe: Erkekler çirkin kadınlara hiç iyi davranır mı?
+
+12. as far as i am concerned
+   Türkçe: bana kalırsa
+
+13. aylor Swift sent a message in honor of her induction into the Nashville Songwriters Hall of Fame.
+   Türkçe: Taylor Swift, Nashville Şarkı Yazarları Onur Listesi'ne kabul edilmesi onuruna bir mesaj gönderdi.
+
+14. But at home you feel disrespected and blocked, especially by your dad
+   Türkçe: Kendi hayatını, kendi alanını kurmak istiyorsun ama evde, özellikle baban tarafından saygısızlığa uğradığını ve engellendiğini hissediyorsun.
+
+15. but i can't see straight anymore
+   Türkçe: ama artık düzgün göremiyorum
+
+16. Cairo Court Orders Mohamed Salah to Appear in Legal Disputeby
+   Türkçe: Kahire Mahkemesi, Mohamed Salah'ın Hukuki Bir Anlaşmazlık Nedeniyle Mahkemeye Çıkmasına Karar Verdi
+
+17. can Liverpool take advantage and transition
+   Türkçe: Liverpool avantajı kullanıp geçiş yapabilir mi
+
+18. day 29 of finding world popular song
+   Türkçe: Dünyaca popüler şarkıyı bulmanın 29. günü
+
+19. deterent power without restoring to risky violence
+   Türkçe: Riskli şiddete başvurmadan caydırıcı güç
+
+20. Dolphins have even demonstrated language comprehension
+   Türkçe: Yunuslar dil anlama yeteneğini bile göstermişlerdir
+
+21. either because i don't know how or i have no one to practice
+   Türkçe: Ya nasıl yapacağımı bilmediğimden ya da pratik yapacak kimsem olmadığından
+
+22. England and Portugal target top spot
+   Türkçe: İngiltere ve Portekiz zirveyi hedefliyor
+
+23. every morning i go to the bathroom and pee and i said keep the change
+   Türkçe: Her sabah banyoya gidip çişimi yapıyorum ve üstü kalsın diyorum
+
+24. expressing that Şara needs to prepareed for democracy
+   Türkçe: Şara'nın demokrasiye hazırlanması gerektiğini ifade etmek
+
+25. for a wrong that they have done
+   Türkçe: yaptıkları bir yanlış için
+
+26. get a taste for a night
+   Türkçe: bir geceliğine tadına bak
+
+27. got you so high that you can't calm down
+   Türkçe: Seni sakinleşemeyeceğin kadar yükselttim
+
+28. had to scare this guy away from my wife
+   Türkçe: Bu adamı karımdan uzaklaştırmak için korkutmak zorunda kaldım.
+
+29. has come from the president and the board
+   Türkçe: başkan ve yönetim kurulundan geldi
+
+30. he could preach the bible like preacher
+   Türkçe: İncil'i bir vaiz gibi vaaz edebiliyordu
+
+31. he wouldn't come to his senses for 2 month
+   Türkçe: 2 ay boyunca kendine gelemedi
+
+32. his frown, plus the stormy weather made her infer he was a bad mood
+   Türkçe: Onun kaşlarını çatması ve fırtınalı hava, onun kötü bir ruh halinde olduğu sonucuna varmasına neden oldu.
+
+33. hit on seher but dont trust him
+   Türkçe: Seher'e asıl ama ona güvenme
+
+34. Holding a party during exam period shows negligence towards studies.
+   Türkçe: Sınav döneminde parti vermek, derslere karşı ihmalkarlık gösterir.
+
+35. how am i supposed to save myself from this issues
+   Türkçe: Bu sorunlardan kendimi nasıl kurtarmam gerekiyor
+
+36. how do you like my look
+   Türkçe: Görünüşümü nasıl buldun?
+
+37. how should codex actions be approved
+   Türkçe: Codex eylemleri nasıl onaylanmalıdır
+
+38. i am paid and then i Said: without being paid me iwont spoke
+   Türkçe: Ödememi aldım ve sonra dedim ki: ödemem yapılmadan konuşmayacağım.
+
+39. I can't express myself as well as I'd like to in Englis
+   Türkçe: İngilizce kendimi istediğim kadar iyi ifade edemiyorum.
+
+40. I cannot say what I want,need to say
+   Türkçe: İstediğimi, söylemem gerekeni söyleyemiyorum
+
+41. I get furious when I have to interact with close-minded
+   Türkçe: Açık fikirli olmayan insanlarla etkileşime girmek zorunda kaldığımda çok öfkeleniyorum.
+
+42. i just wish that i'd get a call from the mayor of the Chicago
+   Türkçe: Keşke Chicago belediye başkanından bir telefon alsaydım.
+
+43. i made you think that i always stay
+   Türkçe: Sana her zaman kalacağımı düşündürdüm
+
+44. i need to plug my phone in
+   Türkçe: Telefonumu şarja takmam gerekiyor
+
+45. i push back you hold me tight
+   Türkçe: Ben geri itiyorum sen beni sıkıca tutuyorsun
+
+46. i said some things that i should never say
+   Türkçe: Asla söylememem gereken bazı şeyler söyledim
+
+47. I still confuse a lot of structures and can't fully grasp them.
+   Türkçe: Hala birçok yapıyı karıştırıyorum ve onları tam olarak kavrayamıyorum.
+
+48. i went to the tualet and peed
+   Türkçe: Tuvalete gittim ve işedim
+
+49. i would dedicated it to, all those Young woman who doubt themselves
+   Türkçe: Bunu, kendinden şüphe duyan tüm genç kadınlara ithaf ediyorum.
+
+50. i wouldn't worry.
+   Türkçe: Endişelenmezdim.
+
+51. I'd like a cup of coffee, please
+   Türkçe: Bir fincan kahve alabilir miyim, lütfen
+
+52. I'd like to drink cup of coffee
+   Türkçe: Bir fincan kahve içmek istiyorum
+
+53. I'm not as clear or precise in English as I am in my native language
+   Türkçe: İngilizcede, ana dilimde olduğum kadar net veya kesin değilim.
+
+54. I'm not sure how to answer that. I'm not entirely sure.
+   Türkçe: Buna nasıl cevap vereceğimden emin değilim. Tam olarak emin değilim.
+
+55. It sounds like you feel really trapped and blocked right now.
+   Türkçe: Şu anda kendini gerçekten kapana kısılmış ve engellenmiş hissediyor gibisin.
+
+56. just pretended like you didn't care
+   Türkçe: sadece umursamıyormuş gibi davrandın
+
+57. kicking the sick of their health care
+   Türkçe: hastaları sağlık hizmetlerinden mahrum bırakmak
+
+58. may i have one of your fries
+   Türkçe: Patates kızartmalarından bir tane alabilir miyim
+
+59. Men circumcised as adults: how did sex change?
+   Türkçe: Yetişkin olarak sünnet olan erkekler: cinsel yaşamınız nasıl değişti?
+
+60. My buddy set me up on a blind date
+   Türkçe: Arkadaşım beni görücü usulü bir randevuya ayarladı
+
+61. nahit eren said the missing spots would be filled
+   Türkçe: Nahit Eren eksik noktaların doldurulacağını söyledi
+
+62. no cuts no buts no coconuts
+   Türkçe: Mazeret yok, bahane yok, laf kalabalığı yok.
+
+63. no one object to the learning of Turkish
+   Türkçe: Hiç kimse Türkçe öğrenilmesine itiraz etmedi
+
+64. Nolan has always been making 'the odessey
+   Türkçe: Nolan her zaman 'Odysseia'yı yapıyordu
+
+65. Norway ultimate passing and control skills  Brazilian players
+   Türkçe: Norveç'in üstün pas ve kontrol becerileri Brezilyalı oyuncular
+
+66. now make the card icon bigger to match
+   Türkçe: şimdi kart simgesini uyumlu olması için büyüt
+
+67. now make the card itself bigger and premium
+   Türkçe: şimdi kartın kendisini daha büyük ve premium yap
+
+68. One word frees us of all the weight and pain in life. That word is love.
+   Türkçe: Tek bir kelime bizi hayattaki tüm yük ve acıdan kurtarır. O kelime sevgidir.
+
+69. Project Hail Mary's Follow-Up Is Good
+   Türkçe: Project Hail Mary'nin devam filmi güzel
+
+70. she asked if I had her wallet
+   Türkçe: Cüzdanının bende olup olmadığını sordu
+
+71. show me you can calm down
+   Türkçe: sakinleşebildiğini göster
+
+72. simplicity is the highest form of the sophistication
+   Türkçe: Sadelik, gelişmişliğin en üst biçimidir.
+
+73. snap out (of it:o durumdan)
+   Türkçe: kendine gelmek, kendini toparlamak
+
+74. Sounds like you're carrying a lot right now.
+   Türkçe: Şu sıralar üzerinde çok fazla yük varmış gibi görünüyor.
+
+75. Space Travel:Astronauts aboard the iss
+   Türkçe: Uzay Yolculuğu: ISS'deki astronotlar
+
+76. staring at the signs that trouble my mind
+   Türkçe: zihnimi meşgul eden işaretlere bakıyorum
+
+77. step into and ask her " should I be worried about you"
+   Türkçe: İçeri gir ve ona "senin için endişelenmeli miyim" diye sor
+
+78. the daunting weather forecast made us pack more supplies
+   Türkçe: Göz korkutucu hava tahmini, daha fazla malzeme toplamamıza neden oldu.
+
+79. the door, locking behind her.
+   Türkçe: kapı, arkasından kilitlenen
+
+80. the response above may be incomplete
+   Türkçe: Yukarıdaki yanıt eksik olabilir
+
+81. The state of being fully grown or developed
+   Türkçe: Tam olarak büyümüş veya gelişmiş olma durumu
+
+82. this is who you left me for ?
+   Türkçe: Beni uğruna terk ettiğin kişi bu mu?
+
+83. This one made a pig of me
+   Türkçe: bu beni domuz yaptı
+
+84. timothy Dalton was named as the successor
+   Türkçe: Timothy Dalton halefi olarak atandı
+
+85. To make someone get used to
+   Türkçe: Birini alıştırmak
+
+86. VR Junie's attitude is lamentable. i hope Mourinho benhes him
+   Türkçe: VR Junie'nin tavrı içler acısı. Umarım Mourinho onu yedek kulübesine çeker.
+
+87. we worked for 1.5 months for yira sor
+   Türkçe: Yira sor için 1,5 ay çalıştık
+
+88. What have you done so far today
+   Türkçe: Bugün şimdiye kadar neler yaptın?
+
+89. what is fantastic thing you have in common
+   Türkçe: Ortak sahip olduğunuz harika şey nedir
+
+90. what the fuck are you talking about
+   Türkçe: Sen ne saçmalıyorsun?
+
+91. What’s a sexual turn-on you didn’t know you had
+   Türkçe: Daha önce sahip olduğunuzu bilmediğiniz cinsel bir uyarıcı nedir?
+
+92. Where are you calling from?
+   Türkçe: Nereden arıyorsunuz?
+
+93. Where I've been and Where I'd like to go
+   Türkçe: Nerede bulundum ve nereye gitmek isterim
+
+94. which journal have you selected for your publication
+   Türkçe: Yayınınız için hangi dergiyi seçtiniz?
+
+95. which you wish you had done sooner
+   Türkçe: daha önce yapmış olmayı dilediğin şey
+
+96. without paying attention to the present situation
+   Türkçe: mevcut duruma dikkat etmeden
+
+97. works up the nerve to talk to her
+   Türkçe: onunla konuşmak için cesaretini topluyor
+
+98. Would you like me to tell
+   Türkçe: Söylememi ister misin
+
+99. Yeah. Yeah, sleep stuff can be hard. Uh, in what way is it difficult?
+   Türkçe: Evet. Evet, uykuyla ilgili şeyler zor olabilir. Hımm, ne açıdan zor?
+
+100. you could have told me that you fell apart
+   Türkçe: Dağıldığını bana söyleyebilirdin
+
+101. you might do is ask the question, have you decided on a name yet
+   Türkçe: yapabileceğiniz şey şu soruyu sormaktır, bir isim konusunda karar verdiniz mi
+
+102. You've been studying this language for almost three years, and you're still not where you want to be.
+   Türkçe: Neredeyse üç yıldır bu dili çalışıyorsun ve hala olmak istediğin yerde değilsin.
+
+========================================================================
+4. ÖRNEK CÜMLELER (450)
+========================================================================
+
+1. 1988 Classic Named ‘Best Action Movie of All Time’ Was Turned Down by Clint Eastwood
+   Kelime / ifade: turn down
+   Türkçe: RED ETMEK,kismak
+
+2. a new error poped up on the screen
+   Kelime / ifade: pops up
+   Türkçe: beliriveriyor
+
+3. A word that refers to an action, state, or occurrence.
+   Kelime / ifade: that refers to
+   Türkçe: ifade ede, isaret ediyor
+
+4. According to the source, how many sentences should a 'Tell me about yourself' answer ideally contain?
+   Kelime / ifade: ideally contain
+   Türkçe: ideal olarak içermeli
+
+5. After a long day of working, I just want to kick back and watch a movie
+   Kelime / ifade: kick back
+   Türkçe: kafa dinlemek, rahatlamak
+
+6. After a long day, all I want to do is get sleep.
+   Kelime / ifade: get sleep
+   Türkçe: uyu
+
+7. After a long week, I told my friend to snap out of it and enjoy the weekend.
+   Kelime / ifade: snap out of it
+   Türkçe: Kendine gel.
+
+8. After discussing the options, we ruled out the most expensive choice.
+   Kelime / ifade: rule out
+   Türkçe: devre disi birakmak
+
+9. After reviewing the report, she decided to sign off and send it to the client.
+   Kelime / ifade: sign off
+   Türkçe: imzala,onaylama
+
+10. After searching for hours, we ended up with the perfect gift for her birthday.
+   Kelime / ifade: end up with
+   Türkçe: sonunda
+
+11. After the accident, he chose to sue the driver for damages.
+   Kelime / ifade: sue
+   Türkçe: dava aç
+
+12. After the CEO resigned, the vice president will take over the company.
+   Kelime / ifade: take over
+   Türkçe: Devralmak
+
+13. After the meeting, she spent hours ruminating on the feedback she received.
+   Kelime / ifade: ruminating
+   Türkçe: üzerinde derin derin düşünme
+
+14. After the meeting, she will draw up a report to share with the team.
+   Kelime / ifade: draw up
+   Türkçe: hazırlamak
+
+15. After the previous leader left, she had to step into the role of team captain.
+   Kelime / ifade: step into and ask her " should I be worried about you"
+   Türkçe: İçeri gir ve ona "senin için endişelenmeli miyim" diye sor
+
+16. After the project failed, the team agreed to start over with a new plan.
+   Kelime / ifade: start over
+   Türkçe: baştan başla
+
+17. After the storm, the community took measures to help those who were affected.
+   Kelime / ifade: take measures
+   Türkçe: önlem almak
+
+18. Air taxi firm Joby acquires defense tech company for $500 million
+   Kelime / ifade: Air taxi firm Joby acquires defense tech company for $500 million
+   Türkçe: Hava taksisi firması Joby, savunma teknolojisi şirketini 500 milyon dolara satın aldı
+
+19. always ask to edit external files and use the internet
+   Kelime / ifade: how should codex actions be approved
+   Türkçe: Codex eylemleri nasıl onaylanmalıdır
+
+20. And if you'd never come for meSeek to this line
+I might've drowned in the melancholy
+   Kelime / ifade: drown
+   Türkçe: boğulmak
+
+21. are man ever nice to ugly woman for no reason
+   Kelime / ifade: are man ever nice to ugly woman
+   Türkçe: Erkekler çirkin kadınlara hiç iyi davranır mı?
+
+22. Are you experiencing deja vu
+   Kelime / ifade: experiencing
+   Türkçe: tecrubeleniyor olmak
+
+23. artificial intelligence proposeing workarounds when the searching
+   Kelime / ifade: workaround
+   Türkçe: geçici çözüm
+
+24. As a matter of fact, I have been to that restaurant many times.
+   Kelime / ifade: as a matter of fact
+   Türkçe: Aslına bakarsanız
+
+25. As far as I am concerned, everyone should have the right to express their opinions.
+   Kelime / ifade: as far as i am concerned
+   Türkçe: bana kalırsa
+
+26. As soon as the alarm went off, everyone was instructed to take cover in the nearest safe area.
+   Kelime / ifade: take cover
+   Türkçe: siper al
+
+27. As soon as the teacher asked a question, several students chimed in with their answers.
+   Kelime / ifade: chime in
+   Türkçe: katılmak
+
+28. Back in the day, we used to play outside until it got dark.
+   Kelime / ifade: back in the day
+   Türkçe: eskiden
+
+29. be that as it may he kept some of the most important achievements of the revolution intact
+   Kelime / ifade: intact
+   Türkçe: bozulmamış
+
+30. be that as it may he kept the gains of the revolution intact
+   Kelime / ifade: be that as it may
+   Türkçe: her ne kadar öyle olsa da
+
+31. before napolleon coup frenc goverment was unstable and incompetent
+   Kelime / ifade: competent
+   Türkçe: becerikli, yeterli
+
+32. Before we decide, let's get a quote from a few different companies.
+   Kelime / ifade: get quote
+   Türkçe: fiyat teklifi al
+
+33. Building self-esteem is important for children as they grow up.
+   Kelime / ifade: self-esteem
+   Türkçe: öz saygı
+
+34. bursaspor executive's admission regarding amedspor: they promoted to the superlig
+   Kelime / ifade: get promoted
+   Türkçe: üst statuye gecme
+
+35. bursaspor executive's admission regarding amedspor: they promoted to the superlig
+   Kelime / ifade: executive's admission
+   Türkçe: yöneticinin itirafı
+
+36. but the revolutionaries were incapable of real leadership
+   Kelime / ifade: incapable of real leadership
+   Türkçe: gerçek bir liderlikten yoksun
+
+37. Can I get a cup of coffee, please
+   Kelime / ifade: I'd like a cup of coffee, please
+   Türkçe: Bir fincan kahve alabilir miyim, lütfen
+
+38. Can you get at the top shelf without a ladder?
+   Kelime / ifade: get at
+   Türkçe: almak,ulasmek,erismek
+
+39. Can you hang on while I check the information?
+   Kelime / ifade: hang on
+   Türkçe: hatta beklemek, asmak
+
+40. Can you help me sort out this mess?
+   Kelime / ifade: sort out
+   Türkçe: problemi çözmek
+
+41. Can you look into why the website is not working?
+   Kelime / ifade: look into
+   Türkçe: incelemek, detaylara bakmak
+
+42. Can you put up with the noise?
+   Kelime / ifade: put up
+   Türkçe: tahamul etmek, yukari koymak.
+
+43. Can you say that out loud so everyone can hear?
+   Kelime / ifade: out loud
+   Türkçe: sesli bir şekilde
+
+44. Can you take a look at my homework and tell me what you think?
+   Kelime / ifade: take look
+   Türkçe: bakmak, kontrol etmk
+
+45. Can you wrap up your presentation in the next five minutes?
+   Kelime / ifade: wrap up
+   Türkçe: sarmak, bitirmek
+
+46. Cyllene Tech was held up by capital limitations, not incompetence.
+Ideas and execution were ready; money wasn’t.
+   Kelime / ifade: hold up
+   Türkçe: durdurmak,delay
+
+47. Dad I have been babysutting fir for years asked me out
+   Kelime / ifade: ask me out
+   Türkçe: bana cikma teklif et
+
+48. deemed appropriate by your registered family physician on your behalf
+   Kelime / ifade: deem
+   Türkçe: olarak gorulen, dusunmek
+
+49. Defining the rules of the game is important for everyone to understand how to play.
+   Kelime / ifade: defining
+   Türkçe: tanımlama
+
+50. Despite the chaos around him, he remained nonchalant, sipping his coffee as if nothing was happening.
+   Kelime / ifade: nonchalant
+   Türkçe: umursamaz
+
+51. Do you get on well with your classmates?
+   Kelime / ifade: get on
+   Türkçe: anlasmak gecinmek
+
+52. Don't mouth off to your teacher; it's not respectful.
+   Kelime / ifade: mouth off
+   Türkçe: ağzına geleni soylemek
+
+53. Don't overlook the importance of studying every day.
+   Kelime / ifade: overlook
+   Türkçe: no regard for
+
+54. Donalt Trump and sons to be forever exempt from tax audits
+   Kelime / ifade: exempt
+   Türkçe: muaf
+
+55. Dont contemplate too much when it comes to speaking english and communicating with people bro .
+   Kelime / ifade: contemplate
+   Türkçe: derin düşünmek
+
+56. During dinner, she decided to bring up her plans for the summer vacation.
+   Kelime / ifade: bring up
+   Türkçe: konuyu açmak
+
+57. During the fire drill, everyone was instructed to exit the building calmly.
+   Kelime / ifade: everyone was instructed
+   Türkçe: herkese talimat verildi
+
+58. During the long lecture, I started to zone out and missed important information.
+   Kelime / ifade: zone out
+   Türkçe: dikkatini kaybetmek
+
+59. During the meeting, she did a handoff of the project to her colleague.
+   Kelime / ifade: handoff
+   Türkçe: devretme
+
+60. During the meeting, she was asked about her opinion on the new plan.
+   Kelime / ifade: she was asked
+   Türkçe: ona soruldu
+
+61. During the pandemic, many cities experienced a strict lockdown.
+   Kelime / ifade: lockdown
+   Türkçe: karantina
+
+62. During the storm, the hikers had to retreat to their camp.
+   Kelime / ifade: retreat
+   Türkçe: geri çekilmek
+
+63. During the wedding, everyone stood up to make a toast.
+   Kelime / ifade: toast
+   Türkçe: kadeh kaldir
+
+64. either step down or fight
+   Kelime / ifade: step down
+   Türkçe: geri cekil, istifa etmek
+
+65. England and Portugal target top spot as group stage concludes
+   Kelime / ifade: England and Portugal target top spot
+   Türkçe: İngiltere ve Portekiz zirveyi hedefliyor
+
+66. europa in a chaotic patchwork
+   Kelime / ifade: patchwork
+   Türkçe: yamali bohca, bozulmus
+
+67. Even though it was tough, they managed to hold out until help arrived.
+   Kelime / ifade: Hold out
+   Türkçe: Dayanmak, uzatmak
+
+68. Even though they have different opinions, they still get along.
+   Kelime / ifade: get along
+   Türkçe: iyi geçinmek
+
+69. Everyone was looking for the culprit who stole the money.
+   Kelime / ifade: culprit
+   Türkçe: suçlu
+
+70. Excuse me, could you spare some change? I need to buy some food.
+   Kelime / ifade: could you spare some change
+   Türkçe: Üzerinizde biraz bozuk para var mı?
+
+71. Experts predict a downturn in the housing market this year.
+   Kelime / ifade: downturn
+   Türkçe: düşüş
+
+72. extremism and mistrust between factions lead to bloodshed
+   Kelime / ifade: factions
+   Türkçe: gruplar
+
+73. First impressions are importan by the psycholest
+   Kelime / ifade: impression
+   Türkçe: izlenim
+
+74. fo you know proceduralization problem
+   Kelime / ifade: proceduralization
+   Türkçe: prosedürleştirme
+
+75. French people were deprived of their rights.
+   Kelime / ifade: deprive
+   Türkçe: mahrum etmek
+
+76. french revulation had abolition of hereditary privilege
+   Kelime / ifade: abolition
+   Türkçe: kaldırılması
+
+77. From the way she smiled, I made an inference that she was happy.
+   Kelime / ifade: inference
+   Türkçe: çıkarım
+
+78. General Mazlum counted on long-term USA protection. But Trump chose Shara when equation changed
+   Kelime / ifade: count on
+   Türkçe: güvenmek
+
+79. Habib helps children, but I dispute the idea that he is moral.
+   Kelime / ifade: dispute
+   Türkçe: tartışma, red etme
+
+80. Having or showing no regard for danger
+   Kelime / ifade: no regard for
+   Türkçe: hiçe saymak
+
+81. He can say whatever he wants; I don't give a damn about his opinion.
+   Kelime / ifade: i don't give a damn
+   Türkçe: umurumda değil
+
+82. He compensates for his lack of real power with intellectual superiority.
+   Kelime / ifade: compensat
+   Türkçe: telafi etmek
+
+83. He decided to get off work early today.
+   Kelime / ifade: get off
+   Türkçe: kurtulmak, uzak durmak
+
+84. He didn't want to go to the party, but he gave in when his friends insisted.
+   Kelime / ifade: give in
+   Türkçe: pes etmek
+
+85. He engages in compulsive behaviors that he knows are harmful.
+   Kelime / ifade: compulsive
+   Türkçe: zorlayıcı
+
+86. He got tied up in a meeting and couldn't answer his phone.
+   Kelime / ifade: tied up
+   Türkçe: meşgul, bir yerde bagli kalmak
+
+87. He had a lame leg after the accident.
+   Kelime / ifade: lame
+   Türkçe: berbat, sıkıcı
+
+88. He had to peer through the fog to see the road ahead.
+   Kelime / ifade: Peer
+   Türkçe: Akran, detaylica bakmak
+
+89. he is glazing the teacher to get a better grade
+   Kelime / ifade: glazing
+   Türkçe: yalakalik, asiri ovme
+
+90. He is so stingy that he never buys lunch for his friends.
+   Kelime / ifade: stingy
+   Türkçe: pinti
+
+91. He likes to show off his new car to his friends.
+   Kelime / ifade: show off
+   Türkçe: hava atmak
+
+92. He paused for a moment and then said, "Okay, where were we?
+   Kelime / ifade: where were we
+   Türkçe: nerede kalmıştık
+
+93. He seems disposed to agree with the new plan.
+   Kelime / ifade: disposed to
+   Türkçe: meyilli
+
+94. He took extra courses to get ahead in his career.
+   Kelime / ifade: get ahead
+   Türkçe: ilerlemek, öne geçmek
+
+95. he used to be her boyfriend, now he is her fiance
+   Kelime / ifade: used to
+   Türkçe: eskiden
+
+96. He was denied admission to the club.
+   Kelime / ifade: Admission
+   Türkçe: kabul
+
+97. He was feeling sorry for himself, but his friend reminded him to snap out of it and think positively.
+   Kelime / ifade: snap out (of it:o durumdan)
+   Türkçe: kendine gelmek, kendini toparlamak
+
+98. He was kissing up to the boss during the meeting, hoping for a promotion.
+   Kelime / ifade: kissing up
+   Türkçe: yaranmaya çalışmak
+
+99. He was late to the meeting, but he promised to make it up to his team by working extra hours.
+   Kelime / ifade: make it up to
+   Türkçe: telafi etmek
+
+100. He was stumped by the difficult math problem.
+   Kelime / ifade: stump
+   Türkçe: şaşırtmak,affakamak
+
+101. he was verified creep
+   Kelime / ifade: making credible commitments
+   Türkçe: inandırıcı taahhütlerde bulunmak
+
+102. Her actions brought disgrace to her family.
+   Kelime / ifade: disgrace
+   Türkçe: rezalet, utanç
+
+103. Her beliefs are rooted in her childhood experiences.
+   Kelime / ifade: rooted
+   Türkçe: köklü
+
+104. Her discriminative taste in music makes her a great DJ.
+   Kelime / ifade: discriminative
+   Türkçe: ayirt edici.
+
+105. Her instructions were very precise, so everyone understood what to do.
+   Kelime / ifade: Precise
+   Türkçe: kusursuz, tam, kesin
+
+106. Her performance exceeded all expectations.
+   Kelime / ifade: exceed
+   Türkçe: aşmak
+
+107. Hey! It's been a while. How you been?
+   Kelime / ifade: how you been
+   Türkçe: Nasılsın
+
+108. Hi, I'm Gemini in Google Messages. Chat with me to draft messages, brainstorm ideas, plan events or simply have a fun conversation.
+   Kelime / ifade: to draft messages
+   Türkçe: mesaj taslakları oluşturmak için
+
+109. His constant interruptions frustrated the teacher during the lesson.
+   Kelime / ifade: Frustrate
+   Türkçe: Sinirlendirmek
+
+110. His conviction in his abilities helped him succeed.
+   Kelime / ifade: conviction
+   Türkçe: dusunce,inanc, mahkumiyet
+
+111. His happiness is tied to his friendships and social life.
+   Kelime / ifade: tied to
+   Türkçe: bağlı
+
+112. His industrious nature helped him succeed in his career.
+   Kelime / ifade: Industrious
+   Türkçe: Çalışkan
+
+113. His lack of urgency was splendid in a room full of panic.
+   Kelime / ifade: Splendid
+   Türkçe: Görkemli
+
+114. his laws were still far ahead of france's neighbors
+   Kelime / ifade: far ahead
+   Türkçe: çok ileride
+
+115. His speech drew reaction from the audience, with many applauding and some expressing disagreement.
+   Kelime / ifade: drew reaction
+   Türkçe: tepki cekti
+
+116. how come you know so much about fever
+   Kelime / ifade: how come
+   Türkçe: nasıl yani
+
+117. how do you usually get to the airport
+   Kelime / ifade: get to
+   Türkçe: ulaşmak
+
+118. how many real world interviews are suggested to make the process feel normal
+   Kelime / ifade: are suggested
+   Türkçe: önerilmektedir
+
+119. how should i put this without distorting basic meaning
+   Kelime / ifade: i put this
+   Türkçe: ifade etmek
+
+120. hugh Jackman and Ryan pitch to be part of AVANGER
+   Kelime / ifade: pitch to
+   Türkçe: suggest, proposal
+
+121. I always take my dog for a walk with a leash.
+   Kelime / ifade: leash
+   Türkçe: tasma
+
+122. i am quite alright thanks
+   Kelime / ifade: quite alright
+   Türkçe: gayet iyi
+
+123. I am sick of waiting for you.
+   Kelime / ifade: i am sick of
+   Türkçe: bıktım
+
+124. I bought an unripe pear, so I will wait a few days before eating it.
+   Kelime / ifade: unripe pear 🍐
+   Türkçe: ham armut 🍐
+
+125. I can't express myself as well as I'd like to in Englis
+   Kelime / ifade: I can't express myself as well as I'd like to in Englis
+   Türkçe: İngilizce kendimi istediğim kadar iyi ifade edemiyorum.
+
+126. I chose a pay as you go plan for my phone so I can control my spending each month.
+   Kelime / ifade: pay as you go
+   Türkçe: kullandıkça öde
+
+127. I couldn't make out what he was saying because of the noise.
+   Kelime / ifade: make out
+   Türkçe: çıkarmak, öpüşmek
+
+128. I deliberately retracted myself from being the information carrier, even while present at the hospital.
+   Kelime / ifade: Retract
+   Türkçe: Geri Çekme
+
+129. I didn’t think I could wake up at 6:30, but I pulled it off.
+   Kelime / ifade: pull of
+   Türkçe: zor bir sey basarmak
+
+130. i don't feel like speaking English at all
+   Kelime / ifade: i don't feel like
+   Türkçe: İçimden gelmiyor
+
+131. I don't have much money, but I can get by with what I have.
+   Kelime / ifade: get by
+   Türkçe: idare etmek
+
+132. i dont  sleep as much as i should
+   Kelime / ifade: as much as i should
+   Türkçe: .
+
+133. i dont know what hapened you used to be smart
+   Kelime / ifade: used to be
+   Türkçe: eskiden
+
+134. I feel ambivalent about moving to a new city.
+   Kelime / ifade: Ambivalent
+   Türkçe: Kararsız
+
+135. I felt let down when my friend didn't come to my birthday party.
+   Kelime / ifade: let down
+   Türkçe: hayal ırıklığına uğratmak
+
+136. I gave the cashier $20 for my $15 coffee and said, "Keep the change!
+   Kelime / ifade: every morning i go to the bathroom and pee and i said keep the change
+   Türkçe: Her sabah banyoya gidip çişimi yapıyorum ve üstü kalsın diyorum
+
+137. I get furious when I have to interact with close-minded relatives
+   Kelime / ifade: I get furious when I have to interact with close-minded
+   Türkçe: Açık fikirli olmayan insanlarla etkileşime girmek zorunda kaldığımda çok öfkeleniyorum.
+
+138. I go to the gym every day for working out.
+   Kelime / ifade: working out
+   Türkçe: spor yapmak
+
+139. i had premonition that we fell into a rhythm
+   Kelime / ifade: premonition
+   Türkçe: önsezi, his
+
+140. I had to put off the meeting until next week.
+   Kelime / ifade: put off
+   Türkçe: ertelemek
+
+141. I have some questions regarding the project timeline.
+   Kelime / ifade: regarding
+   Türkçe: ilgili
+
+142. I need to get my hair cut before the party this weekend.
+   Kelime / ifade: get my hair cut
+   Türkçe: Saçımı kestirmek
+
+143. I need to get through my homework before I can play outside.
+   Kelime / ifade: get through
+   Türkçe: Üstesinden gelmek, bitirmek, tlfn
+
+144. I need to look up the meaning of this word in the dictionary.
+   Kelime / ifade: look up
+   Türkçe: bakmak
+
+145. I often get confused when I try to solve difficult math problems.
+   Kelime / ifade: get confused
+   Türkçe: kafasının karışması
+
+146. I ran into my teacher at the park yesterday.
+   Kelime / ifade: run into
+   Türkçe: karşılaşmak
+
+147. I regard her as my best friend.
+   Kelime / ifade: regard
+   Türkçe: olarak gorme
+
+148. i should allocate most, if not all, of my time to english speaking practice.
+   Kelime / ifade: most if not all
+   Türkçe: hepsi olmasa da çoğu
+
+149. I struggle to get across my point clearly in English.
+   Kelime / ifade: get across my point clearly
+   Türkçe: meramımı net bir şekilde anlatmak
+
+150. I took up philosophy not to feel smart, but to survive power games.
+   Kelime / ifade: take up
+   Türkçe: HOBI EDINMEK, bir seyin haystina girmesi
+
+151. I was asked if I wanted to join the team.
+   Kelime / ifade: i was asked
+   Türkçe: bana soruldu
+
+152. I will look after my little brother while my parents are out.
+   Kelime / ifade: look after
+   Türkçe: ilgilenmek, göz kulak olmak
+
+153. i will succeed this summer.
+   Kelime / ifade: succeed
+   Türkçe: başarmak
+
+154. i've come to take things in hand
+   Kelime / ifade: take things in hand
+   Türkçe: işleri ele almak
+
+155. If we don't fix this bug, the system is bound to fail.
+   Kelime / ifade: bound to
+   Türkçe: kesin
+
+156. IF YOU DONT MIND, me saying so you look a little bit tired
+   Kelime / ifade: mind
+   Türkçe: rahatsiz olmak
+
+157. If you make provisions against ignorant people, they won’t overstep their boundaries
+   Kelime / ifade: overstep
+   Türkçe: aşmak
+
+158. if you overload your brain more than it can handle it wont serve your purpose
+   Kelime / ifade: handle
+   Türkçe: üstesinden gelmek
+
+159. If you want to join the team, you need to practice every day—no cuts, no buts, no coconuts!
+   Kelime / ifade: no cuts no buts no coconuts
+   Türkçe: Mazeret yok, bahane yok, laf kalabalığı yok.
+
+160. if you would just put the effort into seeing if we are compatible you might be surprised
+   Kelime / ifade: compatible
+   Türkçe: uyumlu
+
+161. if you'd never come, i might've drowned in the melancholy
+   Kelime / ifade: you'd never
+   Türkçe: asla yapmazdın
+
+162. In the negotiation, he managed to get the upper hand by presenting strong arguments.
+   Kelime / ifade: upper hand
+   Türkçe: üstünlük
+
+163. In VS Code or Cursor, which feature allows you to see the code of a function inline without switching away from your current file?
+   Kelime / ifade: switch away
+   Türkçe: uzaklaş, gecis yapmak
+
+164. Is it feasible to complete the project within the deadline?
+   Kelime / ifade: Feasible
+   Türkçe: Uygulanabilir, mumkun
+
+165. it is mandatory for me to tend the plants and soil during my break to rest  my mind and find a way to destress
+   Kelime / ifade: tend
+   Türkçe: Bakmak
+
+166. it is the execution that separates you
+   Kelime / ifade: execution
+   Türkçe: yürütme
+
+167. it no longer matters where an idea comes from
+   Kelime / ifade: longer matter
+   Türkçe: daha önemli daha uzun
+
+168. It took a lot of nerve for her to speak in front of the large crowd.
+   Kelime / ifade: mixed with fear and wonder
+   Türkçe: korku ve hayranlıkla karışık
+
+169. It took her a long time to get over her cold.
+   Kelime / ifade: get over
+   Türkçe: üstesinden gelmek, atlatmak
+
+170. It turned out that the movie was much better than I expected.
+   Kelime / ifade: turn out
+   Türkçe: ortaya ciktı, sonuclandi
+
+171. It was great to see my friends back together after the summer break.
+   Kelime / ifade: back together
+   Türkçe: bir araya gelmek
+
+172. It's important to keep to the schedule if we want to finish on time.
+   Kelime / ifade: keep to
+   Türkçe: sadik kalmak ,tutmak, sinan ogan
+
+173. It's not good to dwell on the past; you should focus on the future.
+   Kelime / ifade: dwell on something
+   Türkçe: bir şey üzerinde durmak
+
+174. I’m going to tell you straight up that I didn’t like the movie.
+   Kelime / ifade: straight up
+   Türkçe: rasterast
+
+175. I’ve cut down on spending time with weak-minded people
+   Kelime / ifade: cut down
+   Türkçe: azaltmak
+
+176. James Bond star voices sadness over future of 007 series
+   Kelime / ifade: voice
+   Türkçe: ifade etmek
+
+177. Johnny Depp
+Johnny Depp in talks to return to Pirates of the Caribbean franchise
+   Kelime / ifade: to be in talks
+   Türkçe: görüşme halinde olmak
+
+178. Juventus fans were left in awe of zeki celik's pinpoint long passes.
+   Kelime / ifade: awe
+   Türkçe: hayranlık
+
+179. Kindness shown when punishing someone or when having the power to harm them
+   Kelime / ifade: Kindness shown
+   Türkçe: Gösterilen nezaket
+
+180. koray kavukcuoglu has taken over as head of google deepmin
+   Kelime / ifade: has taken over
+   Türkçe: devraldı
+
+181. Let me just show you the basics so that you can get up and running in just a few minutes.
+   Kelime / ifade: get up and running
+   Türkçe: çalışır duruma getirmek
+
+182. Let's break down the project into smaller tasks to make it easier.
+   Kelime / ifade: break down
+   Türkçe: kucuk parcalara bolup analiz etmek
+
+183. Let's meet for coffee and catch up on each other's lives.
+   Kelime / ifade: catch up
+   Türkçe: yakalamak, sohbet etmek
+
+184. Let's run over the main points of the lesson before the test.
+   Kelime / ifade: run over
+   Türkçe: gozden gecir, sureyi asmak
+
+185. Look out! I think a bee is flying towards you!
+   Kelime / ifade: look out
+   Türkçe: dikkat et , bak
+
+186. Make sure to replace the fuse if the lights go out.
+   Kelime / ifade: fuse
+   Türkçe: sigorta
+
+187. make your messages disappear for even more privacy
+   Kelime / ifade: even more privacy
+   Türkçe: daha da fazla gizlilik
+
+188. making their remarkable presents felt
+   Kelime / ifade: make feel
+   Türkçe: hissettir
+
+189. Many animals rely on their primal instincts to survive in the wild.
+   Kelime / ifade: primal brain
+   Türkçe: ilkel beyin
+
+190. Many countries have different laws regarding prostitution.
+   Kelime / ifade: prostition
+   Türkçe: fuhuş
+
+191. Many people believe that printed books will become obsolete in the digital age.
+   Kelime / ifade: obsolete
+   Türkçe: modası geçmiş
+
+192. Many people face discrimination based on their race.
+   Kelime / ifade: discrimination
+   Türkçe: ayrımcılık
+
+193. Many people live in a delusion about how easy success can be.
+   Kelime / ifade: Delusion
+   Türkçe: Hezeyan, Sanrı, hayal
+
+194. Many people were persecuted for their religious beliefs in the past.
+   Kelime / ifade: persecute
+   Türkçe: zulmetmek
+
+195. Massie falls to Trump- backed challenger
+   Kelime / ifade: falls to Trump backed
+   Türkçe: Trump destekli olana yenilir
+
+196. messi is said to have won the award last year.
+   Kelime / ifade: is said
+   Türkçe: söylenir
+
+197. My buddy set me up on a blind date and he said, "I'd better warn you, she's expecting a baby."
+
+I felt like such an idiot sitting in the bar wearing just a diaper...
+   Kelime / ifade: I'd better warn you
+   Türkçe: Seni uyarsam iyi olur
+
+198. My buddy set me up on a blind date and he said, "I'd better warn you, she's expecting a baby."
+
+I felt like such an idiot sitting in the bar wearing just a diaper...
+   Kelime / ifade: My buddy set me up on a blind date
+   Türkçe: Arkadaşım beni görücü usulü bir randevuya ayarladı
+
+199. my family and relatives are the real challenge
+   Kelime / ifade: challenge
+   Türkçe: zorluk, mucafedele,sorgulamak
+
+200. napoleon seize the moment and took complete control
+   Kelime / ifade: seize the moment
+   Türkçe: firsati degerlendirme, ani yakalama
+
+201. Napoleon's fame will last longer than his empire
+   Kelime / ifade: last longer
+   Türkçe: daha uzun ömürlü
+
+202. napolleon to hold onto his gains on a bloody stage
+   Kelime / ifade: hold onto
+   Türkçe: tutun
+
+203. napolyon has fairly anti french sentiments
+   Kelime / ifade: sentiments
+   Türkçe: duygular
+
+204. NASA is an abbreviation that stands for National Aeronautics and Space Administration.
+   Kelime / ifade: Aeronautics
+   Türkçe: Havacılık
+
+205. NASA is an abbreviation that stands for National Aeronautics and Space Administration.
+   Kelime / ifade: Abbreviation
+   Türkçe: Kısaltma
+
+206. nasa rolls out core stage for next mission
+   Kelime / ifade: roll out
+   Türkçe: piyasaya surmek
+
+207. National Aeronautics and Space Administration NASA
+   Kelime / ifade: acronym
+   Türkçe: kısaltma
+
+208. NBC draw out the actors talent
+   Kelime / ifade: draw out
+   Türkçe: toplantiyi uzatmak, yetenek çıkarmak, para çekmek
+
+209. New opportunities come up every day in this business.
+   Kelime / ifade: come up
+   Türkçe: ortaya çıkmak, firsat
+
+210. no one is willing to divulge all their secrets
+   Kelime / ifade: divulge
+   Türkçe: ifşa etmek
+
+211. Nolan has always been making 'the odessey '
+   Kelime / ifade: Nolan has always been making 'the odessey
+   Türkçe: Nolan her zaman 'Odysseia'yı yapıyordu
+
+212. Now that you have finished your homework, you can play outside.
+   Kelime / ifade: now that
+   Türkçe: madem ki
+
+213. On weekends, I often take a bath to unwind.
+   Kelime / ifade: take a bath
+   Türkçe: banyo yap
+
+214. Once the Supabase connection is stable, the reservation system is bound to work perfectl
+   Kelime / ifade: once
+   Türkçe: bir kere oldu mu, olur olmaz
+
+215. Once you tell me your idea, then stop talking so I can think.
+   Kelime / ifade: once then stop talking
+   Türkçe: bir kez, sonra konuşmayı bırak
+
+216. One of her best traits is her kindness.
+   Kelime / ifade: trait
+   Türkçe: kişisel özellik
+
+217. other europan powers recognized the new frenc regime
+   Kelime / ifade: recognize
+   Türkçe: tanımak, hatirlamak
+
+218. Our company has a dedicated staff that works hard every day.
+   Kelime / ifade: staff
+   Türkçe: kadro
+
+219. Please keep off the grass to help it grow.
+   Kelime / ifade: keep off
+   Türkçe: basma, dokunma, uzak dur
+
+220. Please pass the salt.
+   Kelime / ifade: pass
+   Türkçe: geçmek
+
+221. Please proceed to the next step in the instructions.
+   Kelime / ifade: proceed
+   Türkçe: ilerlemek
+
+222. Please put out the candle before you leave the room.
+   Kelime / ifade: putt out
+   Türkçe: söndür, cikarmak, durdurmak
+
+223. preply has a tutor who can tailor lessons to your spesifik needs
+   Kelime / ifade: tailor
+   Türkçe: uyarlamak
+
+224. Project Hail Mary's Follow-Up Is Good, But We Still Need Sci-Fi's Best Unofficial Trilogy To Be Completed
+   Kelime / ifade: Project Hail Mary's Follow-Up Is Good
+   Türkçe: Project Hail Mary'nin devam filmi güzel
+
+225. Researchers analyzed the World Cup Medya Corpus to understand media bias during the event.
+   Kelime / ifade: world cup medya corpus
+   Türkçe: dünya kupası medya külliyatı
+
+226. Respect without reciprocity turns into submission.
+   Kelime / ifade: reciprocity
+   Türkçe: karsiliklilik
+
+227. Scientists often try to replicate the results of previous experiments.
+   Kelime / ifade: replicate
+   Türkçe: kopyalamak
+
+228. She addressed the issue of bullying during the meeting.
+   Kelime / ifade: addressed
+   Türkçe: ele alındı
+
+229. She always flatters her boss to get a promotion.
+   Kelime / ifade: flatter
+   Türkçe: yağ cekmek
+
+230. She burst out laughing when she heard the funny joke.
+   Kelime / ifade: burst out
+   Türkçe: haykırmak, aniden kahkaha
+
+231. She called to say she is running late because of traffic.
+   Kelime / ifade: running late
+   Türkçe: geç kalmak
+
+232. She can easily distinguish different bird species by their songs.
+   Kelime / ifade: distinguish
+   Türkçe: ayırt etmek
+
+233. She can easily perceive the emotions of others.
+   Kelime / ifade: perceive
+   Türkçe: algılamak
+
+234. She danced wildly intoxicated, laughing and singing without a care in the world.
+   Kelime / ifade: wildly intoxicated
+   Türkçe: aşırı derecede sarhoş
+
+235. She decided to drop by the café after work to grab a coffee.
+   Kelime / ifade: drop by
+   Türkçe: uğramak
+
+236. She decided to strike up a conversation with the new student in class.
+   Kelime / ifade: strike up
+   Türkçe: başlatmak
+
+237. She decided to take a step towards her dream of becoming an artist.
+   Kelime / ifade: take a step
+   Türkçe: bir adım at
+
+238. She decided to take charge of the project to ensure it was completed on time.
+   Kelime / ifade: take charge of
+   Türkçe: sorumluluğu üstlenmek
+
+239. She enjoys reading contemporary novels.
+   Kelime / ifade: contemporary
+   Türkçe: çağdaş
+
+240. She envisioned herself as a successful artist in the future.
+   Kelime / ifade: Envision
+   Türkçe: Hayal et
+
+241. She expects good results from her exam.
+   Kelime / ifade: Expect
+   Türkçe: bekle
+
+242. She failed to complete her homework on time.
+   Kelime / ifade: failed to
+   Türkçe: -e başarısız oldu
+
+243. She felt a flame of passion when she saw the beautiful painting.
+   Kelime / ifade: flame
+   Türkçe: alev
+
+244. She felt shut out from the group when they didn't invite her to the party.
+   Kelime / ifade: shut out
+   Türkçe: dışlamak
+
+245. She felt threatened by the aggressive behavior of her classmate.
+   Kelime / ifade: threatened
+   Türkçe: tehdit edilmiş
+
+246. She freaked out when she lost her phone and walet
+   Kelime / ifade: freak out
+   Türkçe: çıldırmak
+
+247. She had always banked on her charm as leverage.
+   Kelime / ifade: bank on
+   Türkçe: güvenmek
+
+248. She heard the ominous click of the door locking behind her.
+   Kelime / ifade: the door, locking behind her.
+   Türkçe: kapı, arkasından kilitlenen
+
+249. She introduced her fiance to her family.
+   Kelime / ifade: fiance
+   Türkçe: nişanlı
+
+250. She likes to brag about her new bike.
+   Kelime / ifade: brag
+   Türkçe: övünmek
+
+251. She looks forward to meeting her friends at the park.
+   Kelime / ifade: look forward
+   Türkçe: sabirsizlikla beklemek
+
+252. She loves to read about the fascinating realm of ancient history.
+   Kelime / ifade: fascinating realm
+   Türkçe: büyüleyici diyar
+
+253. She made her decision in the context of the current economic situation.
+   Kelime / ifade: in the context of
+   Türkçe: bağlamında
+
+254. She might join us for the movie if she finishes her homework.
+   Kelime / ifade: might
+   Türkçe: belki
+
+255. She practiced the piano for two straight days before the concert.
+   Kelime / ifade: straight days and intermittent days
+   Türkçe: aralikli günler ve aralıklı günler
+
+256. She prefers brisk walking over jogging because it feels easier on her knees.
+   Kelime / ifade: brisk walking
+   Türkçe: tempolu yürüyüş
+
+257. She promised to help with the project, and I hope she will follow through.
+   Kelime / ifade: follow through
+   Türkçe: sonuna kadar
+
+258. She put together a beautiful puzzle in just a few hours.
+   Kelime / ifade: put toghether
+   Türkçe: bir araya getirmek
+
+259. She rarely goes to the movies on weekends.
+   Kelime / ifade: rarely
+   Türkçe: nadiren, seldom, almost never
+
+260. She received praise for her excellent performance.
+   Kelime / ifade: praise
+   Türkçe: övgü
+
+261. She refused to disclose her sources of information.
+   Kelime / ifade: disclose
+   Türkçe: açıklamak, ifsa etmek
+
+262. She runs very fast, and I have to work hard to keep up with her.
+   Kelime / ifade: keep up
+   Türkçe: sürdür,yetismek
+
+263. She said she wasn't looking for a relationship, just someone to get laid with.
+   Kelime / ifade: get laid
+   Türkçe: sevişmek
+
+264. She set down her thoughts in a journal every night.
+   Kelime / ifade: set down
+   Türkçe: yaziya dokmek ayarlamak
+
+265. She stated her opinion clearly.
+   Kelime / ifade: state
+   Türkçe: ifade etme, expres
+
+266. She tends to bottle up her feelings instead of talking about them.
+   Kelime / ifade: bottle up
+   Türkçe: duygulari icine atmak
+
+267. She tends to look down on people who don’t have the same education as her.
+   Kelime / ifade: look down
+   Türkçe: küçük görmek
+
+268. She told him straight out that she didn't like the movie.
+   Kelime / ifade: straight out
+   Türkçe: doğrudan
+
+269. She took a quick peek at the surprise party decorations.
+   Kelime / ifade: peek
+   Türkçe: göz at
+
+270. She took the initiative to start a new project at work.
+   Kelime / ifade: initiative
+   Türkçe: insiyatif
+
+271. She visits her grandparents now and then, especially during holidays.
+   Kelime / ifade: now and than
+   Türkçe: ara sıra
+
+272. She wants to take a class on computer programming this summer.
+   Kelime / ifade: take a class
+   Türkçe: bir derse gir
+
+273. She was called a slut for dating multiple guys at once.
+   Kelime / ifade: slut
+   Türkçe: sürtük
+
+274. She was commended for her bravery during the emergency.
+   Kelime / ifade: commend
+   Türkçe: övmek
+
+275. She was employed as a teacher in the local school.
+   Kelime / ifade: employ
+   Türkçe: kullanmak, ise almak
+
+276. She was excited to finally put her ideas into action at the new job.
+   Kelime / ifade: put into action
+   Türkçe: harekete gecmek
+
+277. She was stunned when she won the first prize in the competition.
+   Kelime / ifade: stuned
+   Türkçe: şaşkın
+
+278. She was very shy early on, but she became more confident over time.
+   Kelime / ifade: early on
+   Türkçe: başlarda
+
+279. She will take a shower after her workout at the gym.
+   Kelime / ifade: take a shower
+   Türkçe: duş al
+
+280. She won the competition out of nowhere, surprising all the other contestants.
+   Kelime / ifade: out of nowhere
+   Türkçe: hiç yoktan
+
+281. She worked hard to qualify for the national team.
+   Kelime / ifade: qualify
+   Türkçe: elemeleri gecmek
+
+282. Silence doesn’t stimulate weakness — it stimulates ambiguity
+   Kelime / ifade: stimulate
+   Türkçe: tetiklemek, harekete gecirmek
+
+283. Since the water will be cut off, we made provisions and stored water
+   Kelime / ifade: provision
+   Türkçe: önlem almak
+
+284. So far, the weather has been perfect for our vacation.
+   Kelime / ifade: so far
+   Türkçe: şimdiye kadar
+
+285. so i have to get it renewed
+   Kelime / ifade: get my car renewed
+   Türkçe: Arabamı yenilemek
+
+286. Space Travel
+Astronauts aboard the International Space Station witness 16 sunrises and 16 sunsets every 24 hours
+   Kelime / ifade: Space Travel:Astronauts aboard the iss
+   Türkçe: Uzay Yolculuğu: ISS'deki astronotlar
+
+287. still i kept building a world through it all
+   Kelime / ifade: through it all
+   Türkçe: tüm bunlara rağmen
+
+288. Studying for that test without a plan felt like a waste of time.
+   Kelime / ifade: waste of time
+   Türkçe: zaman kaybı
+
+289. surround is not same mean surrender
+   Kelime / ifade: they surrendered
+   Türkçe: teslim oldular
+
+290. Switzerland has four official languages: German, French, Italian, and Romansh.
+   Kelime / ifade: Switzerland
+   Türkçe: İsviçre
+
+291. Taking a walk in nature can really help you destress and clear your mind.
+   Kelime / ifade: destress
+   Türkçe: stres atmak
+
+292. Taylor Swift Explains Why She Embraces Both ‘Simplistic and Silly’ and ‘Detailed and Deep’ Lyrics as a Songwriter
+   Kelime / ifade: embraces
+   Türkçe: benimser
+
+293. the abolition of hereditary privilege oh yeah thats my favorite toast
+   Kelime / ifade: hereditary privilege
+   Türkçe: kalıtsal ayrıcalık
+
+294. The affluent family lived in a large mansion with a beautiful garden.
+   Kelime / ifade: affluent
+   Türkçe: zengin
+
+295. the Amedspor match is supposed to be very important
+   Kelime / ifade: supposed to...
+   Türkçe: öyle söyleniyor
+
+296. The apparent joy on her face showed how happy she was.
+   Kelime / ifade: Apparent
+   Türkçe: Bariz
+
+297. The artist has a distinctive style that makes her paintings easily recognizable.
+   Kelime / ifade: distinctive
+   Türkçe: kendine özgü, farkli
+
+298. The balloon was bursting from too much air.
+   Kelime / ifade: bursting
+   Türkçe: patlama
+
+299. The bereaved family gathered for the funeral.
+   Kelime / ifade: bereaved
+   Türkçe: yaslı
+
+300. The board met to discuss the new policy.
+   Kelime / ifade: board
+   Türkçe: yonetim kurulu
+
+301. The boat began to drift away from the shore.
+   Kelime / ifade: drift
+   Türkçe: süruklenmek
+
+302. The book explores various existential issues, asking what it means to truly live.
+   Kelime / ifade: Existential issues
+   Türkçe: Varoluşsal sorunlar
+
+303. The bully tried to beat down the smaller kid during recess.
+   Kelime / ifade: beat down
+   Türkçe: dövmek
+
+304. The bustle of the city made it exciting to explore.
+   Kelime / ifade: bustle
+   Türkçe: hareketli, koşturmaca
+
+305. The committee decided to instate a new leader for the project.
+   Kelime / ifade: instate
+   Türkçe: yerleştirmek
+
+306. The company decided to put out a new product this summer.
+   Kelime / ifade: put out
+   Türkçe: söndür, yayimlamak
+
+307. The company decided to reinstate the employee after the investigation.
+   Kelime / ifade: reinstate
+   Türkçe: Eski durumuna getir
+
+308. The company had to lay off several employees due to budget cuts.
+   Kelime / ifade: lay off
+   Türkçe: işten çıkarmak
+
+309. The company was fined for violating safety regulations.
+   Kelime / ifade: violate
+   Türkçe: ihlal etmek
+
+310. The company will compensate employees for their overtime work.
+   Kelime / ifade: Compensate
+   Türkçe: telafi etmek
+
+311. The company’s risk averse strategy helped it survive during economic downturns.
+   Kelime / ifade: risk averse
+   Türkçe: riskten kaçınan
+
+312. The convict was sentenced to five years in prison.
+   Kelime / ifade: convict
+   Türkçe: mahkum
+
+313. The crow flew off the tree branch
+   Kelime / ifade: fly off
+   Türkçe: uçup gitmek
+
+314. The cunning fox outsmarted the hunters.
+   Kelime / ifade: outsmart
+   Türkçe: zekasıyla alt etmek
+
+315. The doctor said it is imperative to take the medicine regularly.
+   Kelime / ifade: imperative
+   Türkçe: zorunluluk
+
+316. The dove stands for peace and harmony.
+   Kelime / ifade: stand for
+   Türkçe: anlamina gelmek,dayanmak
+
+317. The draft of the new law will be discussed next week.
+   Kelime / ifade: draft
+   Türkçe: taslak
+
+318. The farmer has a large herd of cattle grazing in the field.
+   Kelime / ifade: cattle
+   Türkçe: sığır
+
+319. the fucking peagouns completly break up my consetration while i am working
+   Kelime / ifade: completly
+   Türkçe: tamamen
+
+320. The funds in the account were drawn down to pay for the new project.
+   Kelime / ifade: drawn down
+   Türkçe: çekilmiş, azaltilmis
+
+321. The garden was a peaceful place to relax and read a book.
+   Kelime / ifade: i would dedicated it to, all those Young woman who doubt themselves
+   Türkçe: Bunu, kendinden şüphe duyan tüm genç kadınlara ithaf ediyorum.
+
+322. The government was accused of trying to persecute those who spoke out against its policies.
+   Kelime / ifade: Persecute, prosecute
+   Türkçe: Zulmetmek, dava açmak
+
+323. The job sounds perfect, but the only catch is that it requires a lot of travel.
+   Kelime / ifade: the only catch
+   Türkçe: tek pürüz
+
+324. the judges considered the circumstances leading the athlets disqualification
+   Kelime / ifade: circumstances leading the athlets disqualification
+   Türkçe: sporcunun diskalifiye edilmesine yol açan koşullar
+
+325. the judges considered the circumstances leading the athlets disqualification
+   Kelime / ifade: the judges considered the circumstances
+   Türkçe: jüriler koşulları değerlendirdi
+
+326. The manager decided to call off the meeting.
+   Kelime / ifade: call off
+   Türkçe: iPTAL
+
+327. The manager was found to be complicit in the company's illegal activities.
+   Kelime / ifade: Complicit
+   Türkçe: suca ortak olma
+
+328. The movie had a compelling story that kept everyone on the edge of their seats.
+   Kelime / ifade: compelling
+   Türkçe: etkileyici
+
+329. The movie was entertaining, but it only touched on the surface level of the main issue.
+   Kelime / ifade: surface level
+   Türkçe: yüzeysel
+
+330. the only kind that could be stably maintained at the time
+   Kelime / ifade: at the time
+   Türkçe: o sırada
+
+331. the opportunity that turkey has seized with amedspor
+   Kelime / ifade: the opportunity that has seized
+   Türkçe: yakalanan fırsat
+
+332. The outcome of the experiment was surprising.
+   Kelime / ifade: outcome
+   Türkçe: sonuç
+
+333. The project costs considerably more than we expected.
+   Kelime / ifade: considerably
+   Türkçe: önemli ölçüde
+
+334. the project failed to compile
+   Kelime / ifade: failed to compile
+   Türkçe: derleme başarısız oldu
+
+335. The project is practically finished; we just need to add a few final touches.
+   Kelime / ifade: practicaly
+   Türkçe: nerdeyse yuzde yuz
+
+336. The recipe calls for a handful of chopped parsley to enhance the taste.
+   Kelime / ifade: parsely
+   Türkçe: maydanoz
+
+337. The residual effects of the medicine can last for several hours.
+   Kelime / ifade: residual
+   Türkçe: kalıntı
+
+338. the revulation promised do away with old social hierarchy
+   Kelime / ifade: do away with
+   Türkçe: ortadan kaldırmak
+
+339. The road was paved last summer.
+   Kelime / ifade: paved
+   Türkçe: döşenmiş
+
+340. The scientist asserted the importance of the research.
+   Kelime / ifade: assert
+   Türkçe: claim, iddia etmek,
+
+341. The sheep were grazing peacefully on the hillside.
+   Kelime / ifade: grazing
+   Türkçe: otlatma
+
+342. The sign says to keep away from the construction area.
+   Kelime / ifade: keep away
+   Türkçe: uzak durun
+
+343. The software will revert to the previous version if there are any issues.
+   Kelime / ifade: revert
+   Türkçe: geri al
+
+344. The soldier was ordered to lay down his arms.
+   Kelime / ifade: lay down
+   Türkçe: yatırmak
+
+345. The stars glittered in the night sky.
+   Kelime / ifade: glitter
+   Türkçe: parilti
+
+346. The state decided to prosecute the company for environmental violations.
+   Kelime / ifade: prosecute
+   Türkçe: dava açmak
+
+347. The studio released a featurette to show how the special effects were created for the movie.
+   Kelime / ifade: featurette
+   Türkçe: kısa tanıtım filmi
+
+348. The teacher asked us to elaborate on our project.
+   Kelime / ifade: elaborate
+   Türkçe: detaylandır
+
+349. The teacher asked us to infer the meaning of the poem from its imagery.
+   Kelime / ifade: Infer
+   Türkçe: Çıkarım yapmak
+
+350. The teacher deprecated the use of phones in class.
+   Kelime / ifade: Deprecate
+   Türkçe: onaylamamak, kullanimdan kaldirmak, kinamak
+
+351. The teacher encouraged us to reach out if we had any questions.
+   Kelime / ifade: reach out
+   Türkçe: uzanmak,ulasmak
+
+352. The teacher had to intervene when the students started arguing.
+   Kelime / ifade: Intervene
+   Türkçe: Müdahale et
+
+353. The teacher made an inspection of the classroom to ensure it was clean.
+   Kelime / ifade: make inspection
+   Türkçe: denetim yap
+
+354. The teacher said my answer was spot on, so I felt proud of my work.
+   Kelime / ifade: spot on
+   Türkçe: tam isabet
+
+355. The teacher will hand out the homework assignments at the end of class.
+   Kelime / ifade: hand out
+   Türkçe: dağıtmak
+
+356. The teacher will pass out the worksheets at the beginning of the class.
+   Kelime / ifade: pass out
+   Türkçe: bayılmak
+
+357. The teachers went on strike to demand better working conditions.
+   Kelime / ifade: strike
+   Türkçe: grev, vurmak
+
+358. The team celebrated their victory with pride.
+   Kelime / ifade: pride
+   Türkçe: gurur
+
+359. the team is made up of five desinger
+   Kelime / ifade: make up
+   Türkçe: uydurmak, barismak, den olusmak
+
+360. The team’s efforts brought about a victory in the championship game.
+   Kelime / ifade: bring about
+   Türkçe: neden olmak
+
+361. The two paintings hung side by side on the wall, showing different styles.
+   Kelime / ifade: side by side
+   Türkçe: yan yana
+
+362. The two products are equivalent in quality.
+   Kelime / ifade: equivalent
+   Türkçe: eşdeğer
+
+363. the tyrant who invaded nearly all of europe to compensate for his personal, stature-based insecurities.
+   Kelime / ifade: stature
+   Türkçe: boy, statü,
+
+364. The up and coming technology startup has just received funding from investors.
+   Kelime / ifade: up and coming
+   Türkçe: geleceği parlak
+
+365. The village was quiet amid the storm.
+   Kelime / ifade: amid
+   Türkçe: arasında
+
+366. the way you talking is stupid
+   Kelime / ifade: the way you talking
+   Türkçe: konuşma tarzın
+
+367. The weather forecast predicts heavy precipitation this weekend.
+   Kelime / ifade: precipitation
+   Türkçe: yağış
+
+368. The word "happy" has synonyms like "joyful" and "cheerful".
+   Kelime / ifade: synonym
+   Türkçe: eşanlamlı sözcük
+
+369. There are many challenges ahead of you in this project.
+   Kelime / ifade: ahead of you
+   Türkçe: önünde
+
+370. There is a good prospect for success in this project.
+   Kelime / ifade: prospect
+   Türkçe: potansiyel müşteri
+
+371. There is a quote attributef to Tolstoy that I really like: No one is satisfied with their situation, but everyone is satisfied with their own mind.
+   Kelime / ifade: attributed to tolstoy
+   Türkçe: Tolstoy'a atfedilen
+
+372. There is a quote by Leo Tolstoy that I really like: No one is satisfied with their situation, but everyone is satisfied with their own mind. I think it is one of the sharpest psychological observations in literary history
+   Kelime / ifade: quote
+   Türkçe: alıntı
+
+373. They are trying to acquire more knowledge about the subject.
+   Kelime / ifade: acquire
+   Türkçe: edinmek, almak
+
+374. They believe that the road to conquers is paved with perseverance and courage.
+   Kelime / ifade: road to conquers
+   Türkçe: fetih yolu
+
+375. They decided to split the costs of the trip.
+   Kelime / ifade: split
+   Türkçe: Bölmek, ayirmak
+
+376. They fetched up at the party later than everyone else.
+   Kelime / ifade: fetch up
+   Türkçe: varmak, ulasmak
+
+377. They had a long intercourse about their future plans.
+   Kelime / ifade: intercorse
+   Türkçe: cinsel ilişki
+
+378. They just moved in to their new apartment.
+   Kelime / ifade: move in
+   Türkçe: taşınmak
+
+379. they picked on napolyon for his corsican accent
+   Kelime / ifade: pick on
+   Türkçe: dalga gecmek
+
+380. They set out on their adventure with excitement and energy.
+   Kelime / ifade: set out
+   Türkçe: yola çıkmak
+
+381. They spent a lot of time on the staging for the wedding, making sure everything looked perfect.
+   Kelime / ifade: staging
+   Türkçe: hazırlık aşaması
+
+382. They took on the responsibility of organizing the event.
+   Kelime / ifade: take on
+   Türkçe: sorumluluk üstüne almak, üstlenmek
+
+383. They tried to weaken the opponent's confidence before the match.
+   Kelime / ifade: to weaken
+   Türkçe: zayıflatmak
+
+384. They were surprised when he hit on their plan during the meeting.
+   Kelime / ifade: hit on seher but dont trust him
+   Türkçe: Seher'e asıl ama ona güvenme
+
+385. they're all out to get me
+   Kelime / ifade: out to get someone
+   Türkçe: birinin kuyusunu kazmak
+
+386. This groundbreaking research has changed the way we understand climate change.
+   Kelime / ifade: groundbreaking
+   Türkçe: çığır açan
+
+387. This new song is a total banger; I can't stop listening to it!
+   Kelime / ifade: banger
+   Türkçe: harika şarkı
+
+388. this series come out as kids show
+   Kelime / ifade: come out
+   Türkçe: birseyin piyasaya cikmasi,
+
+389. timothy Dalton was named as the successor to Roger Moore as James Bond.
+   Kelime / ifade: timothy Dalton was named as the successor
+   Türkçe: Timothy Dalton halefi olarak atandı
+
+390. To make someone get used to something usually through continued exposure.
+   Kelime / ifade: To make someone get used to
+   Türkçe: Birini alıştırmak
+
+391. to prevent the spread of liberty cross europa
+   Kelime / ifade: spreade
+   Türkçe: yaymak
+
+392. To understand or make a conclusion about something from information that one has
+   Kelime / ifade: information that one has
+   Türkçe: birinin sahip olduğu bilgi
+
+393. Training without a gym is painful, but it pays off if you don’t quit.
+   Kelime / ifade: pay off
+   Türkçe: emeklerinin karsiligini almak, hesabı kapatmak
+
+394. trump evacuated after security incident at white house correspondets dinner;no sign of injuries
+   Kelime / ifade: evacuate
+   Türkçe: tahliye
+
+395. trump says i'll straighten it out so fast
+   Kelime / ifade: straighten out
+   Türkçe: düzeltmek
+
+396. trump snubs his big faith event to go golfing
+   Kelime / ifade: snub
+   Türkçe: dislamak ilgi gostermemek
+
+397. Uncle Naci identifies my independence as a threat, but he has no moral warrant for that judgment.
+   Kelime / ifade: identify
+   Türkçe: tanımlamak,determine,distinguish
+
+398. Uncle Naci identifies my independence as a threat; fear is prominent, but no warrant exists.
+   Kelime / ifade: Prominent
+   Türkçe: Öne çıkan, belirgin
+
+399. unleashed a reign of terror
+   Kelime / ifade: reign
+   Türkçe: saltanat, donem
+
+400. Unreciprocated respect leads to status loss.
+   Kelime / ifade: reciprocal
+   Türkçe: karşılıklı
+
+401. Using cognitive defusion techniques, she learned to let go of her worries and focus on the present moment.
+   Kelime / ifade: cognitive defusion
+   Türkçe: bilişsel ayrışma
+
+402. We are going to win the game for sure.
+   Kelime / ifade: for sure
+   Türkçe: kesinlikle
+
+403. We conducted an experiment to see how plants grow in different conditions.
+   Kelime / ifade: experiment
+   Türkçe: deney
+
+404. We have a fire drill every month to practice our emergency procedures.
+   Kelime / ifade: what that's supposed to mean
+   Türkçe: bu ne anlama geliyor
+
+405. we need to addresd this problem immeditaly
+   Kelime / ifade: addreessing transition
+   Türkçe: geçişi ele alma, cozmeye calisma
+
+406. We need to allocate more resources to the project.
+   Kelime / ifade: allocate
+   Türkçe: tahsis etmek
+
+407. we need to evaluate this proposal based on its current merits
+   Kelime / ifade: appeal tradition
+   Türkçe: geleneğe başvurma
+
+408. We need to get down to work if we want to finish on time.
+   Kelime / ifade: get down
+   Türkçe: ise koyulmak
+
+409. We need to go over the budget before the meeting.
+   Kelime / ifade: go over
+   Türkçe: üzerinden geçmek
+
+410. We need to put together a team for the project.
+   Kelime / ifade: put together
+   Türkçe: bir araya getirmek
+
+411. We need to work out a solution to this problem.
+   Kelime / ifade: work out
+   Türkçe: çözmek, hal etmek, egzersiz yapmak
+
+412. We received far too many applications for the job, making it difficult to choose.
+   Kelime / ifade: far too many
+   Türkçe: çok fazla
+
+413. We set off early in the morning to avoid traffic.
+   Kelime / ifade: set off, set out
+   Türkçe: ateşlemek, yola cikmak--amacli cikis
+
+414. We should follow the instructions as the depicted in the manual.
+   Kelime / ifade: as the depicted
+   Türkçe: tasvir edildiği gibi
+
+415. We should look for a restaurant that serves pizza.
+   Kelime / ifade: look for
+   Türkçe: aramak
+
+416. We should utilize all available resources for the project.
+   Kelime / ifade: utilize
+   Türkçe: etkili şekilde kullanmak
+
+417. well, i've got loads of time. i'm not gonna give up
+   Kelime / ifade: loads of time
+   Türkçe: bolca zaman
+
+418. what is something you did that drastically improved your attractiveness which you wish you had done sooner
+   Kelime / ifade: which you wish you had done sooner
+   Türkçe: daha önce yapmış olmayı dilediğin şey
+
+419. what is something you did that drastically improved your attractiveness which you wish you had done sooner
+   Kelime / ifade: drastically
+   Türkçe: büyük ölçüde
+
+420. what is someting that sounds made up, but actually happened to you
+   Kelime / ifade: made up
+   Türkçe: uydurma
+
+421. what is the primary reason the speaker argues that grammer focus destroys charisma
+   Kelime / ifade: argues
+   Türkçe: savunmak, tartismak
+
+422. what is you didnt reliaze was draining you
+   Kelime / ifade: draining you
+   Türkçe: seni tüketiyor
+
+423. what technique should be used to make evidence or examples come alive for the interviewer
+   Kelime / ifade: should be used
+   Türkçe: kullanılmalıdır
+
+424. what the hell are you talking about
+   Kelime / ifade: what the fuck are you talking about
+   Türkçe: Sen ne saçmalıyorsun?
+
+425. When fear rises, values get inverted.
+   Kelime / ifade: invert
+   Türkçe: ters çevirmek
+
+426. When he was criticized, he tended to lash out at his friends.
+   Kelime / ifade: lash out
+   Türkçe: saldırmak, bagirmak
+
+427. When the argument got too loud, I decided to step in and calm everyone down.
+   Kelime / ifade: step in
+   Türkçe: müdahale etmek, karışmak.
+
+428. When the dictator was overthrown, a new government came to power.
+   Kelime / ifade: come to power
+   Türkçe: iktidara gelmek
+
+429. When the scary movie started, I wanted to run away from the theater.
+   Kelime / ifade: run away
+   Türkçe: Kaçmak
+
+430. when your regular keeps coming back and wont stop talking
+   Kelime / ifade: keep
+   Türkçe: surekli
+
+431. which do you prefer , shaving or using beard trimmer
+   Kelime / ifade: shave
+   Türkçe: tıraş olmak
+
+432. Which football term describes a precise and flawless shot that results in a goal?
+   Kelime / ifade: a precise and flawless shot
+   Türkçe: kesin ve kusursuz bir şut
+
+433. while no statement has come from the president and the board regarding the meeting
+   Kelime / ifade: while no statement
+   Türkçe: hiçbir ifade yokken
+
+434. Why the Odyssey Keeps Defeating Filmmakers
+   Kelime / ifade: keeps defeating
+   Türkçe: yenmeye devam ediyor
+
+435. Winning the championship was the ultimate goal for the team.
+   Kelime / ifade: Norway ultimate passing and control skills  Brazilian players
+   Türkçe: Norveç'in üstün pas ve kontrol becerileri Brezilyalı oyuncular
+
+436. With the new technology on the horizon, our lives will change significantly.
+   Kelime / ifade: on the horizon
+   Türkçe: ufukta
+
+437. would you like me or crooked joe Biden
+   Kelime / ifade: crooked
+   Türkçe: çarpık, egri, duzgun olmayan
+
+438. Would you like me to tell you a joke
+   Kelime / ifade: Would you like me to tell
+   Türkçe: Söylememi ister misin
+
+439. would you testify what yiu just said in court
+   Kelime / ifade: would you testify
+   Türkçe: tanıklık eder miydin
+
+440. you are all struggling to find underwear for your asses
+   Kelime / ifade: underwear
+   Türkçe: iç çamaşırı
+
+441. You are the son that i should have had
+   Kelime / ifade: i should have had
+   Türkçe: sahip olmalıydım
+
+442. you can see everything same time which is amazing
+   Kelime / ifade: which is amazing
+   Türkçe: bu harika
+
+443. You finished your project! Way to go!
+   Kelime / ifade: way to go
+   Türkçe: tebrikler
+
+444. You've been studying this language for almost three years, and you're still not where you want to be. And now you expect to fix it in a day or a week?
+   Kelime / ifade: You've been studying this language for almost three years, and you're still not where you want to be.
+   Türkçe: Neredeyse üç yıldır bu dili çalışıyorsun ve hala olmak istediğin yerde değilsin.
+
+445. young americans are surging to socialism
+   Kelime / ifade: surging
+   Türkçe: artan
+
+446. Young scholars try to make out why this lag exists.
+   Kelime / ifade: scholar
+   Türkçe: akademisyen
+
+447. your biggest mistake you dont get the most out of your time and work
+   Kelime / ifade: get the most out
+   Türkçe: en iyi şekilde yararlan
+
+448. ​By what warrant did you kidnaping Maduro?
+   Kelime / ifade: warrant
+   Türkçe: hangi hakla yaptin
+
+449. “Adobe is acting up since I’m using a cracked version.”
+   Kelime / ifade: act up
+   Türkçe: sorun cikarmak
+
+450. “I want a teacher who’s also a friend I can joke around and bullshit with.”
+   Kelime / ifade: bullshit with
+   Türkçe: saçmalık biriyle
