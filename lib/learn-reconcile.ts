@@ -19,9 +19,13 @@ export function reconcileLearnCards(
     if (keepId && card.id === keepId) return true;
     if (studyLanguage !== "en") return true;
     const p = card.progress;
-    if (p?.state === "KNOWN") return false;
+    const state = (p?.state || "NEW").toUpperCase();
+    if (state === "KNOWN") return false;
+    // The home "To learn" pile is NEW or box 0. A stored future due must not
+    // wipe those cards off the deck after the server has already queued them.
+    if (state === "NEW" || (state !== "LEARNED" && (p?.review_box || 0) <= 0)) return true;
     if (p?.due_at && Date.parse(p.due_at) > now) return false;
-    return p?.state !== "LEARNED" || Boolean(p.due_at && Date.parse(p.due_at) <= now);
+    return state !== "LEARNED" || Boolean(p?.due_at && Date.parse(p.due_at) <= now);
   });
 }
 
@@ -36,6 +40,21 @@ export function continuesThisSitting(dueAt: string | number | null | undefined, 
   if (!Number.isFinite(due)) return false;
   const wait = due - now;
   return wait <= SITTING_CONTINUE_MS && wait >= -5_000;
+}
+
+/**
+ * The white waiting card is only for a card this sitting already parked,
+ * or for a short review that can join cards still on screen.
+ * An empty cold open must show the empty state instead of waiting forever.
+ */
+export function shouldHoldForUpcomingCard(input: {
+  parkedCount: number;
+  visibleCount: number;
+  nextDueAt?: string | null;
+  now?: number;
+}) {
+  if (input.parkedCount > 0) return true;
+  return input.visibleCount > 0 && continuesThisSitting(input.nextDueAt, input.now);
 }
 
 /** Select a seamless continuation without duplicating cards still on screen. */
