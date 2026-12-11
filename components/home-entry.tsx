@@ -20,7 +20,7 @@ function HomeBrandedFallback() {
       <div className="home-open-lockup">
         <OpeningLogo size={288} />
         <p className="home-open-name">
-          Cyllene<span>Cards</span>
+          Cyylenecards
         </p>
         <p className="sr-only">{label}</p>
       </div>
@@ -128,7 +128,11 @@ export function HomeEntry({ active = true }: { active?: boolean }) {
   return (
     <>
       <AutoImportDuo />
-      <LearnQueuePrefetch payload={payload.learn} practiceCards={payload.practiceCards} />
+      <LearnQueuePrefetch
+        payload={payload.learn}
+        practiceCards={payload.practiceCards}
+        studyLanguage={payload.studyLanguage}
+      />
       <DashboardView
         cards={payload.cards}
         streakStats={payload.streakStats}

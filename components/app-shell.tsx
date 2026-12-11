@@ -49,7 +49,7 @@ function warmHomeCache() {
       const payload = (await response.json()) as HomePayload;
       writeHomeCache(payload);
       writeLearnCache(payload.learn);
-      if (payload.practiceCards.length) writePracticeCache(payload.practiceCards);
+      if (payload.practiceCards.length) writePracticeCache(payload.practiceCards, payload.studyLanguage);
     })
     .catch(() => undefined);
 }

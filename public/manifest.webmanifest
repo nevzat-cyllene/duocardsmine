@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "CylleneCards",
-  "short_name": "CylleneCards",
-  "description": "CylleneCards — kişisel dil öğrenme alanı",
+  "name": "Cyylenecards",
+  "short_name": "Cyylenecards",
+  "description": "Cyylenecards — kişisel dil öğrenme alanı",
   "start_url": "/?source=pwa",
   "scope": "/",
   "display": "standalone",

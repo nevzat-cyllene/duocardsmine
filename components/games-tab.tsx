@@ -14,10 +14,12 @@ import {
 } from "@/lib/games-activity";
 import { prewarmLinkCluesFromCards } from "@/lib/link-clue-cache";
 import { readLinkStats, type LinkStats } from "@/lib/link-stats";
+import { refreshPracticeCards } from "@/lib/practice-cards-client";
 import {
+  hasFreshPracticeCache,
   readPracticeCache,
   readPracticeCacheSync,
-  writePracticeCache,
+  restorePracticeCache,
 } from "@/lib/practice-cache";
 import type { PracticeCard } from "@/lib/practice-types";
 import { t, type MessageKey } from "@/lib/i18n";
@@ -36,23 +38,22 @@ const modes: Array<{
 
 function warmPracticeCards(
   fromLang: string,
-  toLang: string,
   onCards?: (cards: PracticeCard[]) => void,
 ) {
   const cached = readPracticeCacheSync() || readPracticeCache();
-  if (cached?.length) {
+  if (cached?.length && hasFreshPracticeCache(60_000, fromLang)) {
     onCards?.(cached);
     return;
   }
-  void fetch("/api/practice/cards", { cache: "no-store" })
-    .then(async (response) => {
-      if (!response.ok) return;
-      const data = (await response.json()) as { cards?: PracticeCard[] };
-      if (data.cards?.length) {
-        writePracticeCache(data.cards);
-        onCards?.(data.cards);
-        void prewarmLinkCluesFromCards(data.cards, fromLang, toLang);
-      }
+  const initial = cached?.length ? Promise.resolve(cached) : restorePracticeCache(fromLang);
+  void initial
+    .then((cards) => {
+      if (cards?.length) onCards?.(cards);
+      if (cards?.length && hasFreshPracticeCache(60_000, fromLang)) return null;
+      return refreshPracticeCards(fromLang);
+    })
+    .then((cards) => {
+      if (cards?.length) onCards?.(cards);
     })
     .catch(() => undefined);
 }
@@ -76,7 +77,7 @@ export function GamesTab() {
     router.prefetch("/games/match");
     router.prefetch("/games/fill");
     router.prefetch("/games/link");
-    warmPracticeCards(study, native, (cards) => {
+    warmPracticeCards(study, (cards) => {
       void prewarmLinkCluesFromCards(cards, study, native);
     });
     setFillStats(readFillStats());

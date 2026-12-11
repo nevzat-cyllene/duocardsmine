@@ -7,7 +7,7 @@ import { normalizeStudyLanguage } from "@/lib/study-language";
 export function seedHomeCaches(payload: HomePayload) {
   writeHomeCache(payload);
   writeLearnCache(payload.learn);
-  if (payload.practiceCards.length) writePracticeCache(payload.practiceCards);
+  if (payload.practiceCards.length) writePracticeCache(payload.practiceCards, payload.studyLanguage);
 }
 
 /** Prefetch /api/home for the active study language and seed caches. */

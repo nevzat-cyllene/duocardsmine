@@ -36,8 +36,7 @@ import {
 } from "@/lib/link-seen";
 import {
   ensureLinkSentenceClue,
-  readCachedLinkClue,
-  seedLinkCluesFromCards,
+  readCachedLinkClueMap,
 } from "@/lib/link-clue-cache";
 import { prefetchSpeech, prefetchSpeechQueue, speakText, unlockSpeech } from "@/lib/speech";
 import { appLangToSpeechLang } from "@/lib/speech-lang";
@@ -82,15 +81,16 @@ async function loadRoundClues(
 ): Promise<RoundItem[]> {
   const ready: RoundItem[] = [];
   const missing: RoundItem[] = [];
+  const cachedClues = readCachedLinkClueMap(native);
   for (const { card, puzzle } of candidates) {
     let clue = (puzzle.clue || "").trim();
     if (!isUsableLinkClue(clue)) {
-      clue = readCachedLinkClue(puzzle.displaySentence, native);
+      clue = cachedClues.get(normalizeLinkAnswer(puzzle.displaySentence)) || "";
     }
     if (isUsableLinkClue(clue)) {
       ready.push({ card, puzzle: { ...puzzle, clue } });
       if (ready.length === LINK_ROUND_SIZE) return ready;
-    } else {
+    } else if (missing.length < LINK_ROUND_SIZE * 2) {
       missing.push({ card, puzzle });
     }
   }
@@ -98,21 +98,69 @@ async function loadRoundClues(
   // Translate a bounded batch when there aren't enough cached clues.
   const stillNeed = LINK_ROUND_SIZE - ready.length;
   const toFetch = missing.slice(0, stillNeed * 2);
-  const fetched = await Promise.all(
-    toFetch.map(async ({ card, puzzle }) => {
-      const clue = await ensureLinkSentenceClue(puzzle.displaySentence, study, native);
-      if (!isUsableLinkClue(clue)) return null;
-      return { card, puzzle: { ...puzzle, clue } } satisfies RoundItem;
-    }),
-  );
+  const fetched = await new Promise<RoundItem[]>((resolve) => {
+    if (!toFetch.length) {
+      resolve([]);
+      return;
+    }
 
-  return [...ready, ...fetched.filter((item) => item !== null)].slice(0, LINK_ROUND_SIZE);
+    const results: Array<RoundItem | null | undefined> = Array(toFetch.length);
+    const ordered: RoundItem[] = [];
+    let nextIndex = 0;
+    let active = 0;
+    let completed = 0;
+    let contiguous = 0;
+    let finished = false;
+
+    const finish = (items: RoundItem[]) => {
+      if (finished) return;
+      finished = true;
+      resolve(items);
+    };
+
+    const pump = () => {
+      if (finished) return;
+      while (active < toFetch.length && nextIndex < toFetch.length) {
+        const index = nextIndex++;
+        const { card, puzzle } = toFetch[index];
+        active += 1;
+        void ensureLinkSentenceClue(puzzle.displaySentence, study, native)
+          .then((clue) => {
+            if (!isUsableLinkClue(clue)) return null;
+            return { card, puzzle: { ...puzzle, clue } } satisfies RoundItem;
+          })
+          .catch(() => null)
+          .then((item) => {
+            active -= 1;
+            completed += 1;
+            results[index] = item;
+            while (contiguous < results.length && results[contiguous] !== undefined) {
+              const next = results[contiguous++];
+              if (next) ordered.push(next);
+            }
+
+            if (ordered.length >= stillNeed) {
+              finish(ordered.slice(0, stillNeed));
+              return;
+            }
+            if (completed === toFetch.length) {
+              finish(ordered);
+              return;
+            }
+            pump();
+          });
+      }
+    };
+
+    pump();
+  });
+
+  return [...ready, ...fetched].slice(0, LINK_ROUND_SIZE);
 }
 
 async function buildRoundReady(cards: PracticeCard[], lang: LangOpts): Promise<RoundItem[]> {
   const native = lang.nativeLanguage || "tr";
   const study = lang.targetLanguage || "en";
-  seedLinkCluesFromCards(cards, lang);
   const candidates = pickOrderRoundCandidates(cards, cards.length, lang, readLinkSrsState());
   for (const availability of ["scheduled", "extra", "skipped"] as const) {
     const items = await loadRoundClues(

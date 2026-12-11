@@ -15,7 +15,7 @@ export function AppLogo({ size = 40, className = "", priority = false }: AppLogo
     // eslint-disable-next-line @next/next/no-img-element
     <img
       src="/icons/logo.png"
-      alt="CylleneCards"
+      alt="Cyylenecards"
       width={size}
       height={size}
       decoding="async"
@@ -79,7 +79,7 @@ export function AppWordmark({ className = "" }: { className?: string }) {
     <span className={`inline-flex items-center gap-1.5 leading-none ${className}`}>
       <AppLogo size={28} className="shrink-0" />
       <span className="text-[15px] font-semibold tracking-wide text-[#1A1A1A]">
-        Cyllene<span className="text-[#1565C0]">Cards</span>
+        Cyylenecards
       </span>
     </span>
   );

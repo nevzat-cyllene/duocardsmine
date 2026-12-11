@@ -24,8 +24,8 @@ function subjectFor(kind: SupportKind, word?: string) {
           ? "İstek"
           : "Yanlış tanım";
   return word?.trim()
-    ? `CylleneCards — ${label}: ${word.trim()}`
-    : `CylleneCards — ${label}`;
+    ? `Cyylenecards — ${label}: ${word.trim()}`
+    : `Cyylenecards — ${label}`;
 }
 
 /**
@@ -38,7 +38,7 @@ async function sendEmail(payload: SupportPayload, body: string) {
   const resendKey = process.env.RESEND_API_KEY?.trim();
 
   if (resendKey) {
-    const from = process.env.SUPPORT_FROM_EMAIL || "CylleneCards <onboarding@resend.dev>";
+    const from = process.env.SUPPORT_FROM_EMAIL || "Cyylenecards <onboarding@resend.dev>";
     const response = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: {
@@ -67,8 +67,8 @@ async function sendEmail(payload: SupportPayload, body: string) {
       Accept: "application/json",
     },
     body: JSON.stringify({
-      name: payload.userEmail || "CylleneCards user",
-      email: payload.userEmail || "noreply@cyllenecards.app",
+      name: payload.userEmail || "Cyylenecards user",
+      email: payload.userEmail || "noreply@cyylenecards.app",
       _subject: subject,
       _template: "table",
       _captcha: "false",

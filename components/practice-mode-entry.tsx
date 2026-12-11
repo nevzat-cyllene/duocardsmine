@@ -3,11 +3,12 @@
 import { useEffect, useState } from "react";
 import { useLanguage } from "@/components/language-provider";
 import { PracticeMode } from "@/components/practice-mode";
-import { prewarmLinkCluesFromCards } from "@/lib/link-clue-cache";
+import { refreshPracticeCards } from "@/lib/practice-cards-client";
 import {
+  hasFreshPracticeCache,
   readPracticeCache,
   readPracticeCacheSync,
-  writePracticeCache,
+  restorePracticeCache,
 } from "@/lib/practice-cache";
 import type { PracticeCard } from "@/lib/practice-types";
 import { stopSpeech } from "@/lib/speech";
@@ -31,37 +32,42 @@ function PracticeSkeleton() {
   );
 }
 
-/** Instant paint from cache after mount (seeded on home/practice/games), then soft-refresh from API. */
+/** Paint the complete active-language cache immediately and refresh it after it ages out. */
 export function PracticeModeEntry({ mode }: { mode: string }) {
   // Always null on SSR + first client paint — reading localStorage in useState() caused hydration mismatch.
   const [cards, setCards] = useState<PracticeCard[] | null>(null);
   const [settled, setSettled] = useState(false);
-  const { nativeLanguage, targetLanguage } = useLanguage();
+  const { targetLanguage } = useLanguage();
 
   useEffect(() => {
+    const studyLanguage = targetLanguage || "en";
     const stored = readPracticeCacheSync() || readPracticeCache();
     if (stored?.length) {
       setCards(stored);
       setSettled(true);
-      if (mode === "link") {
-        void prewarmLinkCluesFromCards(stored, targetLanguage || "en", nativeLanguage || "tr");
-      }
     }
     let cancelled = false;
+    if (stored?.length && hasFreshPracticeCache(60_000, studyLanguage)) {
+      return () => {
+        cancelled = true;
+        stopSpeech();
+      };
+    }
     void (async () => {
       try {
-        const response = await fetch("/api/practice/cards", { cache: "no-store" });
-        if (!response.ok) throw new Error("cards");
-        const data = (await response.json()) as { cards: PracticeCard[] };
-        if (cancelled) return;
-        const next = data.cards || [];
-        writePracticeCache(next);
-        // Keep a warm cache paint, but never keep cards the server no longer has
-        // (My Cards delete used to leave ghosts in ORDER/MATCH/FILL).
-        setCards(next);
-        if (mode === "link" && next.length) {
-          void prewarmLinkCluesFromCards(next, targetLanguage || "en", nativeLanguage || "tr");
+        if (!stored?.length) {
+          const persisted = await restorePracticeCache(studyLanguage);
+          if (cancelled) return;
+          if (persisted?.length) {
+            setCards(persisted);
+            setSettled(true);
+            if (hasFreshPracticeCache(60_000, studyLanguage)) return;
+          }
         }
+        const next = await refreshPracticeCards(studyLanguage);
+        if (cancelled) return;
+        // A stale warm cache remains visible while this refresh checks deletions.
+        setCards(next);
       } catch {
         /* keep cache */
       } finally {
@@ -72,7 +78,7 @@ export function PracticeModeEntry({ mode }: { mode: string }) {
       cancelled = true;
       stopSpeech();
     };
-  }, [mode, nativeLanguage, targetLanguage]);
+  }, [mode, targetLanguage]);
 
   if (cards?.length) {
     return <PracticeMode mode={mode} cards={cards} />;

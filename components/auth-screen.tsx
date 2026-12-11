@@ -18,7 +18,7 @@ export function AuthScreen({ mode }: { mode: "login" | "register" }) {
             <AuthBrandLogo priority />
           </div>
           <p className="text-sm font-semibold tracking-wide">
-            Cyllene<span className="text-[#1565C0]">Cards</span>
+            Cyylenecards
           </p>
           <h1 className="mt-3 text-3xl font-bold">
             {t(language, isLogin ? "loginWelcome" : "registerWelcome")}

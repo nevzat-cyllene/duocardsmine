@@ -11,9 +11,11 @@ import type { PracticeCard } from "@/lib/practice-types";
 export function LearnQueuePrefetch({
   payload,
   practiceCards,
+  studyLanguage,
 }: {
   payload: LearnQueuePayload;
   practiceCards?: PracticeCard[];
+  studyLanguage?: string;
 }) {
   const router = useRouter();
 
@@ -22,8 +24,8 @@ export function LearnQueuePrefetch({
   }, [payload]);
 
   useEffect(() => {
-    if (practiceCards?.length) writePracticeCache(practiceCards);
-  }, [practiceCards]);
+    if (practiceCards?.length) writePracticeCache(practiceCards, studyLanguage);
+  }, [practiceCards, studyLanguage]);
 
   useEffect(() => {
     router.prefetch("/learn");

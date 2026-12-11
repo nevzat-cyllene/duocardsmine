@@ -20,7 +20,7 @@ export function getSupabaseConfig() {
  * separate Vercel environment and often do not receive those Production
  * variables, which makes every card request throw "missing environment".
  */
-const LIVE_CONFIG_URL = "https://duocardsmine.vercel.app/api/config/supabase";
+const LIVE_CONFIG_URL = "https://cyylenecards.vercel.app/api/config/supabase";
 let previewConfig: { url: string; key: string } | null = null;
 
 export async function resolveSupabaseConfig() {
