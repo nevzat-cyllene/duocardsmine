@@ -20,7 +20,7 @@ function HomeBrandedFallback() {
       <div className="home-open-lockup">
         <OpeningLogo size={288} />
         <p className="home-open-name">
-          Cyylenecards
+          Cyllene<span>Cards</span>
         </p>
         <p className="sr-only">{label}</p>
       </div>

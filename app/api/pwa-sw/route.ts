@@ -15,14 +15,14 @@ function buildId() {
 /** Dynamic service worker — bytes change every deploy so browsers always detect an update. */
 export function GET() {
   const build = buildId();
-  const script = `/* cyylenecards-sw build:${build} */
+  const script = `/* cyllenecards-sw build:${build} */
 const BUILD_ID = ${JSON.stringify(build)};
-const CACHE_NAME = "cyylenecards-shell-" + BUILD_ID;
+const CACHE_NAME = "cyllenecards-shell-" + BUILD_ID;
 const NAV_BUDGET_MS = 2800;
 
 function holdingPage() {
   return new Response(
-    '<!doctype html><html lang="tr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Cyylenecards</title><style>html,body{margin:0;min-height:100%;background:#F5F7FA;color:#607080;font:500 15px system-ui,-apple-system,sans-serif}body{min-height:100dvh;display:grid;place-items:center;text-align:center;padding:1.5rem}#mark{width:min(42vw,148px);height:auto;opacity:.92}p{margin:.85rem 0 0}small{display:block;margin-top:.4rem;font-size:13px;opacity:.72}</style><body><img id="mark" src="/brand/cyllene-tech-wordmark.png" alt="Cyllene Tech" width="148" height="67"/><p>Bağlantı kuruluyor…</p><small>Bir saniye — otomatik yenilenecek.</small><script>setTimeout(function(){location.reload()},1800);window.addEventListener("online",function(){location.reload()});</script></body></html>',
+    '<!doctype html><html lang="tr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>CylleneCards</title><style>html,body{margin:0;min-height:100%;background:#F5F7FA;color:#607080;font:500 15px system-ui,-apple-system,sans-serif}body{min-height:100dvh;display:grid;place-items:center;text-align:center;padding:1.5rem}#mark{width:min(42vw,148px);height:auto;opacity:.92}p{margin:.85rem 0 0}small{display:block;margin-top:.4rem;font-size:13px;opacity:.72}</style><body><img id="mark" src="/brand/cyllene-tech-wordmark.png" alt="Cyllene Tech" width="148" height="67"/><p>Bağlantı kuruluyor…</p><small>Bir saniye — otomatik yenilenecek.</small><script>setTimeout(function(){location.reload()},1800);window.addEventListener("online",function(){location.reload()});</script></body></html>',
     { status: 503, headers: { "Content-Type": "text/html; charset=utf-8" } },
   );
 }

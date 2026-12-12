@@ -20,7 +20,7 @@ export function buildSupportMessage(input: {
           : "Yanlış tanım / örnek";
 
   const lines = [
-    `Cyylenecards — ${kindLabel}`,
+    `CylleneCards — ${kindLabel}`,
     "",
     input.message.trim(),
   ];

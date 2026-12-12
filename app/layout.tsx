@@ -51,10 +51,10 @@ const BIP_CAPTURE_SCRIPT =
 const EARLY_SW_SCRIPT = `(function(){try{if(!("serviceWorker" in navigator))return;if(window.matchMedia("(display-mode: standalone)").matches)return;var BUILD=${JSON.stringify(CLIENT_BUILD)};var KEY="pwa-install-ready-reload:"+BUILD;if(sessionStorage.getItem(KEY)==="1")return;var had=!!navigator.serviceWorker.controller;navigator.serviceWorker.register("/pwa-sw.js",{scope:"/",updateViaCache:"none"}).catch(function(){});function mark(){try{sessionStorage.setItem(KEY,"1")}catch(e){}}function reloadOnce(){if(sessionStorage.getItem(KEY)==="1")return;if(window.__cylleneBip){mark();return}mark();try{location.reload()}catch(e){}}function afterClaim(){var t0=Date.now();(function wait(){if(window.__cylleneBip){mark();return}if(!navigator.serviceWorker.controller){if(Date.now()-t0<8000)setTimeout(wait,120);return}var alive=!!window.__cylleneAppAlive;var ready=alive||Date.now()-t0>2200;if(ready&&document.visibilityState==="visible"){reloadOnce();return}if(Date.now()-t0>10000)return;setTimeout(wait,120)})()}if(!had){navigator.serviceWorker.addEventListener("controllerchange",function onC(){navigator.serviceWorker.removeEventListener("controllerchange",onC);afterClaim()})}else if(!window.__cylleneBip){setTimeout(function(){if(!window.__cylleneBip&&navigator.serviceWorker.controller&&sessionStorage.getItem(KEY)!=="1"){afterClaim()}},1800)}}catch(e){}})();`;
 
 export const metadata: Metadata = {
-  title: "Cyylenecards — Personal language learning",
-  description: "Cyylenecards — focused, private language-learning workspace.",
-  applicationName: "Cyylenecards",
-  appleWebApp: { capable: true, title: "Cyylenecards", statusBarStyle: "default" },
+  title: "CylleneCards — Personal language learning",
+  description: "CylleneCards — focused, private language-learning workspace.",
+  applicationName: "CylleneCards",
+  appleWebApp: { capable: true, title: "CylleneCards", statusBarStyle: "default" },
   manifest: "/manifest.webmanifest",
   icons: {
     icon: [
@@ -97,7 +97,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
         <script dangerouslySetInnerHTML={{ __html: BOOT_GUARD_SCRIPT }} />
         <meta name="mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
-        <meta name="apple-mobile-web-app-title" content="Cyylenecards" />
+        <meta name="apple-mobile-web-app-title" content="CylleneCards" />
         <meta name="apple-mobile-web-app-status-bar-style" content="default" />
         <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
         <link rel="icon" href="/icon.png" type="image/png" />
