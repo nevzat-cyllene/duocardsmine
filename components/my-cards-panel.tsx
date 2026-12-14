@@ -16,7 +16,6 @@ import { removePracticeCacheCard } from "@/lib/practice-cache";
 import {
   batteryLevel,
   batteryToneClass,
-  compareCardsForList,
   dueStatusLabel,
 } from "@/lib/progress-display";
 import {
@@ -140,8 +139,12 @@ export function MyCardsPanel({ initialCards, onCardsChange }: { initialCards: Ca
       const rank = new Map(pinOrder.map((id, index) => [id, index]));
       return filtered.slice().sort((a, b) => (rank.get(a.id) ?? 9999) - (rank.get(b.id) ?? 9999));
     }
-    return filtered.slice().sort((a, b) => compareCardsForList(a, b, now));
-  }, [cards, query, now, pinOrder]);
+    return filtered.slice().sort((a, b) => {
+      const addedAtA = Date.parse(a.created_at) || 0;
+      const addedAtB = Date.parse(b.created_at) || 0;
+      return addedAtB - addedAtA;
+    });
+  }, [cards, query, pinOrder]);
 
   // Prefetch audio for the first visible rows so the first tap is snappy.
   useEffect(() => {
